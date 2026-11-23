@@ -67,6 +67,7 @@ func appError(code string) *AppError {
 		"capture_failed":             "Capture stopped; check camera permission, device and runtime.",
 		"capture_format_unsupported": "The selected webcam could not use a supported capture format.",
 		"capture_no_frames":          "The selected webcam did not provide video frames.",
+		"capture_publish_timeout":    "The camera provided video samples, but the RTSP stream did not start.",
 		"status_unavailable":         "Camera status is unavailable.",
 		"export_failed":              "Private connection files could not be exported; stop capture first.",
 	}

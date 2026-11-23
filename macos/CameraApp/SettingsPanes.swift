@@ -49,6 +49,7 @@ struct CameraSettingsPane: View {
             CameraConfigurationProblemRow(model: model)
             MicrophoneSection(model: model)
         }
+        .onAppear(perform: model.devicesChanged)
     }
 
     static func accessText(_ permission: String) -> String {
@@ -111,14 +112,12 @@ struct WebcamFields: View {
             .disabled(model.permission != "authorized" || model.callStage != nil)
         }
         if model.webcamDiscoveryFailed || (model.webcamInventoryLoaded && model.devices.isEmpty) {
-            VStack(alignment: .leading, spacing: 8) {
-                FieldProblem(webcamDiscoveryMessage)
-                Button("Retry Webcam Discovery", action: model.refreshDevices)
-                    .disabled(!model.canEditSettings || model.permission != "authorized")
-                    .accessibilityIdentifier("retry-webcam-discovery")
-            }
-            .accessibilityIdentifier("webcam-discovery-problem")
+            FieldProblem(webcamDiscoveryMessage)
+                .accessibilityIdentifier("webcam-discovery-problem")
         }
+        Button(model.webcamDiscoveryFailed ? "Retry Webcam Discovery" : "Refresh Webcams", action: model.refreshDevices)
+            .disabled(!model.canEditSettings || model.permission != "authorized")
+            .accessibilityIdentifier("refresh-webcam-discovery")
         previewContent
         TextField("Camera name", text: $model.draft.path, prompt: Text("macbook"))
             .focused($nameFocused)

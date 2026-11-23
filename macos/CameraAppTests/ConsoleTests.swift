@@ -136,6 +136,21 @@ func runConsoleTests(conversations: [String: Any], sharing examples: [String: An
               "an empty successful inventory clears the discovery error")
     }
 
+    do { // Opening Camera settings requests a new inventory, even after a partial success.
+        let helper = FixtureCameraHelper()
+        let model = CameraModel(client: helper, permissions: FixturePermissions(), directory: directory)
+        defer { _ = model.quit() }
+        model.launch()
+        let initialSelection = model.saved?.device
+        helper.hold = "devices"
+        model.refreshDevices()
+        helper.deliver(["result": [["index": "0", "id": "uid:cGhvbmU", "name": "iPhone Camera"]]])
+        model.devicesChanged()
+        helper.deliver(["result": [["index": "0", "id": "uid:YnVpbHRpbg", "name": "MacBook Pro Camera"]]])
+        check(model.devices.map(\.name) == ["MacBook Pro Camera"] && model.saved?.device == initialSelection &&
+              !model.webcamPreview.ownsCapture, "refresh replaces a partial list without changing the selection or opening a preview")
+    }
+
     do { // A refused save leaves the draft visible and can be retried explicitly.
         let helper = FixtureCameraHelper()
         let model = CameraModel(client: helper, permissions: FixturePermissions(), directory: directory)

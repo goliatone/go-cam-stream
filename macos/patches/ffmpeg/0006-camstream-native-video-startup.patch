@@ -1,0 +1,212 @@
+--- a/libavdevice/avfoundation.m
++++ b/libavdevice/avfoundation.m
+@@ -89,8 +89,8 @@
+ {
+     AVClass*        class;
+ 
+-    int             frames_captured;
+-    int             audio_frames_captured;
++    int             video_device_locked;
++    int64_t         startup_deadline;
+     pthread_mutex_t frame_lock;
+     id              avf_delegate;
+     id              avf_audio_delegate;
+@@ -251,8 +251,6 @@
+     _context->current_frame = (CMSampleBufferRef)CFRetain(videoFrame);
+ 
+     unlock_frames(_context);
+-
+-    ++_context->frames_captured;
+ }
+ 
+ @end
+@@ -295,8 +293,6 @@
+     }
+ 
+     unlock_frames(_context);
+-
+-    ++_context->audio_frames_captured;
+ }
+ 
+ @end
+@@ -357,39 +353,6 @@
+  * The NSUndefinedKeyException must be handled by the caller of this function.
+  *
+  */
+-/*
+- * The configured stream format and the native device format are independent.
+- * Prefer the requested mode when available, otherwise keep the session's
+- * native mode. The publisher scales, pads and resamples the video it receives.
+- */
+-static int configure_camstream_video_device(AVFormatContext *s, AVCaptureDevice *device)
+-{
+-    AVFContext *ctx = s->priv_data;
+-    const double fps = av_q2d(ctx->framerate);
+-
+-    for (AVCaptureDeviceFormat *format in device.formats) {
+-        CMVideoDimensions size = CMVideoFormatDescriptionGetDimensions(format.formatDescription);
+-        if (size.width != ctx->width || size.height != ctx->height)
+-            continue;
+-        for (AVFrameRateRange *range in format.videoSupportedFrameRateRanges) {
+-            if (fps < range.minFrameRate || fps > range.maxFrameRate)
+-                continue;
+-            if (![device lockForConfiguration:NULL]) {
+-                av_log(s, AV_LOG_ERROR, "Camstream video mode unavailable\n");
+-                return AVERROR(EINVAL);
+-            }
+-            device.activeFormat = format;
+-            CMTime duration = CMTimeMake(ctx->framerate.den, ctx->framerate.num);
+-            device.activeVideoMinFrameDuration = duration;
+-            device.activeVideoMaxFrameDuration = duration;
+-            [device unlockForConfiguration];
+-            return 0;
+-        }
+-    }
+-
+-    return 0;
+-}
+-
+ static int configure_video_device(AVFormatContext *s, AVCaptureDevice *video_device)
+ {
+     AVFContext *ctx = (AVFContext*)s->priv_data;
+@@ -445,6 +408,7 @@
+         }
+ 
+         if ([video_device lockForConfiguration:NULL] == YES) {
++            ctx->video_device_locked = 1;
+             if (selected_format) {
+                 [video_device setValue:selected_format forKey:@"activeFormat"];
+             }
+@@ -525,12 +489,10 @@
+         return 1;
+     }
+ 
+-    // Configure device framerate and video size
++    // Exact-UID capture uses the session's native format. The publisher
++    // scales, pads and resamples independently of the input configuration.
+     @try {
+-        ret = ctx->camstream_video_uid
+-            ? configure_camstream_video_device(s, video_device)
+-            : configure_video_device(s, video_device);
+-        if (ret < 0) {
++        if (!ctx->camstream_video_uid && (ret = configure_video_device(s, video_device)) < 0) {
+             return ret;
+         }
+     } @catch (NSException *exception) {
+@@ -679,6 +641,27 @@
+     }
+ 
+     return 0;
++}
++
++/* Returns success with the frame lock held so packet startup can read the sample. */
++static int lock_first_sample(AVFormatContext *s, int audio)
++{
++    AVFContext *ctx = s->priv_data;
++
++    for (;;) {
++        lock_frames(ctx);
++        if (audio ? ctx->current_audio_frame : ctx->current_frame) {
++            if (ctx->startup_deadline)
++                av_log(s, AV_LOG_INFO, "%s\n", audio ? "Camstream first audio sample" : "Camstream first video sample");
++            return 0;
++        }
++        unlock_frames(ctx);
++        if (ctx->startup_deadline && av_gettime_relative() >= ctx->startup_deadline) {
++            av_log(s, AV_LOG_ERROR, "%s\n", audio ? "Camstream no first audio sample" : "Camstream no first video sample");
++            return AVERROR(ETIMEDOUT);
++        }
++        CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.1, YES);
++    }
+ }
+ 
+ static int get_video_config(AVFormatContext *s)
+@@ -692,13 +675,9 @@
+         return 1;
+     }
+ 
+-    // Take stream info from the first frame.
+-    while (ctx->frames_captured < 1) {
+-        CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.1, YES);
+-    }
++    if (lock_first_sample(s, 0) < 0)
++        return 1;
+ 
+-    lock_frames(ctx);
+-
+     ctx->video_stream_index = stream->index;
+ 
+     avpriv_set_pts_info(stream, 64, 1, avf_time_base);
+@@ -735,14 +714,10 @@
+ 
+     if (!stream) {
+         return 1;
+-    }
+-
+-    // Take stream info from the first frame.
+-    while (ctx->audio_frames_captured < 1) {
+-        CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.1, YES);
+     }
+ 
+-    lock_frames(ctx);
++    if (lock_first_sample(s, 1) < 0)
++        return 1;
+ 
+     ctx->audio_stream_index = stream->index;
+ 
+@@ -881,6 +856,7 @@
+     AVFContext *ctx         = (AVFContext*)s->priv_data;
+     AVCaptureDevice *video_device = nil;
+     AVCaptureDevice *audio_device = nil;
++    int configuring = 0;
+     // Find capture device
+     NSArray *devices       = getDevicesWithMediaType(AVMediaTypeVideo);
+     NSArray *devices_muxed = getDevicesWithMediaType(AVMediaTypeMuxed);
+@@ -1159,6 +1135,10 @@
+ 
+     // Initialize capture session
+     ctx->capture_session = [[AVCaptureSession alloc] init];
++    if (ctx->camstream_video_uid) {
++        [ctx->capture_session beginConfiguration];
++        configuring = 1;
++    }
+ 
+     if (video_device && ctx->camstream_video_uid && ![video_device isConnected]) {
+         av_log(s, AV_LOG_ERROR, "Selected video identity disconnected\n");
+@@ -1175,13 +1155,19 @@
+         goto fail;
+     }
+ 
++    if (configuring) {
++        [ctx->capture_session commitConfiguration];
++        configuring = 0;
++    }
+     [ctx->capture_session startRunning];
+ 
+-    /* Unlock device configuration only after the session is started so it
+-     * does not reset the capture formats */
+-    if (!ctx->video_is_screen) {
++    /* Keep legacy explicit formats locked until the session has started. */
++    if (ctx->video_device_locked) {
+         [video_device unlockForConfiguration];
++        ctx->video_device_locked = 0;
+     }
++    if (ctx->camstream_video_uid || ctx->camstream_audio_uid)
++        ctx->startup_deadline = av_gettime_relative() + 10 * AV_TIME_BASE;
+ 
+     if (video_device && get_video_config(s)) {
+         goto fail;
+@@ -1196,8 +1182,12 @@
+     return 0;
+ 
+ fail:
+-    [pool release];
++    if (configuring)
++        [ctx->capture_session commitConfiguration];
++    if (ctx->video_device_locked)
++        [video_device unlockForConfiguration];
+     destroy_context(ctx);
++    [pool release];
+     if (ret)
+         return ret;
+     return AVERROR(EIO);

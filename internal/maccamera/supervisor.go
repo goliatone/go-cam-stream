@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -26,17 +27,31 @@ type child struct {
 
 var errCameraFormat = errors.New("selected webcam could not use a supported video format")
 var errCameraNoFrames = errors.New("selected webcam stopped providing video frames")
+var errCameraPublishTimeout = errors.New("capture produced samples but the RTSP publisher sent no frames")
 
-// Keep only enough private stderr to classify an early failure. Wait joins
-// the stderr copy before the supervisor inspects it. Raw output stays private.
-type captureDiagnostics struct{ data []byte }
+// Keep only enough private stderr to classify startup. The startup deadline
+// can expire while FFmpeg is still writing. Raw output stays private.
+type captureDiagnostics struct {
+	mu   sync.Mutex
+	data []byte
+}
 
 func (d *captureDiagnostics) Write(p []byte) (int, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	d.data = append(d.data, p[:min(len(p), 16*1024-len(d.data))]...)
 	return len(p), nil
 }
 
 func (d *captureDiagnostics) failure() error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if bytes.Contains(d.data, []byte("Camstream no first video sample")) {
+		return errCameraNoFrames
+	}
+	if bytes.Contains(d.data, []byte("Camstream no first audio sample")) {
+		return audioFailure("audio_startup_timeout")
+	}
 	for _, marker := range []string{"Camstream video mode unavailable", "Selected video size (", "Selected framerate (", "No such filter: 'pad'"} {
 		if bytes.Contains(d.data, []byte(marker)) {
 			return errCameraFormat
@@ -48,6 +63,18 @@ func (d *captureDiagnostics) failure() error {
 		}
 	}
 	return nil
+}
+
+func (d *captureDiagnostics) noPublishedFrames(audioEnabled bool) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !bytes.Contains(d.data, []byte("Camstream first video sample")) {
+		return errCameraNoFrames
+	}
+	if audioEnabled && !bytes.Contains(d.data, []byte("Camstream first audio sample")) {
+		return audioFailure("audio_startup_timeout")
+	}
+	return errCameraPublishTimeout
 }
 
 func startChild(cmd *exec.Cmd) (*child, error) {
@@ -334,7 +361,7 @@ func (s *Service) monitor(ctx context.Context, c Config, secret credentials, dir
 		case <-startup.C:
 			if !ready && !(mediaReady(c, frames.Load(), audio)) {
 				if frames.Load() == 0 {
-					return errCameraNoFrames
+					return diagnostics.noPublishedFrames(c.AudioEnabled)
 				}
 				return startupFailure(c)
 			}

@@ -40,8 +40,9 @@ Camera and network settings apply as soon as they are valid. Choosing a webcam
 also opens a video-only local preview beside the picker. Choose **Stop Preview**,
 leave the pane, or close the window to release the camera. Opening Settings or
 restoring the saved choice keeps the camera off. **Start Camera** releases the
-local preview and starts the stream. If discovery or saving fails, Camera Settings
-offers a retry. A failed save keeps the last saved settings and shows the pending
+local preview and starts the stream. Camera Settings refreshes the list on open.
+Use **Refresh Webcams** if a device is missing. Discovery and save failures offer
+a retry. A failed save keeps the last saved settings and shows the pending
 choice in the picker. For sound, turn on **Include microphone audio** in **Settings → Camera**,
 choose **Allow Microphone** if needed, and select a microphone. Microphone audio
 is off by default; permission grant, selection and reopening never start capture.

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "runtime_id": "camera-runtime-6",
+  "runtime_id": "camera-runtime-7",
   "video_device_identity": true,
   "target": {
     "os": "darwin",
@@ -108,9 +108,9 @@
   },
   "packs": {
     "darwin-arm64": {
-      "file": "camera-runtime-6-darwin-arm64-macos26.0.tar.gz",
-      "sha256": "0edae1d733c2e18e79c908d2bf9257bc2499654cccfbe772a407e1a24489fb91",
-      "url": "https://github.com/goliatone/go-cam-stream/releases/download/camera-runtime-6/camera-runtime-6-darwin-arm64-macos26.0.tar.gz"
+      "file": "camera-runtime-7-darwin-arm64-macos26.0.tar.gz",
+      "sha256": "f4411d1fd90dcb2268c33965f823e178571f6c7ce466143bc2882ba19cb11619",
+      "url": "https://github.com/goliatone/go-cam-stream/releases/download/camera-runtime-7/camera-runtime-7-darwin-arm64-macos26.0.tar.gz"
     }
   },
   "patches": [
@@ -133,6 +133,10 @@
     {
       "file": "macos/patches/ffmpeg/0005-camstream-video-inventory.patch",
       "sha256": "cd05ebb2a2c4668b30dadff42935e6005c4e3b10eea6c73971e89fe94448457e"
+    },
+    {
+      "file": "macos/patches/ffmpeg/0006-camstream-native-video-startup.patch",
+      "sha256": "f40c3b8024b5233790ea673d5ed9564ccf25f94fa5756c20a9ba809b833cd9da"
     }
   ]
 }

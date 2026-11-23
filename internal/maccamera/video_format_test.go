@@ -39,6 +39,8 @@ func TestVideoDiagnosticsClassifyAndRedact(t *testing.T) {
 	for marker, code := range map[string]string{
 		"Camstream video mode unavailable":     "capture_format_unsupported",
 		"Selected video identity disconnected": "device_unavailable",
+		"Camstream no first video sample":      "capture_no_frames",
+		"Camstream no first audio sample":      "audio_startup_timeout",
 	} {
 		diagnostics := &captureDiagnostics{}
 		output := []byte(marker + " SECRET " + strings.Repeat("x", 32*1024))
@@ -50,5 +52,23 @@ func TestVideoDiagnosticsClassifyAndRedact(t *testing.T) {
 		if failure.Code != code || strings.Contains(failure.Message, "SECRET") {
 			t.Fatalf("raw FFmpeg diagnostics must not cross the worker boundary: %v", failure.Code)
 		}
+	}
+}
+
+func TestStartupDeadlineDistinguishesCaptureFromPublication(t *testing.T) {
+	diagnostics := &captureDiagnostics{}
+	if got := CaptureFailure(diagnostics.noPublishedFrames(false)).Code; got != "capture_no_frames" {
+		t.Fatalf("missing video sample: %s", got)
+	}
+	_, _ = diagnostics.Write([]byte("[avfoundation] Camstream first video sample\n"))
+	if got := CaptureFailure(diagnostics.noPublishedFrames(true)).Code; got != "audio_startup_timeout" {
+		t.Fatalf("missing audio sample: %s", got)
+	}
+	if got := CaptureFailure(diagnostics.noPublishedFrames(false)).Code; got != "capture_publish_timeout" {
+		t.Fatalf("video-only publication timeout: %s", got)
+	}
+	_, _ = diagnostics.Write([]byte("[avfoundation] Camstream first audio sample\n"))
+	if got := CaptureFailure(diagnostics.noPublishedFrames(true)).Code; got != "capture_publish_timeout" {
+		t.Fatalf("audio/video publication timeout: %s", got)
 	}
 }

@@ -231,6 +231,8 @@ func (s *Service) Start(ctx context.Context, out, stderr io.Writer) error {
 				return errCameraFormat
 			case "capture_no_frames":
 				return errCameraNoFrames
+			case "capture_publish_timeout":
+				return errCameraPublishTimeout
 			}
 		}
 		return errors.New("camera stopped with an error; see the supervisor message")

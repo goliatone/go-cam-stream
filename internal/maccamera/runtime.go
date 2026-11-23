@@ -231,13 +231,17 @@ func mediaConfig(c Config, secret credentials) ([]byte, error) {
 }
 
 func ffmpegArgs(c Config) []string {
-	args := []string{"-hide_banner", "-loglevel", "error", "-nostdin", "-nostats", "-progress", "pipe:1",
+	uid, exact := cameraUID(c.Device)
+	logLevel := "error"
+	if exact {
+		logLevel = "info" // Private stderr carries native sample readiness markers.
+	}
+	args := []string{"-hide_banner", "-loglevel", logLevel, "-nostdin", "-nostats", "-progress", "pipe:1",
 		"-f", "avfoundation", "-framerate", fmt.Sprint(c.FPS), "-video_size", fmt.Sprintf("%dx%d", c.Width, c.Height)}
 	if c.AudioEnabled {
 		args = append(args, "-camstream_audio_uid", c.AudioDeviceID)
 	}
 	input := c.Device + ":none"
-	uid, exact := cameraUID(c.Device)
 	if exact {
 		args = append(args, "-camstream_video_uid", uid)
 		input = "none:none"

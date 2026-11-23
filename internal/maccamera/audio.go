@@ -23,7 +23,7 @@ var audioMessages = map[string]string{
 	"audio_device_unavailable":  "Selected microphone is unavailable; select it again or disable audio, then explicitly restart.",
 	"audio_discovery_failed":    "Microphone discovery failed; check permission and the bundled runtime, then retry.",
 	"audio_runtime_unsupported": "Microphone audio requires a verified audio-capable runtime; restore the complete bundle or disable audio.",
-	"audio_startup_timeout":     "No published audio within 20 seconds; check microphone permission and selection, then explicitly restart.",
+	"audio_startup_timeout":     "Microphone audio did not arrive before the startup timeout; check permission and selection, then explicitly restart.",
 	"audio_stalled":             "Microphone audio stopped progressing for 5 seconds; check the device, then explicitly restart.",
 	"audio_observer_failed":     "Audio verification failed; capture stopped. Check the bundled runtime, then explicitly restart.",
 	"audio_capture_failed":      "Audio capture stopped; check camera and microphone permission, device availability and runtime, then explicitly restart.",
@@ -54,6 +54,9 @@ func CaptureFailure(err error) *AppError {
 	}
 	if errors.Is(err, errCameraNoFrames) {
 		return appError("capture_no_frames")
+	}
+	if errors.Is(err, errCameraPublishTimeout) {
+		return appError("capture_publish_timeout")
 	}
 	return appError("capture_failed")
 }
