@@ -81,6 +81,17 @@ func TestWebcamIdentitySurvivesDuplicateNamesAndInventoryReordering(t *testing.T
 	}
 }
 
+func TestSavedWebcamSelectorNeverMatchesDisplayName(t *testing.T) {
+	const selector = "uid:b2xk"
+	devices := parseIdentifiedDevices([]byte(`{"version":1,"devices":[{"id":"old","name":"Original","builtin":false},{"id":"new","name":"uid:b2xk","builtin":false}]}`))
+	if got, err := selectDevice(selector, devices); err != nil || got != selector {
+		t.Fatalf("expected exact webcam identity despite the name collision, got %q (%v)", got, err)
+	}
+	if _, err := selectDevice(selector, devices[1:]); !errors.Is(err, errCameraUnavailable) {
+		t.Fatalf("expected unavailable after unplugging the saved webcam, got %v", err)
+	}
+}
+
 func TestVideoInventoryDistinguishesNoDevicesFromInvalidRecords(t *testing.T) {
 	service := testService(t)
 	for name, fixture := range map[string]struct {

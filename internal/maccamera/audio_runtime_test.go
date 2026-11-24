@@ -23,7 +23,7 @@ import (
 func TestAudioActualRuntime(t *testing.T) {
 	tools := os.Getenv("CAMSTREAM_AUDIO_RUNTIME")
 	if tools == "" {
-		t.Skip("set CAMSTREAM_AUDIO_RUNTIME to verified runtime-3 tools")
+		t.Skip("set CAMSTREAM_AUDIO_RUNTIME to the verified runtime tools directory")
 	}
 	root := t.TempDir()
 	helper := filepath.Join(root, "camstream-camera")

@@ -180,9 +180,19 @@ func parseIdentifiedDevices(data []byte) []Device {
 }
 
 func selectDevice(wanted string, devices []Device) (string, error) {
+	exact := strings.HasPrefix(wanted, cameraUIDPrefix)
 	var selected *Device
 	for _, d := range devices {
-		if !(wanted == "auto" && d.builtIn || wanted != "auto" && (wanted == d.Name || wanted == d.Index || wanted == d.ID)) {
+		var matches bool
+		switch {
+		case wanted == "auto":
+			matches = d.builtIn
+		case exact:
+			matches = wanted == d.ID
+		default:
+			matches = wanted == d.Name || wanted == d.Index
+		}
+		if !matches {
 			continue
 		}
 		if selected != nil {

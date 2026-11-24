@@ -29,7 +29,16 @@ func (o *audioObserver) close() {
 
 func (s *Service) observeAudio(c Config, secret credentials, dir string, progress *audioProgress) (*audioObserver, error) {
 	source := filepath.Join(dir, "audio.ffconcat")
-	input := fmt.Sprintf("ffconcat version 1.0\nfile 'rtsp://%s:%s@127.0.0.1:%d/%s'\noption rtsp_transport tcp\noption rw_timeout 5000000\noption probesize 32768\noption analyzeduration 500000\n", secret.Username, secret.Password, c.Port, c.Path)
+	// Subscribe only to audio so FFprobe uses the audio RTP clock without
+	// cross-stream RTCP timestamp corrections.
+	input := fmt.Sprintf(`ffconcat version 1.0
+file 'rtsp://%s:%s@127.0.0.1:%d/%s'
+option rtsp_transport tcp
+option allowed_media_types audio
+option rw_timeout 5000000
+option probesize 32768
+option analyzeduration 500000
+`, secret.Username, secret.Password, c.Port, c.Path)
 	if err := writePrivate(source, []byte(input)); err != nil {
 		return nil, audioFailure("audio_observer_failed")
 	}

@@ -382,10 +382,54 @@ func TestAudioReadinessDeadline(t *testing.T) {
 	}
 }
 
+func TestAudioObserverAvoidsCrossStreamClockCorrection(t *testing.T) {
+	s := testService(t)
+	c, secret, err := load(s.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Model the observed FFprobe output before and after the same RTCP
+	// correction. Only a subscriber that excludes video stays on the RTP clock.
+	const probe = `#!/bin/sh
+while [ "$#" -gt 0 ] && [ "$1" != "-i" ]; do shift; done
+[ "$#" -ge 2 ] || exit 1
+pts=9.979229
+if /usr/bin/grep -Fxq 'option allowed_media_types audio' "$2"; then pts=10.100000; fi
+printf 'codec_type=audio|pts_time=10.080000|duration_time=0.020000\n'
+printf 'codec_type=audio|pts_time=%s|duration_time=0.020000\n' "$pts"
+exec /bin/sleep 10
+`
+	s.Tools.FFprobe = filepath.Join(t.TempDir(), "ffprobe")
+	if err = os.WriteFile(s.Tools.FFprobe, []byte(probe), 0700); err != nil {
+		t.Fatal(err)
+	}
+	progress := &audioProgress{}
+	observer, err := s.observeAudio(c, secret, t.TempDir(), progress)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer observer.close()
+
+	deadline := time.NewTimer(2 * time.Second)
+	defer deadline.Stop()
+	ticker := time.NewTicker(5 * time.Millisecond)
+	defer ticker.Stop()
+	for progress.packets.Load() < 2 {
+		select {
+		case failure := <-observer.done:
+			t.Fatalf("RTCP correction interrupted audio verification: %v", failure)
+		case <-deadline.C:
+			t.Fatal("audio verification did not advance past the RTCP correction")
+		case <-ticker.C:
+		}
+	}
+}
+
 func TestAudioObserverRejectsMalformedProgress(t *testing.T) {
 	for _, output := range []string{
 		"frame=10\n",
 		"codec_type=audio|pts_time=0|duration_time=.02\ncodec_type=audio|pts_time=0|duration_time=.02\n",
+		"codec_type=audio|pts_time=10.080000|duration_time=.02\ncodec_type=audio|pts_time=9.979229|duration_time=.02\n",
 		strings.Repeat("x", 5000) + "\n",
 	} {
 		s := testService(t)
