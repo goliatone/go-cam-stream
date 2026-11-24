@@ -75,35 +75,31 @@ struct WebcamFields: View {
 
     private static let automatic = "Built-in camera (automatic)"
 
-    private var currentChoice: String {
-        let saved = model.draft.device
-        guard saved != "auto", !saved.hasPrefix("uid:") else { return saved }
-        let matching = model.devices.filter { $0.name == saved }
-        return matching.count == 1 ? matching[0].selector ?? saved : saved
-    }
-
-    private var currentLabel: String {
-        if currentChoice == "auto" { return Self.automatic }
-        let matches = model.devices.filter { ($0.selector ?? $0.name) == currentChoice || $0.name == currentChoice }
+    private func currentLabel(matches: [CameraDevice]) -> String {
+        let selection = model.draft.device
+        if selection == "auto" { return Self.automatic }
         if matches.count > 1 { return "Saved webcam — choose again" }
         if let device = matches.first { return device.label(in: model.devices) }
         if model.webcamDiscoveryFailed || !model.webcamInventoryLoaded {
-            return currentChoice.hasPrefix("uid:") ? "Saved webcam" : currentChoice
+            return selection.hasPrefix("uid:") ? "Saved webcam" : selection
         }
         return "Saved webcam — unavailable"
     }
 
     var body: some View {
+        let matches = model.devices.filter { $0.matches(model.draft.device) }
+        let selected = model.draft.device == "auto" ? "auto"
+            : (matches.count == 1 ? matches[0].selector ?? matches[0].name : nil)
         LabeledContent("Webcam") {
             // Rows are explicit actions so reselecting a saved camera also gives
             // a preview, including after closing Settings or reconnecting it.
-            Menu(currentLabel) {
-                choice(Self.automatic, "auto")
+            Menu(currentLabel(matches: matches)) {
+                choice(Self.automatic, "auto", selected: selected)
                 ForEach(model.devices) { device in
                     if let selector = device.selector {
-                        choice(device.label(in: model.devices), selector)
-                    } else if model.devices.filter({ $0.name == device.name }).count == 1 {
-                        choice(device.name, device.name)
+                        choice(device.label(in: model.devices), selector, selected: selected)
+                    } else if model.devices.filter({ $0.matches(device.name) }).count == 1 {
+                        choice(device.name, device.name, selected: selected)
                     }
                 }
             }
@@ -132,11 +128,11 @@ struct WebcamFields: View {
         return "The camera service couldn’t refresh the webcam list. The last known list is shown."
     }
 
-    private func choice(_ name: String, _ selection: String) -> some View {
+    private func choice(_ name: String, _ selection: String, selected: String?) -> some View {
         Button {
             model.chooseWebcam(selection, in: surface)
         } label: {
-            if currentChoice == selection { Label(name, systemImage: "checkmark") }
+            if selected?.utf8.elementsEqual(selection.utf8) == true { Label(name, systemImage: "checkmark") }
             else { Text(name) }
         }
     }

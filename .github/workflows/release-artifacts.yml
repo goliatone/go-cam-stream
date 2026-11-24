@@ -132,6 +132,7 @@ jobs:
           export CAMSTREAM_PREVIEW_RUNTIME="$RUNNER_TEMP/camera-runtime-check/tools"
           python3 -m unittest discover -s macos -p 'test_*.py' -q
           bash scripts/test-camera-app.sh
+          CAMSTREAM_AUDIO_RUNTIME="$CAMSTREAM_PREVIEW_RUNTIME" go test ./internal/maccamera -run '^TestAudioActualRuntimeRTCP$' -count=1
       - name: Prepare temporary signing Keychain
         if: ${{ needs.prepare.outputs.distribution == 'true' }}
         env:

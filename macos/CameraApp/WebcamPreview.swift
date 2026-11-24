@@ -153,10 +153,10 @@ final class WebcamPreview: ObservableObject {
         if selection.hasPrefix("uid:") {
             var encoded = String(selection.dropFirst(4)).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
             encoded += String(repeating: "=", count: (4 - encoded.utf8.count % 4) % 4)
-            guard let data = Data(base64Encoded: encoded), let uid = String(data: data, encoding: .utf8) else { return nil }
-            matches = devices.filter { $0.uniqueID == uid }
+            guard let uid = Data(base64Encoded: encoded) else { return nil }
+            matches = devices.filter { $0.uniqueID.utf8.elementsEqual(uid) }
         } else {
-            matches = devices.filter { $0.localizedName == selection }
+            matches = devices.filter { $0.localizedName.utf8.elementsEqual(selection.utf8) }
         }
         return matches.count == 1 ? matches.first : nil
     }

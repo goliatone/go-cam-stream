@@ -36,7 +36,7 @@ struct CameraConfig: Codable, Equatable {
         return value
     }
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.device == rhs.device && lhs.listen == rhs.listen && lhs.host == rhs.host && lhs.port == rhs.port &&
+        lhs.device.utf8.elementsEqual(rhs.device.utf8) && lhs.listen == rhs.listen && lhs.host == rhs.host && lhs.port == rhs.port &&
         lhs.path == rhs.path && lhs.width == rhs.width && lhs.height == rhs.height && lhs.fps == rhs.fps &&
         lhs.audioEnabled == rhs.audioEnabled && MicrophoneID(lhs.audioDeviceID) == MicrophoneID(rhs.audioDeviceID)
     }
@@ -50,6 +50,11 @@ struct CameraDevice: Codable, Identifiable, Equatable {
     var id: String { selector ?? "index:" + index }
 
     enum CodingKeys: String, CodingKey { case index, name; case selector = "id" }
+
+    func matches(_ selection: String) -> Bool {
+        if selection.hasPrefix("uid:") { return selector == selection }
+        return index == selection || name.utf8.elementsEqual(selection.utf8)
+    }
 
     func label(in devices: [Self]) -> String {
         guard devices.contains(where: { $0.id != id && $0.name == name }) else { return name }
@@ -100,6 +105,7 @@ struct CaptureState {
     enum Phase: String { case stopped, starting, streaming, stopping, error }
     private(set) var phase: Phase = .stopped
     private(set) var generation = 0
+    private(set) var awaitingPreviewRelease = false
     private(set) var frames = 0
     private(set) var problem: String?
     private(set) var audioEnabled = false
@@ -116,7 +122,7 @@ struct CaptureState {
     /// error stays visible for recovery on the camera screen.
     var releasedForCall: Bool { (phase == .stopped || phase == .error) && released }
 
-    mutating func start(audioEnabled: Bool = false) -> Int {
+    mutating func start(audioEnabled: Bool = false, awaitingPreviewRelease: Bool = false) -> Int {
         self.audioEnabled = audioEnabled
         audioState = audioEnabled ? "waiting" : "disabled"
         audioPackets = 0
@@ -124,8 +130,21 @@ struct CaptureState {
         phase = .starting
         problem = nil
         frames = 0
-        released = false
+        self.awaitingPreviewRelease = awaitingPreviewRelease
+        if !awaitingPreviewRelease { released = false }
         return generation
+    }
+    mutating func previewReleased(_ token: Int) -> Bool {
+        guard generation == token, awaitingPreviewRelease else { return false }
+        awaitingPreviewRelease = false
+        released = false
+        return true
+    }
+    mutating func cancelPreviewStart() -> Bool {
+        guard awaitingPreviewRelease else { return false }
+        generation += 1
+        stopped(confirmedRelease: released)
+        return true
     }
     mutating func started(_ token: Int) {
         // A late start acknowledgement cannot undo Stop or a capture failure.
@@ -133,11 +152,13 @@ struct CaptureState {
     }
     mutating func stop() {
         generation += 1
+        awaitingPreviewRelease = false
         phase = .stopping
         audioState = audioEnabled ? "stopping" : "disabled"
         problem = nil
     }
     mutating func stopped(confirmedRelease: Bool = true) {
+        awaitingPreviewRelease = false
         phase = .stopped; frames = 0; problem = nil; audioPackets = 0; audioState = audioEnabled ? "stopped" : "disabled"
         if confirmedRelease { confirmReleased() } else { released = false }
     }
@@ -154,6 +175,7 @@ struct CaptureState {
     /// keeps the previous evidence, as for a settings or discovery failure.
     mutating func failed(_ message: String, released confirmed: Bool? = nil) {
         generation += 1
+        awaitingPreviewRelease = false
         phase = .error
         audioState = audioEnabled ? "failed" : "disabled"
         audioPackets = 0
@@ -164,7 +186,7 @@ struct CaptureState {
     /// Only a run the app still considers starting or streaming can end here,
     /// so a stale event cannot release ownership during or after Stop.
     mutating func captureEnded(_ error: String?) {
-        guard phase == .starting || phase == .streaming else { return }
+        guard !awaitingPreviewRelease, phase == .starting || phase == .streaming else { return }
         if let error = error { failed(error, released: true) }
         else { stopped(confirmedRelease: !needsReleaseCheck) }
     }

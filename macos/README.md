@@ -956,8 +956,13 @@ silently on launch.
 Synthetic service checks with a verified pack (no sensors):
 
 ```sh
-CAMSTREAM_AUDIO_RUNTIME='/absolute/path/to/runtime/tools' go test ./internal/maccamera -run '^TestAudioActualRuntime$' -v
+CAMSTREAM_AUDIO_RUNTIME='/absolute/path/to/runtime/tools' go test ./internal/maccamera -run '^TestAudioActualRuntime(RTCP)?$' -v
 ```
+
+The RTCP test sends continuous Opus RTP with a backward sender-report clock
+correction. The A/V control probe reproduces the PTS jump, and the production
+audio verifier must keep advancing and then detect a stall when RTP stops.
+The camera release workflow runs this test against the pinned pack.
 
 ## Local preview protocol v1
 

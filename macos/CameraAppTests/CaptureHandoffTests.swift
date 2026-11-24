@@ -22,6 +22,21 @@ func runCaptureHandoffTests(conversation: [String: Any], check: (Bool, String) -
     func failedEvent(_ code: String) -> [String: Any] {
         ["version": 1, "event": "capture_stopped", "result": ["state": "failed"], "error": ["code": code]]
     }
+    func waitForPreviewRelease(_ model: CameraModel) {
+        let deadline = Date().addingTimeInterval(2)
+        while model.webcamPreview.ownsCapture, Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+        }
+        check(!model.webcamPreview.ownsCapture, "local preview releases capture")
+    }
+
+    do {
+        let exact = CameraDevice(index: "0", name: "Original", selector: "uid:b2xk")
+        let collision = CameraDevice(index: "1", name: "uid:b2xk", selector: "uid:bmV3")
+        check([exact, collision].filter { $0.matches("uid:b2xk") } == [exact] && !collision.matches("uid:b2xk"),
+              "the webcam picker matches a saved UID only to the original device")
+        check(exact.matches("0") && exact.matches("Original"), "the picker still resolves legacy webcam names and indexes")
+    }
 
     do { // A deliberate selection starts a local attempt on a cold launch.
         let (model, helper) = launched()
@@ -31,13 +46,57 @@ func runCaptureHandoffTests(conversation: [String: Any], check: (Bool, String) -
         check(model.webcamPreview.surface == .settings && model.webcamPreview.ownsCapture &&
               !helper.methods.contains("start"), "choosing a webcam alone starts preview, not publication")
         model.startCamera()
-        check(!helper.methods.contains("start"), "Start Camera waits for the preview to release its device")
-        let deadline = Date().addingTimeInterval(2)
-        while !helper.methods.contains("start"), Date() < deadline {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
-        }
+        check(!helper.methods.contains("start") && model.canStop && !model.canStartCamera,
+              "Start Camera can be stopped while waiting for the local preview")
+        model.tick()
+        helper.onEvent?(failedEvent("capture_failed"))
+        check(!helper.methods.contains("status") && model.capture.phase == .starting,
+              "a queued start neither polls nor consumes a stale capture event")
+        waitForPreviewRelease(model)
         check(helper.methods.contains("start") && !model.webcamPreview.ownsCapture && model.webcamPreview.surface == nil,
               "the publisher starts after the local preview has been cleared and released")
+        _ = model.quit()
+    }
+
+    do {
+        let (model, helper) = launched()
+        model.chooseWebcam("Missing test webcam", in: .settings)
+        model.startCamera()
+        model.stop()
+        waitForPreviewRelease(model)
+        check(model.capture.releasedForCall && stopCount(helper) == 0 && !helper.methods.contains("start"),
+              "Stop cancels queued publication and keeps the prior release confirmation")
+        model.startCamera()
+        check(helper.methods.filter { $0 == "start" }.count == 1, "a fresh Start works after canceling the queued start")
+        _ = model.quit()
+    }
+
+    do {
+        let (model, helper) = launched()
+        model.chooseWebcam("Missing test webcam", in: .settings)
+        model.startCamera()
+        model.prepareForSleep(acknowledge: {})
+        check(!model.canStartCamera, "Start Camera is unavailable while sleeping")
+        model.wakeFromSleep()
+        waitForPreviewRelease(model)
+        check(model.capture.phase == .stopped && !helper.methods.contains("start"),
+              "wake does not revive a queued start from before sleep")
+        model.startCamera()
+        check(helper.methods.filter { $0 == "start" }.count == 1, "a fresh Start works after wake")
+        _ = model.quit()
+    }
+
+    do {
+        let (model, helper) = launched()
+        helper.hold = "configure"
+        model.draft.path = "before-sleep"
+        model.startCamera()
+        model.prepareForSleep(acknowledge: {})
+        model.wakeFromSleep()
+        helper.hold = nil
+        helper.deliver(["result": try! model.config.helperObject(audioSupported: true)])
+        check(model.saved?.path == "before-sleep" && !helper.methods.contains("start"),
+              "a settings acknowledgement after wake cannot revive a start from before sleep")
         _ = model.quit()
     }
 

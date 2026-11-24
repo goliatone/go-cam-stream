@@ -157,6 +157,13 @@ Download/review the draft, then open **Review deployments**, select
 CI requires the tag to match the committed `.version`.
 [Signing setup and approval details](macos/README.md#shared-cameraserver-ci).
 
+For Homebrew delivery, host the locked runtime before tagging the app. After
+publishing the signed DMG, add or update `Casks/camstream-camera.rb` in
+`goliatone/homebrew-tap`. Use the release version, DMG URL and SHA-256, declare
+Apple Silicon and the minimum macOS, and install `Camstream Camera.app` with the
+`app` stanza. Once the cask is available, test it with
+`brew install --cask goliatone/tap/camstream-camera`.
+
 Optional `.release-notes.md` in the checkout is ignored by Git and included in the
 changelog; it is removed only after a successful push and only if its contents
 have not changed during release preparation. Use `--notes /path/to/notes.md` or

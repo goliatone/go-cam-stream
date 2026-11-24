@@ -956,7 +956,7 @@ final class CameraModel: ObservableObject {
     var canStart: Bool { canStartCamera && saved != nil && !dirty }
     /// Start Camera in the window and menus. Valid changes not yet applied
     /// apply first, so they don't block it.
-    var canStartCamera: Bool { canEditSettings && permission == "authorized" && validation == nil && configurationProblem == nil }
+    var canStartCamera: Bool { canEditSettings && !hostSleeping && permission == "authorized" && validation == nil && configurationProblem == nil }
     var startCameraBlockedReason: String? {
         if canStartCamera || capture.active || quitting { return nil }
         return startBlockedReason
@@ -1066,6 +1066,7 @@ final class CameraModel: ObservableObject {
         client.onExit = { [weak self] in
             guard let self = self else { return }
             self.ready = false; self.exited = true
+            self.cancelPreviewStart()
             self.hostStatusRequest = nil
             self.finishClosingAdmission(false)
             self.browserCaptureNeedsConfirmation = self.browserCaptureLease != nil
@@ -1122,6 +1123,7 @@ final class CameraModel: ObservableObject {
 
     private func loseHelper(_ failure: HelperFailure) {
         guard !quitting else { return }
+        cancelPreviewStart()
         helperFailure = failure
         reconnectingHelper = false
         ready = false; working = false
@@ -1346,8 +1348,9 @@ final class CameraModel: ObservableObject {
     func startCamera() {
         guard canStartCamera else { return }
         guard dirty, canSave else { start(); return }
+        let revision = sleepRevision
         applySettings { [weak self] applied in
-            guard let self else { return }
+            guard let self, self.sleepRevision == revision else { return }
             if applied { self.start() } else { self.cancelShareChain() }
         }
     }
@@ -1397,14 +1400,37 @@ final class CameraModel: ObservableObject {
     func start() {
         refreshPermission()
         guard canStart else { cancelShareChain(); changed(); return }
-        if webcamPreview.ownsCapture {
-            webcamPreview.stop { [weak self] in self?.start() }
-            return
-        }
         notice = nil
         // Starting the camera, from the menus too, ends the welcome guide.
         if welcome != nil { welcome = nil; welcomeDone = true }
-        let token = capture.start(audioEnabled: config.audioEnabled); changed()
+        let awaitingPreview = webcamPreview.ownsCapture
+        let token = capture.start(audioEnabled: config.audioEnabled, awaitingPreviewRelease: awaitingPreview)
+        if awaitingPreview {
+            webcamPreview.stop { [weak self] in self?.startAfterPreview(token) }
+        }
+        changed()
+        if !awaitingPreview { startPublisher(token) }
+    }
+    private func startAfterPreview(_ token: Int) {
+        guard capture.awaitingPreviewRelease, capture.generation == token else { return }
+        refreshPermission()
+        guard capture.awaitingPreviewRelease, capture.generation == token else { return }
+        guard ready, !quitting, !hostSleeping, !webcamPreview.ownsCapture,
+              permission == "authorized", validation == nil else {
+            cancelPreviewStart()
+            changed()
+            return
+        }
+        if capture.previewReleased(token) { startPublisher(token) }
+    }
+    @discardableResult
+    private func cancelPreviewStart() -> Bool {
+        guard capture.cancelPreviewStart() else { return false }
+        cancelShareChain()
+        return true
+    }
+    private func startPublisher(_ token: Int) {
+        guard capture.generation == token, capture.phase == .starting else { return }
         client.request("start") { [weak self] reply in
             guard let self = self, self.capture.generation == token else { return }
             if let code = self.errorCode(reply) {
@@ -1419,6 +1445,7 @@ final class CameraModel: ObservableObject {
     }
     func stop() {
         guard canStop else { return }
+        if cancelPreviewStart() { changed(); return }
         capture.stop(); changed()
         let token = capture.generation
         client.request("stop") { [weak self] reply in
@@ -1456,6 +1483,7 @@ final class CameraModel: ObservableObject {
     func quit() -> Bool {
         if !quitting {
             quitting = true
+            cancelPreviewStart()
             if webcamPreview.ownsCapture { webcamPreview.stop { [weak self] in self?.advanceQuit() } }
             syncPreview()
             sharing.disconnect()
@@ -1492,6 +1520,9 @@ final class CameraModel: ObservableObject {
     }
     func prepareForSleep(acknowledge: @escaping () -> Void) {
         hostSleeping = true
+        cancelPreviewStart()
+        // Settings may still be applying for Start Camera and Create Link.
+        if !capture.active { cancelShareChain() }
         webcamPreview.stop()
         acknowledgeSleep()
         sleepRevision += 1
@@ -1518,12 +1549,14 @@ final class CameraModel: ObservableObject {
                 else { self.closeHelperForSleep() }
             }
         }
+        changed()
     }
 
     func wakeFromSleep() {
         hostSleeping = false
         if sleepAcknowledgement == nil { sharing.resume() }
         redeemPendingConversation()
+        changed()
     }
 
     private func closeHelperForSleep() {
@@ -1559,6 +1592,7 @@ final class CameraModel: ObservableObject {
         if oldPermission != permission, permission == "authorized" { refreshDevices() }
         refreshStaleDevices()
         if config.audioEnabled, !microphonesLoaded, microphoneDiscoveryError == nil { refreshMicrophones() }
+        guard !capture.awaitingPreviewRelease else { return }
         if capture.active, capture.phase != .stopping, capture.audioEnabled, microphonePermission != "authorized" {
             stopForFailure(microphonePermissionText); return
         }
