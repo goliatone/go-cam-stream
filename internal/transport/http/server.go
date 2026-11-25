@@ -80,6 +80,7 @@ func (h Routes) register(r admin.AdminRouter) {
 	r.Delete("/api/playback/sessions/:session_id", h.close)
 	r.Post("/api/cameras/:camera_id/diagnose", h.diagnose)
 	r.Post("/api/cameras/:camera_id/streams/:stream_id/reconnect", h.reconnect)
+	r.Post("/api/cameras/:camera_id/move", h.move)
 }
 func camera(c router.Context) cs.CameraID { return cs.CameraID(c.Param("camera_id")) }
 func stream(c router.Context) cs.StreamID { return cs.StreamID(c.Param("stream_id")) }
@@ -160,6 +161,22 @@ func (h Routes) reconnect(c router.Context) error {
 	}
 	out, err := h.Bus.DispatchByNameWithOutcome(c.Context(), api.ReconnectCommand, map[string]any{"camera_id": string(camera(c)), "stream_id": string(stream(c))}, nil, command.DispatchOptions{Mode: command.ExecutionModeInline})
 	return result(c, out.Result, commandError(err))
+}
+func (h Routes) move(c router.Context) error {
+	var request api.MoveRequest
+	if err := decode(c, &request); err != nil {
+		return replyError(c, err)
+	}
+	if !request.Direction.Valid() {
+		return replyError(c, cs.NewError(cs.CodeInvalidArgument, nil))
+	}
+	_, err := h.Bus.DispatchByNameWithOutcome(c.Context(), api.MoveCommand, map[string]any{
+		"camera_id": string(camera(c)), "direction": string(request.Direction),
+	}, nil, command.DispatchOptions{Mode: command.ExecutionModeInline})
+	if err != nil {
+		return replyError(c, commandError(err))
+	}
+	return c.NoContent(http.StatusNoContent)
 }
 func decode(c router.Context, out any) error {
 	hc, ok := c.(router.HTTPContext)

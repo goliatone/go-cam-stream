@@ -383,11 +383,22 @@ main:-webkit-full-screen {
 }
 .stage-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   padding: 12px;
 }
+.camera-movement {
+  display: flex;
+  margin-left: auto;
+  border-radius: 8px;
+  background: var(--glass);
+  transition: opacity 0.2s;
+  font-size: var(--fs-xl);
+  line-height: 1;
+}
+.camera-movement .control-button::after { display: none; }
 .stage-badge {
   padding: 3px 9px;
   border: 1px solid var(--stage-line);
@@ -625,7 +636,7 @@ main:-webkit-full-screen {
     opacity 0.2s,
     transform 0.2s;
 }
-.player[data-idle] :is(.player-toolbar, .overlay-cameras, .stage-badge:not([open])) {
+.player[data-idle] :is(.player-toolbar, .overlay-cameras, .camera-movement, .stage-badge:not([open])) {
   opacity: 0;
   pointer-events: none;
 }

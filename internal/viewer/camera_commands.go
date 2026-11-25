@@ -80,3 +80,25 @@ func (h ReconnectHandler) Execute(ctx context.Context, msg Reconnect) error {
 	}
 	return err
 }
+
+type Move struct {
+	CameraID  cs.CameraID       `json:"camera_id"`
+	Direction api.MoveDirection `json:"direction"`
+}
+
+func (Move) Type() string { return api.MoveCommand }
+func (m Move) Validate() error {
+	if !config.ValidID(string(m.CameraID)) || !m.Direction.Valid() {
+		return invalid()
+	}
+	return nil
+}
+
+type MoveHandler struct{ Service *CameraService }
+
+func (h MoveHandler) Execute(ctx context.Context, msg Move) error {
+	if h.Service == nil {
+		return invalid()
+	}
+	return h.Service.Move(ctx, msg.CameraID, msg.Direction)
+}

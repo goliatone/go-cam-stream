@@ -20,6 +20,12 @@ Paths are relative to the configured Tailscale Serve HTTPS origin. The same orig
 | DELETE `/api/playback/sessions/:session_id` | none | 204 only after confirmed cleanup | session owner or operator + CSRF |
 | POST `/api/cameras/:camera_id/diagnose` | `DiagnoseRequest` | 200 `DiagnoseResponse` | operator + CSRF |
 | POST `/api/cameras/:camera_id/streams/:stream_id/reconnect` | none; `StreamRef` identifies route parameters | 200 `ReconnectResponse` | operator + CSRF |
+| POST `/api/cameras/:camera_id/move` | `MoveRequest` with direction `up`, `down`, `left` or `right` | 204 after the movement and stop are acknowledged | camera movement operator + viewer + CSRF |
+
+Camera summaries include `can_move` for viewers with separate movement permission
+on an enabled camera. The `camera.move.v1` command controls the physical camera
+independently of the selected profile. Clients submit one short move at a time
+and leave retries to the viewer.
 
 Reconnect targets the canonical source selected by the route and reports all affected aliases. No redundant camera/stream IDs are accepted in its body. Diagnose without `stream_id` covers the authorized camera's configured streams and returns capabilities plus sanitized source/backend/media checks. Checks distinguish passed, failed and unknown; dispatch success does not establish a passing diagnosis. Operator requests map to `camera.diagnose.v1` and `camera.reconnect.v1` service-backed commands in T06; no handlers are implemented in T02. Read requests use focused services. The CLI uses these exact payloads through Serve and has no direct-backend fallback.
 

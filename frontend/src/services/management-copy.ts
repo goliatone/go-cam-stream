@@ -5,7 +5,7 @@ import { errorCopy } from "./copy";
 export const managementCopy: Partial<Record<ManagementErrorCode, string>> = {
   authentication_failed: "The camera rejected the username or password. Check them and try again.",
   source_unavailable: "The server couldn’t receive video from the camera. Check that the camera is running, that the server can reach its address, and that the username and password are right.",
-  camera_unreachable: "The server couldn’t reach the camera. Check that the camera is running and that the server can reach its address and port.",
+  camera_unreachable: "The server couldn’t connect to the camera. Check the camera’s address, port, and network. If Camstream runs on a Mac, check Local Network access for the app that launched it. For dev:serve, try starting Camstream from Terminal.app.",
   stream_unavailable: "The camera isn’t sending video. Check the path in the address and that the camera is streaming.",
   media_connection_failed: "This browser couldn’t receive the preview. Check that it can reach the server’s WebRTC media address and ports, then try again.",
   signaling_failed: "The preview couldn’t start. Check the address, the sign-in and the camera’s video format, then try again.",

@@ -25,6 +25,9 @@ func Register(bus *admin.CommandBus, service *CameraService) (admin.CommandRegis
 	if err = admin.RegisterSetCommand(set, ReconnectHandler{service}); err != nil {
 		return nil, err
 	}
+	if err = admin.RegisterSetCommand(set, MoveHandler{service}); err != nil {
+		return nil, err
+	}
 	err = admin.RegisterSetContextMessageResultFactory[Diagnose, DiagnoseResult](set, api.DiagnoseCommand, func(_ context.Context, payload map[string]any, ids []string) (Diagnose, error) {
 		camera, stream, payloadErr := commandPayload(payload, ids)
 		if payloadErr != nil {
@@ -45,6 +48,17 @@ func Register(bus *admin.CommandBus, service *CameraService) (admin.CommandRegis
 		return msg, msg.Validate()
 	})
 	if err != nil {
+		return nil, err
+	}
+	if err = admin.RegisterSetMessageFactory(set, api.MoveCommand, func(payload map[string]any, ids []string) (Move, error) {
+		camera, cameraOK := payload["camera_id"].(string)
+		direction, directionOK := payload["direction"].(string)
+		if len(ids) != 0 || len(payload) != 2 || !cameraOK || !directionOK {
+			return Move{}, invalid()
+		}
+		msg := Move{cs.CameraID(camera), api.MoveDirection(direction)}
+		return msg, msg.Validate()
+	}); err != nil {
 		return nil, err
 	}
 	return set.Commit()

@@ -1,4 +1,5 @@
 import type { ComponentChildren, Ref } from "preact";
+import { createElement } from "preact";
 import {
   useCallback,
   useEffect,
@@ -9,6 +10,7 @@ import {
 import type {
   ErrorBody,
   ErrorCode,
+  MoveDirection,
   State,
   StreamSummary,
 } from "../services/contracts";
@@ -47,6 +49,7 @@ export interface PlayerActions {
   /** Releases this page's session; the view then offers Play. */
   onStop?: () => void | Promise<void>;
   onRetry?: () => void | Promise<void>;
+  onMove?: ((direction: MoveDirection) => Promise<void>) | undefined;
   onMute?: (muted: boolean) => void | Promise<void>;
   /** Receives the element to show fullscreen: the player root, or the player. */
   onFullscreen?: (target: HTMLElement) => void | Promise<void>;
@@ -190,6 +193,13 @@ export function Player({
   // pen rests on the toolbar. Touch leaves :hover behind, so it does not count.
   const lastFocus = useRef<Element | null>(null);
   const overToolbar = useRef(false);
+  const [movement, setMovement] = useState<typeof import("./camera-movement")>();
+  const onMove = actions.onMove;
+  useEffect(() => {
+    if (onMove) void import("./camera-movement").then(
+      setMovement, () => mounted.current && say("Reload page"),
+    );
+  }, [!!onMove]);
   useEffect(() => {
     if (state === "connecting") {
       setMuted(true);
@@ -512,6 +522,7 @@ export function Player({
               <StatusBadge view={view} />
             </div>
           )}
+          {onMove && playing && movement?.renderDirections(createElement, !!pending, run, onMove)}
           {onCameras && (
             <button type="button" class="overlay-cameras" onClick={onCameras}>
               <CameraIcon />

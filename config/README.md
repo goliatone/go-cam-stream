@@ -62,6 +62,37 @@ go run ./cmd/camstream config validate --config config/config.example.yaml
 
 Configuration tests: `go test ./config`.
 
+## Camera movement
+
+Enable pan and tilt for each verified ONVIF camera under `camera_movement`.
+The C260 uses port `2020` and its local Tapo Camera Account. Camstream reuses
+the RTSP camera's saved credentials or configured credential references.
+
+```yaml
+camera_movement:
+  - camera_id: indoor-tapo
+    driver: onvif
+    address: 192.168.1.50
+    port: 2020
+    operators: [owner@example.com]
+    invert_pan: true
+```
+
+For a camera added in the browser, open its live view and use the `camera`
+value in the page URL as `camera_id`. Use the camera's private IPv4 or IPv6
+address for `address`. For startup-configured RTSP cameras, set `host` to the
+same address. A camera address change requires updating the movement pin.
+The listed operators also need permission to watch the camera. Local
+`camstream-dev` uses `local-developer`.
+
+Use `invert_pan: true` when left and right are reversed in the live view.
+The tested C260 hardware 1.0 with firmware 1.1.18 used this setting.
+
+Validate the YAML and restart Camstream. Open the camera's live view and use
+the four arrows on the video. If the camera is shared by several viewers,
+its movement affects their framing too. Share links provide playback access.
+The Kasa EC70 requires a separately verified local movement adapter.
+
 ## Mixed setup
 
 Start from [config.example.yaml](config.example.yaml). The smaller
@@ -111,7 +142,9 @@ deployment example uses `room2/default`.
 | Symptom | Check |
 | --- | --- |
 | Offline `invalid_argument` | Unknown keys, zero port, incomplete references, duplicate identity, undeclared selection/grants or source capacity. |
-| `source_unavailable` | Service environment values, camera reachability, TCP RTSP enablement, exact path/query, credentials and upstream health. This code does not prove authentication failure. Repair first, then operator reconnect. |
+| `camera_unreachable` | The server’s video worker could not connect to the camera. Check the address, port and routing from the server. On macOS, check Local Network for the app that launched Camstream. For `dev:serve`, Terminal.app is a useful comparison because macOS grants its child processes local network access automatically. |
+| `authentication_failed` | Verify the camera’s local RTSP account. Camera apps can use a separate account for their own live view. |
+| `source_unavailable` | Check TCP RTSP enablement, exact path/query, credentials and upstream health. The server has insufficient evidence to identify the specific cause. Repair first, then operator reconnect. |
 | `camera_busy` | Another distinct profile of the same physical camera remains active. Close its viewers; aliases cannot bypass the budget. |
 | Signaling/unsupported media | Use an H.264 profile. Audio is opt-in and must negotiate a supported codec; there is no transcoding. H.265/MJPEG support is not established. |
 | Video starts then stalls | Upstream/network health; bounded source faults latch. Inspect classified diagnostics and perform an authorized reconnect after repair. |

@@ -29,14 +29,14 @@ func newDevelopmentController(cfg config.Config, logger admin.Logger, opts Devel
 		cfg.Backend.Executable = opts.Go2RTC
 	}
 	var mediaAddress string
+	var resolveMediaAddress func() string
 	if opts.MediaAddress == "auto" {
-		mediaAddress = automaticDevelopmentMediaAddress(net.Interfaces, (*net.Interface).Addrs)
+		mediaAddress = "127.0.0.1"
+		resolveMediaAddress = func() string {
+			return automaticDevelopmentMediaAddress(net.Interfaces, (*net.Interface).Addrs)
+		}
 		if logger != nil {
-			if mediaAddress == "127.0.0.1" {
-				logger.Info("No private IPv4 on an active Mac network interface. WebRTC media uses loopback; Firefox may require --media-address.")
-			} else {
-				logger.Info("WebRTC media will bind " + mediaAddress + ". HTTP and worker control remain loopback.")
-			}
+			logger.Info("WebRTC media selects the Mac's current private IPv4 when each viewer connects, with loopback as a fallback.")
 		}
 	} else {
 		var err error
@@ -50,6 +50,7 @@ func newDevelopmentController(cfg config.Config, logger admin.Logger, opts Devel
 	verify := func(ctx context.Context) error { return go2rtc.DevelopmentBoundary(ctx, workers) }
 	bc := cfg.BackendConfig(verify)
 	bc.RuntimeDir = workers
+	bc.ResolveMediaAddress = resolveMediaAddress
 	// The application has already checked/retired the old generation while owning
 	// its installation lock. The backend checks again before taking its own flock.
 	bc.AllowExec = opts.FFmpeg != ""

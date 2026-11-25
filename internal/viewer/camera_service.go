@@ -24,6 +24,7 @@ type CameraService struct {
 	owners       map[cs.SessionID]string // bounded by the core's MaxSessionRecords
 	admissions   map[cs.CameraID]int
 	updating     map[cs.CameraID]bool
+	movement     cameraMovement
 }
 
 // NewCameraService snapshots a catalog from config.Prepare. Provider-owned typed
@@ -89,7 +90,8 @@ func (s *CameraService) CreateSession(ctx context.Context, camera cs.CameraID, s
 func (s *CameraService) beginSourceChange(camera cs.CameraID) (func(), error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.updating[camera] || s.admissions[camera] != 0 {
+	physical := s.catalogState.Load().cameras[camera].Camera.PhysicalID
+	if s.updating[camera] || s.admissions[camera] != 0 || s.movement.active[physical] {
 		return nil, cs.NewError(cs.CodeCameraBusy, nil)
 	}
 	s.updating[camera] = true

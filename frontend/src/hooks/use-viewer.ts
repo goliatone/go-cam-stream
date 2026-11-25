@@ -292,6 +292,9 @@ export function useViewer(api: ViewerAPI): AppProps & { onReload: () => void; re
       controls,
       videoRef: bindVideo,
       actions: {
+        onMove: live && api.move && catalog.cameras.some(
+          (camera) => camera.id === live && camera.can_move,
+        ) ? (direction) => api.move!(live, direction) : undefined,
         // The controller reports progress through snapshots and publishes
         // connecting at once, so the player's pending action ends here
         // rather than holding every control until media arrives.
@@ -316,9 +319,9 @@ export function useViewer(api: ViewerAPI): AppProps & { onReload: () => void; re
           node.muted = muted;
           try {
             await node.play();
-          } catch {
+          } catch (error) {
             node.muted = true;
-            throw new Error("playback_not_allowed");
+            throw error;
           }
         },
         onFullscreen: (target) =>

@@ -15,6 +15,13 @@ it("does not infer authentication failure from an unavailable source", () => {
   expect(managementMessage("media_connection_failed")).toContain("WebRTC media address and ports");
 });
 
+it("gives the server operator Mac permission steps for a connection failure", () => {
+  const message = managementMessage("camera_unreachable");
+  expect(message).toContain("Local Network access for the app that launched it");
+  expect(message).toContain("Terminal.app");
+  expect(message).not.toContain("password");
+});
+
 it("keeps unknown and inherited keys behind the safe fallback", () => {
   for (const code of ["constructor", "__proto__", "raw backend secret"])
     expect(managementMessage(code as ManagementErrorCode)).toBe("Something went wrong. Check the camera and try again.");

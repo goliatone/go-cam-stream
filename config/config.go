@@ -20,15 +20,16 @@ import (
 )
 
 type Config struct {
-	Management       Management    `koanf:"management"`
-	InstallationID   string        `koanf:"installation_id"`
-	Origin           string        `koanf:"origin"`
-	Listen           string        `koanf:"listen"`
-	OperationTimeout time.Duration `koanf:"operation_timeout"`
-	Limits           Limits        `koanf:"limits"`
-	Backend          Backend       `koanf:"backend"`
-	Cameras          []Camera      `koanf:"cameras"`
-	Access           []Access      `koanf:"access"`
+	Management       Management       `koanf:"management"`
+	CameraMovement   []CameraMovement `koanf:"camera_movement"`
+	InstallationID   string           `koanf:"installation_id"`
+	Origin           string           `koanf:"origin"`
+	Listen           string           `koanf:"listen"`
+	OperationTimeout time.Duration    `koanf:"operation_timeout"`
+	Limits           Limits           `koanf:"limits"`
+	Backend          Backend          `koanf:"backend"`
+	Cameras          []Camera         `koanf:"cameras"`
+	Access           []Access         `koanf:"access"`
 }
 type Limits struct {
 	MaxViewers         int           `koanf:"max_viewers"`
@@ -116,6 +117,9 @@ func ValidLogin(value string) bool {
 }
 
 func (c Config) Validate() error {
+	if err := validateCameraMovement(c.CameraMovement); err != nil {
+		return err
+	}
 	if err := c.Management.Validate(); err != nil {
 		return err
 	}

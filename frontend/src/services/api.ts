@@ -3,6 +3,7 @@ import type {
   CatalogRevision,
   ErrorBody,
   ErrorCode,
+  MoveDirection,
   Session,
   State,
   StreamRef,
@@ -76,6 +77,7 @@ function catalog(value: unknown): CameraList {
       const streamIDs = new Set<string>();
       return {
         ...(camera.can_update_credentials === true ? { can_update_credentials: true } : {}),
+        can_move: camera.can_move === true || undefined,
         id: camera.id,
         name: camera.name,
         availability: camera.availability,
@@ -162,6 +164,7 @@ export interface ViewerAPI {
   status(ref: StreamRef, signal?: AbortSignal): Promise<StreamStatus>;
   create(ref: StreamRef, sdp: string): Promise<Session>;
   close(sessionID: string, keepalive?: boolean): Promise<void>;
+  move?(cameraID: string, direction: MoveDirection): Promise<void>;
 }
 export class APIClient implements ViewerAPI {
   #lastToken: string | undefined;
@@ -227,10 +230,11 @@ export class APIClient implements ViewerAPI {
     method: "POST" | "DELETE",
     body?: unknown,
     keepalive = false,
+    expected = 204,
   ) {
     // Fresh token for ordinary writes. Page exit may only have time for one
     // keepalive request, so reuse the latest in-memory package token there.
-    let token = keepalive ? this.#lastToken : undefined;
+    let token = keepalive && this.#lastToken;
     if (!token) {
       const csrf = await this.#json(CSRF_PATH, { keepalive });
       if (
@@ -255,11 +259,14 @@ export class APIClient implements ViewerAPI {
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       },
-      method === "POST" ? 201 : 204,
+      expected,
     );
   }
   async list(signal?: AbortSignal) {
     return catalog(await this.#json("/api/cameras", signal ? { signal } : {}));
+  }
+  async move(cameraID: string, direction: MoveDirection) {
+    await this.#write(`/api/cameras/${encodeURIComponent(cameraID)}/move`, "POST", { direction });
   }
   async status(ref: StreamRef, signal?: AbortSignal) {
     return status(
@@ -273,7 +280,7 @@ export class APIClient implements ViewerAPI {
     return session(
       await this.#write(`${this.#path(ref)}/sessions`, "POST", {
         offer: { type: "offer", sdp },
-      }),
+      }, false, 201),
       ref,
     );
   }

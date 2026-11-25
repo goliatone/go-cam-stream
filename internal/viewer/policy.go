@@ -119,6 +119,7 @@ func (s *CameraService) summary(ctx context.Context, id cs.CameraID) (api.Camera
 	if len(summary.Streams) == 0 {
 		return api.CameraSummary{}, false
 	}
+	summary.CanMove = s.movementTarget(ctx, camera).mover != nil
 	summary.Availability = s.availability(ctx, camera.Camera, summary.Streams)
 	return summary, true
 }

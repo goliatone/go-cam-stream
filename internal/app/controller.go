@@ -19,6 +19,7 @@ import (
 	"github.com/goliatone/go-cam-stream/data/api"
 	httptransport "github.com/goliatone/go-cam-stream/internal/transport/http"
 	"github.com/goliatone/go-cam-stream/internal/viewer"
+	"github.com/goliatone/go-cam-stream/internal/viewer/onvif"
 	cs "github.com/goliatone/go-cam-stream/pkg/camstream"
 	"github.com/goliatone/go-cam-stream/pkg/camstream/backends/go2rtc"
 	"github.com/goliatone/go-cam-stream/pkg/camstream/backends/go2rtc/kasa"
@@ -102,6 +103,9 @@ func New(cfg config.Config, deps Dependencies) (*Controller, error) {
 		c.secrets.Close()
 		return nil, errors.Join(safe(err), safe(closeErr))
 	}
+	service.ConfigureMovement(cfg.CameraMovement, map[string]viewer.CameraMover{
+		config.MovementONVIF: onvif.New(c.secrets),
+	})
 	handler, err := httptransport.New(context.Background(), cfg, service, c.bus, c.ready.Load, deps.Logger, httptransport.ManagementRoutes{Service: c.management, Recovery: c.recovery})
 	if err != nil {
 		closeErr := errors.Join(c.commands.Close(), c.managementCommands.Close())

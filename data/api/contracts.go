@@ -16,6 +16,7 @@ const (
 	CSRFHeader       = "X-CSRF-Token"
 	DiagnoseCommand  = "camera.diagnose.v1"
 	ReconnectCommand = "camera.reconnect.v1"
+	MoveCommand      = "camera.move.v1"
 )
 
 type MediaCapabilities struct {
@@ -37,6 +38,24 @@ type CameraSummary struct {
 	Availability         camstream.State    `json:"availability"`
 	Streams              []StreamSummary    `json:"streams"`
 	CanUpdateCredentials bool               `json:"can_update_credentials,omitempty"`
+	CanMove              bool               `json:"can_move,omitempty"`
+}
+
+type MoveDirection string
+
+const (
+	MoveUp    MoveDirection = "up"
+	MoveDown  MoveDirection = "down"
+	MoveLeft  MoveDirection = "left"
+	MoveRight MoveDirection = "right"
+)
+
+func (d MoveDirection) Valid() bool {
+	return d == MoveUp || d == MoveDown || d == MoveLeft || d == MoveRight
+}
+
+type MoveRequest struct {
+	Direction MoveDirection `json:"direction"`
 }
 
 type CameraList struct {
