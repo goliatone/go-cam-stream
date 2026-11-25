@@ -60,7 +60,7 @@ func eventually(t *testing.T, limit time.Duration, check func() bool) {
 }
 func origin(t *testing.T, b *Backend, api, rtsp int) *worker {
 	t.Helper()
-	w := &worker{api: api, rtsp: rtsp, dir: t.TempDir()}
+	w := &worker{api: api, rtsp: rtsp, dir: t.TempDir(), mediaAddress: b.cfg.MediaAddress, candidateAddress: b.cfg.CandidateAddress}
 	body, err := b.workerConfig(w, Input{URL: "exec:ffmpeg -hide_banner -loglevel error -re -stream_loop -1 -i /fixture/clip.mkv -c copy -rtsp_transport tcp -f rtsp {output}"})
 	if err != nil {
 		t.Fatal(err)

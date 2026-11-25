@@ -28,12 +28,15 @@ type PortRange struct{ First, Last int }
 type Config struct {
 	Executable, RuntimeDir                                                  string
 	PrivatePorts, MediaPorts                                                PortRange
-	MediaAddress, CandidateAddress                                          string // explicit IPv4 addresses; no auto/STUN discovery
+	MediaAddress, CandidateAddress                                          string // explicit IPv4 addresses
 	Network                                                                 string // "tcp", "udp", or "tcp+udp"
 	StartupTimeout, FailureTimeout, CleanupTimeout, TermGrace, PollInterval time.Duration
 	MaxSources, MaxSessions, MaxSessionRecords                              int
 	AllowExec                                                               bool // only trusted, separately verified helpers which stay in their worker group
 	VerifyBoundary                                                          func(context.Context) error
+	// ResolveMediaAddress optionally supplies the bind and candidate address for
+	// each new media worker. It can be called concurrently.
+	ResolveMediaAddress func() string
 }
 
 func (c *Config) defaults() {
@@ -73,8 +76,11 @@ func (c Config) validPorts() bool {
 	return valid(c.PrivatePorts) && valid(c.MediaPorts) && (c.PrivatePorts.Last < c.MediaPorts.First || c.MediaPorts.Last < c.PrivatePorts.First)
 }
 func (c Config) validNetwork() bool {
-	valid := func(s string) bool { ip := net.ParseIP(s); return ip != nil && ip.To4() != nil && !ip.IsUnspecified() }
-	return valid(c.MediaAddress) && valid(c.CandidateAddress) && (c.Network == "tcp" || c.Network == "udp" || c.Network == "tcp+udp")
+	return validMediaAddress(c.MediaAddress) && validMediaAddress(c.CandidateAddress) && (c.Network == "tcp" || c.Network == "udp" || c.Network == "tcp+udp")
+}
+func validMediaAddress(address string) bool {
+	ip := net.ParseIP(address)
+	return ip != nil && ip.To4() != nil && !ip.IsUnspecified()
 }
 func (c Config) validTiming() bool {
 	return c.StartupTimeout > 0 && c.FailureTimeout > 0 && c.CleanupTimeout > 0 && c.TermGrace > 0 && c.TermGrace < c.CleanupTimeout && c.PollInterval > 0 && c.PollInterval < c.FailureTimeout

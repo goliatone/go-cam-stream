@@ -6,6 +6,9 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/url"
+	"strings"
+	"time"
 
 	"github.com/goliatone/go-cam-stream/pkg/camstream"
 )
@@ -73,4 +76,48 @@ func (b *Backend) observe(ctx context.Context, w *worker) (observation, error) {
 	}
 	err = json.Unmarshal(body, &out)
 	return out, err
+}
+
+// ingestFailure is called after a successful observation has verified the
+// ingest worker owns its listener. Log text stays inside the adapter.
+func (b *Backend) ingestFailure(ctx context.Context, s *source, started time.Time) camstream.ErrorCode {
+	endpoint, err := url.Parse(s.input.URL)
+	if err != nil || endpoint.Scheme != "rtsp" {
+		return camstream.CodeSourceUnavailable
+	}
+	logs, err := b.request(ctx, s.ingest, http.MethodGet, "/api/log", nil)
+	if err != nil {
+		return camstream.CodeSourceUnavailable
+	}
+	return classifyIngestFailure(logs, endpoint.Host, started.UnixMilli())
+}
+
+// Version 1.9.15 writes newline-delimited JSON with Unix millisecond times.
+// Accept fresh errors emitted by the ingest relay and project only known codes.
+func classifyIngestFailure(logs []byte, endpoint string, startedMillis int64) camstream.ErrorCode {
+	for len(logs) > 0 {
+		var line []byte
+		line, logs, _ = bytes.Cut(logs, []byte{'\n'})
+		var entry struct {
+			Level   string `json:"level"`
+			Message string `json:"message"`
+			Stream  string `json:"stream"`
+			Error   string `json:"error"`
+			Time    int64  `json:"time"`
+		}
+		if json.Unmarshal(line, &entry) != nil || entry.Level != "error" || entry.Message != "[rtsp]" || entry.Stream != "stream" || entry.Time < startedMillis {
+			continue
+		}
+		if entry.Error == "streams: wrong user/pass" || entry.Error == "streams: user/pass not provided" {
+			return camstream.CodeAuthenticationFailed
+		}
+		reason, matched := strings.CutPrefix(entry.Error, "streams: dial tcp "+endpoint+": connect: ")
+		if matched {
+			switch reason {
+			case "no route to host", "network is unreachable", "connection refused", "permission denied", "operation not permitted":
+				return camstream.CodeCameraUnreachable
+			}
+		}
+	}
+	return camstream.CodeSourceUnavailable
 }

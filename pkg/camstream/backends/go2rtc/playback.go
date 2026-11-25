@@ -129,18 +129,22 @@ func (b *Backend) negotiate(v *session) error {
 	}
 	negotiation, done := context.WithDeadline(ctx, s.lastProgress.Add(b.cfg.FailureTimeout))
 	defer done()
+	started := time.Now()
 	body, err := b.request(negotiation, v.worker, "POST", "/api/webrtc?src=stream", []byte(v.spec.Offer.SDP))
 	if err != nil {
 		if v.operation.Err() != nil {
 			return v.operation.Err()
 		}
-		// A stalled/denied source has no trustworthy auth classification. Preserve
-		// the source latch even when the signaling request itself merely times out.
+		// Preserve the source latch even when signaling times out. The worker's
+		// private log can distinguish a connection or sign-in failure from a stall.
 		check, finish := context.WithTimeout(context.Background(), b.cfg.PollInterval)
 		defer finish()
 		obs, observeErr := b.observe(check, s.ingest)
 		if observeErr != nil || obs.received() == 0 {
 			s.fault = camstream.CodeSourceUnavailable
+			if observeErr == nil {
+				s.fault = b.ingestFailure(check, s, started)
+			}
 			return failure(s.fault, nil)
 		}
 		return failure(camstream.CodeSignalingFailed, err)
@@ -279,7 +283,7 @@ func (b *Backend) admissionFault(s *source) camstream.ErrorCode {
 	if s.removed || !b.isRunning() {
 		return camstream.CodeBackendUnavailable
 	}
-	if s.ingest != nil && s.ingest.dead() {
+	if s.fault == "" && s.ingest != nil && s.ingest.dead() {
 		s.fault = camstream.CodeSourceUnavailable
 	}
 	if s.fault != "" {

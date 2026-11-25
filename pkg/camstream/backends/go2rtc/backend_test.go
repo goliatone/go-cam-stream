@@ -102,3 +102,87 @@ func TestPinnedArtifactMatchesDeploymentMetadata(t *testing.T) {
 		t.Fatal("runtime pin drift")
 	}
 }
+
+func TestMediaWorkerKeepsAddressSelectedAtAllocation(t *testing.T) {
+	cfg := testConfig(t)
+	current := "192.168.1.20"
+	lookups := 0
+	cfg.ResolveMediaAddress = func() string {
+		lookups++
+		return current
+	}
+	b, err := New(cfg, testEncoder{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.allocate(true); err != nil || lookups != 0 {
+		t.Fatalf("ingest allocation did %d lookups, error: %v", lookups, err)
+	}
+	first, err := b.allocate(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current = "172.20.0.38"
+	second, err := b.allocate(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current = "0.0.0.0"
+	_, err = b.allocate(false)
+	requireCode(t, err, camstream.CodeInvalidArgument)
+	for _, tc := range []struct {
+		worker *worker
+		want   string
+	}{
+		{first, "192.168.1.20"},
+		{second, "172.20.0.38"},
+	} {
+		body, err := b.workerConfig(tc.worker, Input{URL: "rtsp://127.0.0.1:8554/cam"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var config struct {
+			WebRTC struct {
+				Listen     string
+				Candidates []string
+				Filters    struct{ IPs []string }
+			}
+		}
+		if err := json.Unmarshal(body, &config); err != nil {
+			t.Fatal(err)
+		}
+		endpoint := address(tc.want, tc.worker.media)
+		webrtc := config.WebRTC
+		if tc.worker.mediaAddress != tc.want || webrtc.Listen != endpoint || len(webrtc.Candidates) != 1 || webrtc.Candidates[0] != endpoint || len(webrtc.Filters.IPs) != 1 || webrtc.Filters.IPs[0] != tc.want {
+			t.Fatalf("want address %s in the media worker, got %+v", endpoint, webrtc)
+		}
+	}
+	if lookups != 3 {
+		t.Fatalf("did %d lookups, want one per attempted media allocation", lookups)
+	}
+}
+
+func TestClassifyIngestFailure(t *testing.T) {
+	const endpoint = "192.168.1.201:554"
+	const current = `{"level":"error","time":20,"message":"[rtsp]","stream":"stream","error":`
+	for _, tc := range []struct {
+		name string
+		line string
+		want camstream.ErrorCode
+	}{
+		{"host route", current + `"streams: dial tcp ` + endpoint + `: connect: no route to host"}`, camstream.CodeCameraUnreachable},
+		{"connection refused", current + `"streams: dial tcp ` + endpoint + `: connect: connection refused"}`, camstream.CodeCameraUnreachable},
+		{"wrong password", current + `"streams: wrong user/pass"}`, camstream.CodeAuthenticationFailed},
+		{"missing password", current + `"streams: user/pass not provided"}`, camstream.CodeAuthenticationFailed},
+		{"different endpoint", current + `"streams: dial tcp 192.168.1.10:554: connect: no route to host"}`, camstream.CodeSourceUnavailable},
+		{"unknown error", current + `"streams: bad SDP from rtsp://private:secret@host/track"}`, camstream.CodeSourceUnavailable},
+		{"wrong logger", `{"level":"error","time":20,"message":"[api]","stream":"stream","error":"streams: wrong user/pass"}`, camstream.CodeSourceUnavailable},
+		{"stale error", `{"level":"error","time":5,"message":"[rtsp]","stream":"stream","error":"streams: wrong user/pass"}`, camstream.CodeSourceUnavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := classifyIngestFailure([]byte("bad log line\n"+tc.line+"\n"), endpoint, 10); got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

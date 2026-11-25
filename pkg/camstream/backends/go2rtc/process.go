@@ -22,11 +22,12 @@ type listener struct {
 }
 
 type worker struct {
-	cmd              *exec.Cmd
-	dir              string
-	api, rtsp, media int
-	reaped           bool
-	lifetime         *os.File
+	cmd                            *exec.Cmd
+	dir                            string
+	api, rtsp, media               int
+	mediaAddress, candidateAddress string
+	reaped                         bool
+	lifetime                       *os.File
 }
 
 func address(host string, port int) string { return net.JoinHostPort(host, strconv.Itoa(port)) }
@@ -51,7 +52,15 @@ func (b *Backend) free(w *worker) {
 	delete(b.ports, w.media)
 }
 func (b *Backend) allocate(ingest bool) (*worker, error) {
-	w := &worker{api: b.reserve(b.cfg.PrivatePorts)}
+	w := &worker{mediaAddress: b.cfg.MediaAddress, candidateAddress: b.cfg.CandidateAddress}
+	if !ingest && b.cfg.ResolveMediaAddress != nil {
+		address := b.cfg.ResolveMediaAddress()
+		if !validMediaAddress(address) {
+			return nil, failure(camstream.CodeInvalidArgument, nil)
+		}
+		w.mediaAddress, w.candidateAddress = address, address
+	}
+	w.api = b.reserve(b.cfg.PrivatePorts)
 	if ingest {
 		w.rtsp = b.reserve(b.cfg.PrivatePorts)
 	} else {
@@ -70,7 +79,7 @@ func (b *Backend) workerConfig(w *worker, input Input) ([]byte, error) {
 		rtsp = address("127.0.0.1", w.rtsp)
 	}
 	if w.media != 0 {
-		media = address(b.cfg.MediaAddress, w.media)
+		media = address(w.mediaAddress, w.media)
 		if b.cfg.Network != "tcp+udp" {
 			media += "/" + b.cfg.Network
 		}
@@ -84,7 +93,7 @@ func (b *Backend) workerConfig(w *worker, input Input) ([]byte, error) {
 	return json.Marshal(map[string]any{
 		"api":     map[string]any{"listen": address("127.0.0.1", w.api)},
 		"rtsp":    map[string]any{"listen": rtsp},
-		"webrtc":  map[string]any{"listen": media, "ice_servers": []string{}, "candidates": []string{address(b.cfg.CandidateAddress, w.media)}, "filters": map[string]any{"loopback": true, "networks": networks, "ips": []string{b.cfg.MediaAddress}}},
+		"webrtc":  map[string]any{"listen": media, "ice_servers": []string{}, "candidates": []string{address(w.candidateAddress, w.media)}, "filters": map[string]any{"loopback": true, "networks": networks, "ips": []string{w.mediaAddress}}},
 		"streams": map[string]any{"stream": []string{input.URL}}, "log": map[string]any{"level": "error"},
 	})
 }
@@ -139,10 +148,10 @@ func (b *Backend) listenersOwned(w *worker) error {
 	}
 	if w.media != 0 {
 		if b.cfg.Network != "udp" {
-			checks = append(checks, listener{"tcp", w.media, b.cfg.MediaAddress})
+			checks = append(checks, listener{"tcp", w.media, w.mediaAddress})
 		}
 		if b.cfg.Network != "tcp" {
-			checks = append(checks, listener{"udp", w.media, b.cfg.MediaAddress})
+			checks = append(checks, listener{"udp", w.media, w.mediaAddress})
 		}
 	}
 	return ownsListeners(w.cmd.Process.Pid, checks)
@@ -170,7 +179,8 @@ func (b *Backend) stop(ctx context.Context, w *worker) error {
 	return nil
 }
 func relay(w *worker) Input {
-	return Input{URL: fmt.Sprintf("rtsp://%s/stream", address("127.0.0.1", w.rtsp))}
+	// The pinned ingest worker otherwise logs relay failures below its error threshold.
+	return Input{URL: fmt.Sprintf("rtsp://%s/stream?log_level=error", address("127.0.0.1", w.rtsp))}
 }
 
 func (w *worker) dead() bool { return w.cmd == nil || w.reaped || processExited(w.cmd.Process.Pid) }

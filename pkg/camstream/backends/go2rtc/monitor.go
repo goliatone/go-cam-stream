@@ -55,7 +55,9 @@ func (b *Backend) poll(s *source) {
 		}
 	}
 	if s.fault != "" || s.ingest.dead() || now.Sub(s.lastProgress) >= b.cfg.FailureTimeout {
-		s.fault = camstream.CodeSourceUnavailable
+		if s.fault == "" {
+			s.fault = camstream.CodeSourceUnavailable
+		}
 		cleanup, done := b.cleanupContext()
 		defer done()
 		if err := b.cleanSource(cleanup, s); err != nil {
