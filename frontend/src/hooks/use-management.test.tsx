@@ -1,7 +1,7 @@
 import {render,screen,fireEvent,waitFor,cleanup} from '@testing-library/preact';
 import {afterEach,expect,it,vi} from 'vitest';
 import {useState} from 'preact/hooks';
-import type {AppProps} from '../app';
+import {App,type AppProps} from '../app';
 import type {State} from '../services/contracts';
 import CameraManagement from '../components/camera-management';
 import ManagementHost from './use-management';
@@ -9,10 +9,36 @@ import {CREDENTIAL_RECOVERY_KEY} from '../services/management-storage';
 const api=vi.hoisted(()=>({capabilities:vi.fn(async()=>({can_manage_cameras:false,recovery_scope:'scope',runtime_epoch:'epoch'})),reconnect:vi.fn(async()=>({affected:[],closed_sessions:[]})),viewers:vi.fn(async(_id:string):Promise<number|undefined>=>undefined),
  settings:vi.fn(async(id:string)=>({camera_id:id,name:'Saved',endpoint:'rtsp://saved.local/live',dial_address:'192.0.2.5:554',authentication:'credentials',catalog_revision:{runtime_epoch:'epoch',generation:1}}))}));
 const operation=vi.hoisted(()=>vi.fn(async(..._args:unknown[]):Promise<unknown>=>({state:'not_found'})));
-vi.mock('../services/management-api',async original=>({...await original<object>(),ManagementClient:class{capabilities=api.capabilities;reconnect=api.reconnect;viewers=api.viewers;settings=api.settings;operation=operation}}));
+const movement=vi.hoisted(()=>({settings:vi.fn(),create:vi.fn(),check:vi.fn(),cancel:vi.fn(async()=>{})}));
+vi.mock('../services/management-api',async original=>({...await original<object>(),ManagementClient:class{capabilities=api.capabilities;reconnect=api.reconnect;viewers=api.viewers;settings=api.settings;operation=operation;movementSettings=movement.settings;createMovement=movement.create;checkMovement=movement.check;cancelMovement=movement.cancel}}));
 afterEach(()=>{cleanup();sessionStorage.clear();vi.clearAllMocks()});
 const ref={camera_id:'saved',stream_id:'default'};
 const refresh=vi.fn(async()=>({runtime_epoch:'epoch',generation:1}));
+it('opens startup movement recovery for an operator with management disabled',async()=>{
+ const revision={runtime_epoch:'epoch',generation:1};
+ const info={read_only:true,enabled:true,can_reuse_sign_in:false,invert_pan:false,catalog_revision:revision};
+ movement.settings.mockResolvedValueOnce({...info,state:'temporarily_unavailable'}).mockResolvedValueOnce({...info,state:'verified'});
+ movement.create.mockResolvedValueOnce({id:'draft',revision:1,read_only:true});
+ movement.check.mockResolvedValueOnce({id:'draft',revision:2,read_only:true,checked:true});
+ const viewer:AppProps={catalog:{cameras:[
+  {id:'saved',name:'Startup camera',availability:'idle',can_configure_movement:true,streams:[{id:'default',name:'Default',capabilities:{video:true,audio:false}}]},
+  {id:'other',name:'Other camera',availability:'idle',streams:[{id:'default',name:'Default',capabilities:{video:true,audio:false}}]},
+ ]},initialSelection:ref};
+ function Bound(){
+  const[props,set]=useState<Partial<AppProps>>({});
+  return <><ManagementHost viewer={viewer} refresh={refresh} recovered={async()=>{}} onChange={set}/><App {...viewer} {...props}/></>;
+ }
+ render(<Bound/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Settings'}));
+ fireEvent.click(await screen.findByRole('button',{name:'Open movement setup'}));
+ expect(await screen.findByText('Temporarily unavailable')).toBeTruthy();
+ fireEvent.click(screen.getByRole('button',{name:'Check pan and tilt'}));
+ await screen.findByRole('button',{name:'Test move'});
+ expect(await screen.findByText('Verified · Enabled')).toBeTruthy();
+ expect(refresh).toHaveBeenCalledWith(revision);
+ expect(movement.check).toHaveBeenCalledWith('saved','draft',expect.objectContaining({expected_revision:1}));
+ expect(api.settings).not.toHaveBeenCalled();
+});
 it('binds reconnect on an initially faulted stream when management is disabled',async()=>{
  const recovered=vi.fn(async()=>{});
  const viewer={catalog:{cameras:[{id:'saved',name:'Saved',availability:'failed',streams:[{id:'default',name:'Default',capabilities:{video:true,audio:false},can_reconnect:true,recovery_required:true}]}]},viewer:{selection:ref,presentation:{state:"failed"}}} as AppProps;
@@ -34,7 +60,7 @@ it('counts who watches the settings camera, and asks again once this page stops'
   const[props,set]=useState<Partial<AppProps>>({}),[state,setState]=useState<State>('playing');
   const viewer={catalog,viewer:{selection:ref,presentation:{state,actions:{onStop:()=>{stop();setState('closed')}}}}} as AppProps;
   return <><ManagementHost viewer={viewer} refresh={refresh} recovered={vi.fn(async()=>{})} onChange={set}/>
-   {props.onCameraSettings&&<button onClick={()=>props.onCameraSettings?.('saved')}>Settings</button>}
+   {props.cameraSettings?.(catalog.cameras[0]!)&&<button onClick={()=>props.cameraSettings?.(catalog.cameras[0]!)?.()}>Settings</button>}
    {props.management&&<CameraManagement {...props.management}/>}</>;
  }
  render(<Bound/>);fireEvent.click(await screen.findByRole('button',{name:'Settings'}));

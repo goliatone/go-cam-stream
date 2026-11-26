@@ -256,11 +256,12 @@ function dev:webcams {
     printf 'INDEX\tWEBCAM\n%s\n\nUse: ./taskfile dev:serve --webcam=INDEX\n' "${devices}"
 }
 
-## dev:serve [PORT | --port PORT] [--config FILE] [--webcam[=INDEX]] [--media-address IPv4]
-## Build and serve with config/dev.yaml; override with --config or CAMSTREAM_CONFIG.
+## dev:serve [PORT | --port PORT] [--config FILE | --local-profile NAME] [--reuse-build] [--webcam[=INDEX]] [--media-address IPv4]
+## Build and serve the bundled config, a custom config, or a local profile.
 ## Re-run after source changes. Ctrl-C gracefully stops the server.
 function dev:serve {
     local config="${CAMSTREAM_CONFIG:-${SCRIPT_DIR}/config/dev.yaml}"
+    local config_set=false profile="" credentials="" reuse_build=false
     local webcam=""
     local port="" port_set=false
     local media_address="" media_set=false
@@ -305,9 +306,27 @@ function dev:serve {
                     return 2
                 fi
                 config="$2"
+                config_set=true
                 shift 2
                 ;;
-            --config=*) config="${1#*=}"; shift ;;
+            --config=*) config="${1#*=}"; config_set=true; shift ;;
+            --reuse-build) reuse_build=true; shift ;;
+            --local-profile|--local-profile=*)
+                if [ -n "${profile}" ]; then
+                    echo "Specify the local development profile only once." >&2
+                    return 2
+                fi
+                if [ "$1" = --local-profile ]; then
+                    profile="${2:-}"; shift
+                else
+                    profile="${1#*=}"
+                fi
+                if ! [[ "${profile}" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]*$ ]]; then
+                    echo "--local-profile requires a name starting with a letter or digit and containing only letters, digits, hyphens or underscores." >&2
+                    return 2
+                fi
+                shift
+                ;;
             --webcam) webcam=0; shift ;;
             --webcam=*)
                 webcam="${1#*=}"
@@ -318,12 +337,14 @@ function dev:serve {
                 shift
                 ;;
             -h|--help)
-                echo "Usage: $0 dev:serve [PORT | --port PORT] [--config FILE] [--webcam[=INDEX]] [--media-address IPv4]"
+                echo "Usage: $0 dev:serve [PORT | --port PORT] [--config FILE | --local-profile NAME] [--reuse-build] [--webcam[=INDEX]] [--media-address IPv4]"
                 echo "Default: config/dev.yaml; override with CAMSTREAM_CONFIG or --config."
+                echo "--local-profile NAME loads .cache/dev/NAME.profile.yaml and .cache/dev/NAME.env."
+                echo "--reuse-build uses the existing bin/camstream and bin/camstream-dev executables."
                 echo "Port defaults to the config listen port (bundled: 8081). Example: $0 dev:serve 8087"
                 echo "Mac bundled config: --webcam uses video device 0; --webcam=INDEX selects another. No audio."
                 echo "List camera indices with: $0 dev:webcams"
-                echo "Mac bundled config: WebRTC selects a private IPv4 automatically; HTTP/control stay loopback."
+                echo "Mac bundled config and local profiles select a private WebRTC IPv4 automatically; HTTP/control stay loopback."
                 echo "Use --media-address IPv4 to select an address explicitly or 127.0.0.1 for loopback-only media."
                 return 0
                 ;;
@@ -336,6 +357,18 @@ function dev:serve {
             return 2
         fi
         port=$((10#${port}))
+    fi
+    if [ -n "${profile}" ]; then
+        if [ "${config_set}" = true ] || [ -n "${webcam}" ]; then
+            echo "--local-profile cannot be combined with --config or --webcam." >&2
+            return 2
+        fi
+        config="${SCRIPT_DIR}/.cache/dev/${profile}.profile.yaml"
+        credentials="${SCRIPT_DIR}/.cache/dev/${profile}.env"
+        if [ ! -f "${config}" ] || [ ! -r "${config}" ] || [ ! -f "${credentials}" ] || [ ! -r "${credentials}" ]; then
+            echo "Local profile ${profile} requires readable .cache/dev/${profile}.profile.yaml and .cache/dev/${profile}.env files." >&2
+            return 2
+        fi
     fi
     if [ -z "${config}" ] || [ ! -f "${config}" ]; then
         echo "Set CAMSTREAM_CONFIG or pass --config with an existing startup YAML file." >&2
@@ -359,8 +392,8 @@ function dev:serve {
         fi
         CAMSTREAM_DEV_GO2RTC=$(python3 "${SCRIPT_DIR}/scripts/dev-runtime.py") || return "$?"
         export CAMSTREAM_DEV_GO2RTC
-        # Only the bundled config opts into local video. Custom configs dial their sources.
-        if [ "${config}" -ef "${SCRIPT_DIR}/config/dev.yaml" ]; then
+        # The bundled config and local profiles can use the fixed test-pattern source.
+        if [ -n "${profile}" ] || [ "${config}" -ef "${SCRIPT_DIR}/config/dev.yaml" ]; then
             CAMSTREAM_DEV_SOURCE_FFMPEG=$(command -v "${CAMSTREAM_DEV_FFMPEG:-ffmpeg}") || {
                 echo "Install FFmpeg (brew install ffmpeg) or set CAMSTREAM_DEV_FFMPEG to its executable." >&2
                 return 1
@@ -375,8 +408,15 @@ function dev:serve {
             fi
         fi
     fi
-    dev:build || return "$?"
-    if [ "${config}" -ef "${SCRIPT_DIR}/config/dev.yaml" ]; then
+    if [ "${reuse_build}" = true ]; then
+        if [ ! -x "${SCRIPT_DIR}/bin/camstream" ] || [ ! -x "${SCRIPT_DIR}/bin/camstream-dev" ]; then
+            echo "--reuse-build needs bin/camstream and bin/camstream-dev. Run ./taskfile dev:build first." >&2
+            return 1
+        fi
+    else
+        dev:build || return "$?"
+    fi
+    if [ -z "${profile}" ] && [ "${config}" -ef "${SCRIPT_DIR}/config/dev.yaml" ]; then
         # The development template gets a checkout-local absolute runtime path.
         # Keep application config loading strict and custom configs unchanged.
         node - "${SCRIPT_DIR}" "${webcam}" <<'NODE' || return "$?"
@@ -398,6 +438,15 @@ NODE
     "${SCRIPT_DIR}/bin/camstream" config validate --config "${config}" || return "$?"
     if [ "${media_set}" = true ]; then
         echo "WebRTC media will bind ${media_address} on the configured media ports (TCP/UDP as configured). HTTP and worker control remain loopback."
+    fi
+    if [ -n "${credentials}" ]; then
+        # Load after building and validating. Keep credentials out of shell traces.
+        set +x
+        # shellcheck disable=SC1090
+        source "${credentials}" >/dev/null 2>&1 || {
+            echo "Could not load .cache/dev/${profile}.env. Check its shell assignment syntax." >&2
+            return 1
+        }
     fi
     echo "Starting local development server..."
     # Replace the task runner so signals reach the server without a go-run wrapper.

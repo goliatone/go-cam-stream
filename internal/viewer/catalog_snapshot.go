@@ -8,16 +8,19 @@ import (
 	"github.com/goliatone/go-cam-stream/config"
 	"github.com/goliatone/go-cam-stream/data/api"
 	cs "github.com/goliatone/go-cam-stream/pkg/camstream"
+	"github.com/goliatone/go-cam-stream/pkg/camstream/strategies/ec70"
 	"github.com/goliatone/go-cam-stream/pkg/camstream/strategies/rtsp"
 )
 
 type catalogSnapshot struct {
-	cameras  map[cs.CameraID]config.CatalogCamera
-	order    []cs.CameraID
-	aliases  map[cs.SourceKey][]api.StreamRef
-	access   map[string]map[scope]rights
-	managers map[string]bool
-	revision api.CatalogRevision
+	cameras           map[cs.CameraID]config.CatalogCamera
+	order             []cs.CameraID
+	aliases           map[cs.SourceKey][]api.StreamRef
+	access            map[string]map[scope]rights
+	managers          map[string]bool
+	revision          api.CatalogRevision
+	deviceKeys        map[cs.CameraID]config.ControlDeviceKey
+	ambiguousControls map[cs.CameraID]bool
 }
 type catalogContextKey struct{ service *CameraService }
 
@@ -26,6 +29,7 @@ func newCatalogSnapshot(catalog config.Catalog, revision api.CatalogRevision, ma
 	if err := state.loadCatalog(catalog); err != nil {
 		return nil, err
 	}
+	state.resolveControlDevices()
 	for _, login := range managers {
 		if !config.ValidLogin(login) {
 			return nil, invalid()
@@ -70,6 +74,7 @@ type catalogChange struct {
 	camera      cs.CameraID
 	credentials bool // credential references and sources may change
 	address     bool // host, port, path and query may change too
+	movement    bool // the binding, association and owner movement grant may change
 	rename      bool // the display name may change
 	remove      bool // the camera and its grants leave the catalog
 }
@@ -96,9 +101,26 @@ func (s *CameraService) publishCatalog(catalog config.Catalog, revision api.Cata
 	if err = validateCatalogChange(s.catalogState.Load(), next, change); err != nil {
 		return err
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if beforePublish != nil {
 		if err = beforePublish(); err != nil {
 			return err
+		}
+	}
+	// A persisted observation gives recovery context. Even a previously off
+	// device needs a fresh readback before admitting work after startup.
+	if old := s.catalogState.Load(); old.revision.RuntimeEpoch == "" {
+		s.restorePrivacyFence(next)
+	}
+	for id, revision := range s.staleMovement {
+		if movement := next.cameras[id].Movement; movement == nil || movement.Revision != revision {
+			delete(s.staleMovement, id)
+		}
+	}
+	for work := range s.activeWork {
+		if !work.allowed(next) {
+			work.cancel()
 		}
 	}
 	s.catalogState.Store(next)
@@ -138,22 +160,46 @@ func validateCatalogChange(old, next *catalogSnapshot, change catalogChange) err
 			return invalid()
 		}
 		if id == change.camera {
-			currentConfig, currentOK := camera.Camera.Config.(rtsp.Config)
-			nextConfig, nextOK := candidate.Camera.Config.(rtsp.Config)
-			if camera.ManagedOwner == "" || !currentOK || !nextOK {
+			if camera.ManagedOwner == "" {
 				return invalid()
 			}
 			if change.credentials || change.address {
-				currentConfig.UsernameRef, currentConfig.PasswordRef = nextConfig.UsernameRef, nextConfig.PasswordRef
+				camera.Camera.Config = replacePlaybackConfig(camera.Camera.Config, candidate.Camera.Config, change.address)
+				if camera.Camera.Config == nil {
+					return invalid()
+				}
 				camera.Sources = candidate.Sources
+				if camera.Movement != nil && candidate.Movement == nil {
+					camera.Movement = nil // this edit invalidated its verification
+				}
 			}
 			if change.address {
-				currentConfig.Host, currentConfig.Port, currentConfig.Profiles = nextConfig.Host, nextConfig.Port, nextConfig.Profiles
+				if (camera.Playback.Host != candidate.Playback.Host || camera.Playback.Port != candidate.Playback.Port) &&
+					camera.Privacy == "" && candidate.Association == (config.DeviceAssociation{}) {
+					camera.Association = config.DeviceAssociation{}
+				}
+				camera.Playback = candidate.Playback
+			}
+			if change.movement {
+				if next.ambiguousControls[id] {
+					return cs.NewError(cs.CodeConflict, nil)
+				}
+				camera.Association, camera.Movement = candidate.Association, candidate.Movement
+				camera.Actions = camera.Actions.Clone()
+				if camera.Actions == nil && candidate.Actions != nil {
+					camera.Actions = make(config.ActionGrants)
+				}
+				delete(camera.Actions, config.ActionMove)
+				if grants := candidate.Actions[config.ActionMove]; len(grants) != 0 {
+					camera.Actions[config.ActionMove] = grants
+				}
+				if len(camera.Actions) == 0 && candidate.Actions == nil {
+					camera.Actions = nil
+				}
 			}
 			if change.rename {
 				camera.Camera.Name = candidate.Camera.Name
 			}
-			camera.Camera.Config = currentConfig
 		}
 		if !reflect.DeepEqual(candidate, camera) {
 			return invalid()
@@ -173,4 +219,93 @@ func validateCatalogChange(old, next *catalogSnapshot, change catalogChange) err
 		}
 	}
 	return nil
+}
+
+func replacePlaybackConfig(current, candidate cs.CameraConfig, address bool) cs.CameraConfig {
+	switch old := current.(type) {
+	case rtsp.Config:
+		next, ok := candidate.(rtsp.Config)
+		if !ok {
+			return nil
+		}
+		old.UsernameRef, old.PasswordRef = next.UsernameRef, next.PasswordRef
+		if address {
+			old.Host, old.Port, old.Profiles = next.Host, next.Port, next.Profiles
+		}
+		return old
+	case ec70.Config:
+		next, ok := candidate.(ec70.Config)
+		if !ok {
+			return nil
+		}
+		old.UsernameRef, old.PasswordRef = next.UsernameRef, next.PasswordRef
+		if address {
+			old.Host, old.Port = next.Host, next.Port
+		}
+		return old
+	default:
+		return nil
+	}
+}
+
+// resolveControlDevices groups verified aliases and marks ambiguous routes
+// unavailable for control. Playback identity and camera grants remain separate.
+func (s *catalogSnapshot) resolveControlDevices() {
+	s.deviceKeys = make(map[cs.CameraID]config.ControlDeviceKey, len(s.cameras))
+	s.ambiguousControls = make(map[cs.CameraID]bool)
+	byPhysical := make(map[cs.PhysicalCameraID]config.ControlDeviceKey)
+	disputed := make(map[config.ControlDeviceKey]bool)
+	for _, id := range s.order {
+		item := s.cameras[id]
+		if !item.Association.Bound() {
+			continue
+		}
+		physical, key := item.Camera.PhysicalID, item.Association.Key
+		if previous := byPhysical[physical]; previous != "" && previous != key {
+			disputed[previous], disputed[key] = true, true
+		} else {
+			byPhysical[physical] = key
+		}
+	}
+	for _, id := range s.order {
+		item := s.cameras[id]
+		if key := byPhysical[item.Camera.PhysicalID]; key != "" {
+			s.deviceKeys[id] = key
+		} else {
+			s.deviceKeys[id] = item.Association.ControlKey(item.Camera.PhysicalID)
+		}
+	}
+	for i, id := range s.order {
+		item := s.cameras[id]
+		if item.Movement == nil {
+			continue
+		}
+		for _, otherID := range s.order[i+1:] {
+			other := s.cameras[otherID]
+			if other.Movement != nil && controlConflict(item, other, s.deviceKeys[id] == s.deviceKeys[otherID]) {
+				disputed[s.deviceKeys[id]], disputed[s.deviceKeys[otherID]] = true, true
+			}
+		}
+	}
+	for id, key := range s.deviceKeys {
+		if disputed[key] {
+			s.ambiguousControls[id] = true
+		}
+	}
+}
+
+func controlConflict(a, b config.CatalogCamera, sameKey bool) bool {
+	aID, bID := a.Association.Identity, b.Association.Identity
+	hasIdentities := a.Association.Bound() && b.Association.Bound() && aID != "" && bID != ""
+	if sameKey {
+		return hasIdentities && aID != bID
+	}
+	if a.Camera.PhysicalID == b.Camera.PhysicalID || (hasIdentities && aID == bID) {
+		return true
+	}
+	aPin, bPin := a.Movement.Connection.Endpoint.Addr(), b.Movement.Connection.Endpoint.Addr()
+	if aPin.Unmap() != bPin.Unmap() || hasIdentities {
+		return false
+	}
+	return !(a.Association.Bound() && b.Association.Bound() && a.Association.Distinct && b.Association.Distinct)
 }

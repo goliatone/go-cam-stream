@@ -10,7 +10,7 @@ import (
 )
 
 // PrepareManagedRollback runs offline and acquires the same locks as serve.
-func PrepareManagedRollback(ctx context.Context, path string) (removed int, err error) {
+func PrepareManagedRollback(ctx context.Context, path string, targets ...string) (removed int, err error) {
 	cfg, err := config.Load(ctx, path)
 	if err != nil {
 		return 0, err
@@ -37,5 +37,5 @@ func PrepareManagedRollback(ctx context.Context, path string) (removed int, err 
 		return 0, err
 	}
 	defer func() { err = errors.Join(err, store.Close()) }()
-	return viewer.PrepareManagedRollback(ctx, store)
+	return viewer.PrepareManagedRollback(ctx, store, targets...)
 }

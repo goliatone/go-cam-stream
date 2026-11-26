@@ -3,7 +3,7 @@ import { createElement, type ComponentType } from "preact";
 import type { ManagementDialogProps } from "./camera-management";
 
 // One loader for optional dialogs; failed loads remain explicit and closable.
-function lazyDialog<P extends object>(load: () => Promise<{default: ComponentType<P>}>, close: (props: P) => void) {
+export function lazyDialog<P extends object>(load: () => Promise<{default: ComponentType<P>}>, close: (props: P) => void) {
   return function Deferred(props: P) {
     const [Content, setContent] = useState<ComponentType<P>>();
     const [failed, setFailed] = useState(false);

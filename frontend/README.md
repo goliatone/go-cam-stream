@@ -295,6 +295,10 @@ Connection Files → Show Files in Finder** while capture runs. Import both file
 localhost also requires credentials. With the `.yaml` file alone, enter the
 username and password next. Sharing settings in the files are not imported.
 
+New Kasa onboarding is experimental. When the installation enables
+`management.experimental_kasa_onboarding`, **Add Camera** offers **TP-Link
+Kasa (experimental)**. Existing Kasa cameras retain their Settings access.
+
 **Continue** starts the check: reaching the camera, receiving video and playing
 in this browser, above a muted preview. An import stops at **Check connection**
 instead, so an imported host can be corrected with **Edit details** first. A
@@ -344,6 +348,18 @@ lost is checked again, also after a reload, and the drawer reopens to say how it
 ended. Connection shows the camera's state, with **Reconnect** when its source
 needs it, and About lists its streams and media. Cameras configured by the server
 use the [service’s private environment](../config/README.md#mixed-setup).
+
+For an RTSP camera with a local ONVIF control service, open **Settings → Pan
+and tilt → Open movement setup**. Check the control connection, choose a
+direction and select **Test move**. Confirm that the camera moved as expected
+and stopped, then save. Use **Reverse left and right** when the horizontal
+test moves in the opposite direction. A matching live stream appears in the
+drawer during the test. Saved settings enable the directional controls for
+authorized viewers. Startup-configured movement is read-only in the drawer.
+
+Select **Take snapshot** in the player toolbar to download a full-resolution
+JPEG from the selected live feed. The browser downloads it while playback
+continues.
 
 `npm run build` enforces gzip budgets from the manifest: 22,500 bytes for the
 initial JavaScript dependency closure, 16,950 for separately loaded management,

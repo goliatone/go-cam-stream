@@ -120,8 +120,24 @@ func (s *CameraService) summary(ctx context.Context, id cs.CameraID) (api.Camera
 		return api.CameraSummary{}, false
 	}
 	summary.CanMove = s.movementTarget(ctx, camera).mover != nil
+	summary.CanConfigureMovement = s.canConfigureMovement(ctx, camera)
+	if summary.CanMove {
+		state := s.snapshot(ctx)
+		s.mu.Lock()
+		key := state.deviceKeys[camera.Camera.ID]
+		summary.CanMove = !s.privacyBlocked[key] && s.uncertainMotion[key] == nil &&
+			(camera.Movement.Revision == "" || s.staleMovement[camera.Camera.ID] != camera.Movement.Revision)
+		s.mu.Unlock()
+	}
 	summary.Availability = s.availability(ctx, camera.Camera, summary.Streams)
 	return summary, true
+}
+
+func (s *CameraService) canConfigureMovement(ctx context.Context, camera config.CatalogCamera) bool {
+	if camera.ManagedOwner != "" {
+		return s.canUpdateCredentials(ctx, camera.Camera.ID)
+	}
+	return s.movementTarget(ctx, camera).mover != nil
 }
 
 func (s *CameraService) canUpdateCredentials(ctx context.Context, id cs.CameraID) bool {
@@ -254,7 +270,14 @@ func (s *catalogSnapshot) addCamera(item config.CatalogCamera) error {
 	if _, exists := s.cameras[item.Camera.ID]; exists {
 		return invalid()
 	}
-	copyItem := config.CatalogCamera{Camera: item.Camera, Streams: append([]cs.Stream(nil), item.Streams...), Sources: map[cs.StreamID]cs.SourceKey{}, ManagedOwner: item.ManagedOwner}
+	copyItem := item
+	copyItem.Streams = append([]cs.Stream(nil), item.Streams...)
+	copyItem.Sources = map[cs.StreamID]cs.SourceKey{}
+	copyItem.Actions = item.Actions.Clone()
+	if item.Movement != nil {
+		binding := *item.Movement
+		copyItem.Movement = &binding
+	}
 	for _, stream := range item.Streams {
 		key := item.Sources[stream.ID]
 		if key == "" || !config.ValidID(string(stream.ID)) || copyItem.Sources[stream.ID] != "" {

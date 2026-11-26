@@ -16,17 +16,18 @@ import (
 )
 
 type ManagementPolicy struct {
-	enabled      bool
-	principals   map[string]bool
-	ranges       []netip.Prefix
-	installation string
+	enabled                    bool
+	experimentalKasaOnboarding bool
+	principals                 map[string]bool
+	ranges                     []netip.Prefix
+	installation               string
 }
 
 func NewManagementPolicy(cfg config.Management, installation string) (*ManagementPolicy, error) {
 	if cfg.Validate() != nil || !config.ValidID(installation) {
 		return nil, invalid()
 	}
-	p := &ManagementPolicy{enabled: cfg.Enabled, principals: map[string]bool{}, installation: installation}
+	p := &ManagementPolicy{enabled: cfg.Enabled, experimentalKasaOnboarding: cfg.ExperimentalKasaOnboarding, principals: map[string]bool{}, installation: installation}
 	for _, login := range cfg.Principals {
 		p.principals[login] = true
 	}

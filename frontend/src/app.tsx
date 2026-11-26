@@ -56,7 +56,7 @@ export interface AppProps {
   initialSelection?: Partial<StreamRef>;
   onReload?: () => void;
   onAddCamera?: ((mode?: ManagementMode) => void) | undefined;
-  onCameraSettings?: ((cameraID: string) => void) | undefined;
+  cameraSettings?: ((camera: CameraSummary) => (() => void) | undefined) | undefined;
   watchSelection?: StreamRef | undefined;
   /** Asks to reset the source of a stream, after its own confirmation. */
   onReconnect?: ((ref: StreamRef) => void) | undefined;
@@ -98,7 +98,7 @@ export function App({
   initialSelection,
   onSelect,
   onReload,
-  onAddCamera, onCameraSettings, watchSelection, onReconnect, recoveryPending, management, catalogStale,
+  onAddCamera, cameraSettings, watchSelection, onReconnect, recoveryPending, management, catalogStale,
   refreshCatalog,
   previewFor = NO_PREVIEW,
 }: AppProps) {
@@ -250,10 +250,9 @@ export function App({
   }
   const menu = (item: CameraSummary): CameraAction[] => {
     const ref = onReconnect && needsReconnect(item);
+    const settings = cameraSettings?.(item);
     return [
-      ...(onCameraSettings
-        ? [["Settings", () => onCameraSettings(item.id)] as const]
-        : []),
+      ...(settings ? [["Settings", settings] as const] : []),
       ...(ref ? [["Reconnect", () => onReconnect(ref)] as const] : []),
       ["Copy link", () => copyLink(item)],
     ];
@@ -261,6 +260,7 @@ export function App({
   // Reconnect and Settings end the details in fixed slots, so nothing else
   // moves as they come and go.
   const reconnect = camera && onReconnect && needsReconnect(camera);
+  const settings = camera && cameraSettings?.(camera);
   const actions = () => (
     <div class="info-actions">
       {reconnect && (
@@ -269,8 +269,8 @@ export function App({
           Reconnect
         </button>
       )}
-      {camera && onCameraSettings && (
-        <button type="button" class="secondary-button" onClick={() => { hideCameras(); onCameraSettings(camera.id); }}>
+      {settings && (
+        <button type="button" class="secondary-button" onClick={() => { hideCameras(); settings(); }}>
           <SettingsIcon />
           Settings
         </button>

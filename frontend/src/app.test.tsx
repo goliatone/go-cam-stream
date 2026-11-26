@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { App, type ViewerInput } from "./app";
 import type {
   CameraList,
+  CameraSummary,
   ErrorBody,
   State,
   StreamRef,
@@ -1277,6 +1278,8 @@ describe("live status and recovery", () => {
       "not_found",
       "authentication_failed",
       "camera_unreachable",
+      "camera_tls_failed",
+      "source_credentials_unavailable",
       "stream_unavailable",
       "source_unavailable",
       "unsupported_capability",
@@ -1519,7 +1522,7 @@ describe("camera actions", () => {
     const settings = vi.fn();
     const reconnect = vi.fn();
     const { rerender } = render(
-      <App catalog={managed} onCameraSettings={settings} onReconnect={reconnect} />,
+      <App catalog={managed} cameraSettings={camera => () => settings(camera.id)} onReconnect={reconnect} />,
     );
     await user.click(more("Room 1"));
     expect(more("Room 1").getAttribute("aria-expanded")).toBe("true");
@@ -1660,7 +1663,7 @@ describe("camera actions", () => {
         recovery_required: item.id === "default",
       })),
     };
-    const props = { onCameraSettings: settings, onReconnect: reconnect };
+    const props = { cameraSettings: (camera: CameraSummary) => () => settings(camera.id), onReconnect: reconnect };
     const { rerender } = render(
       <App catalog={{ cameras: [failing, room2!] }} {...props} />,
     );

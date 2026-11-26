@@ -2,6 +2,7 @@ import type { CameraChange, CameraSettings, Capabilities, CompleteTestRequest, C
 import { CSRF_HEADER, CSRF_PATH } from "./contracts";
 import { errorCopy } from "./copy";
 import { managementCopy } from "./management-copy";
+import type { CreateMovementDraftRequest, MovementDraft, MovementDraftAction, MovementSettings, SaveMovementDraftRequest, TestMovementDraftRequest } from "./contracts";
 
 export class ManagementFailure extends Error {
   constructor(readonly code: ManagementErrorCode = "server_unavailable", readonly cameraID?: string) { super(code); }
@@ -21,7 +22,10 @@ function change(value: unknown): CameraChange {
 }
 function capabilities(value: unknown): Capabilities {
   if (!object(value) || typeof value.can_manage_cameras !== "boolean" || !string(value.recovery_scope) || !string(value.runtime_epoch)) return invalid();
-  return {can_manage_cameras:value.can_manage_cameras,recovery_scope:value.recovery_scope,runtime_epoch:value.runtime_epoch};
+  const playback_connections = Array.isArray(value.playback_connections)
+    ? value.playback_connections.filter(type => type === "rtsp" || type === "kasa") : undefined;
+  return {can_manage_cameras:value.can_manage_cameras,recovery_scope:value.recovery_scope,runtime_epoch:value.runtime_epoch,
+    ...(playback_connections && {playback_connections})};
 }
 function draft(value: unknown): DraftReview {
   if (!object(value) || !string(value.id) || !string(value.candidate_id) || !number(value.revision) || !string(value.runtime_epoch) || !string(value.expires_at) || !string(value.name) || !string(value.endpoint) || !["anonymous","credentials"].includes(String(value.authentication)) || typeof value.credentials_present !== "boolean" || !Array.isArray(value.warnings) || !string(value.state)) return invalid();
@@ -35,6 +39,11 @@ function test(value: unknown): TestResult {
 function operation(value: unknown): OperationResult {
   if (!object(value) || !string(value.operation_key) || !string(value.kind) || !string(value.state) || !string(value.runtime_epoch)) return invalid();
   return value as unknown as OperationResult;
+}
+function movementDraft(value: unknown): MovementDraft {
+  if (!object(value) || !string(value.id) || !string(value.camera_id) || !number(value.revision) ||
+      typeof value.checked !== "boolean" || typeof value.tested !== "boolean") return invalid();
+  return value as unknown as MovementDraft;
 }
 export interface ManagementAPI {
   capabilities(): Promise<Capabilities>;
@@ -91,6 +100,32 @@ export class ManagementClient implements ManagementAPI {
   }
   #draft(id: string) { return `/api/camera-drafts/${encodeURIComponent(id)}`; }
   #camera(id: string) { return `/api/cameras/${encodeURIComponent(id)}`; }
+  #movement(camera: string, draft?: string) {
+    const path = this.#camera(camera) + "/settings/movement";
+    return draft === undefined ? path : path + "/drafts/" + encodeURIComponent(draft);
+  }
+  async movementSettings(camera: string) {
+    const value = await this.#request(this.#movement(camera));
+    if (!object(value) || !revision(value.catalog_revision) || !string(value.state) ||
+        typeof value.read_only !== "boolean" || typeof value.can_reuse_sign_in !== "boolean" ||
+        typeof value.enabled !== "boolean" || typeof value.invert_pan !== "boolean") return invalid();
+    return value as unknown as MovementSettings;
+  }
+  async createMovement(camera: string, request: CreateMovementDraftRequest) {
+    return movementDraft(await this.#request(this.#movement(camera) + "/drafts", "POST", request));
+  }
+  async checkMovement(camera: string, draft: string, request: MovementDraftAction) {
+    return movementDraft(await this.#request(this.#movement(camera, draft) + "/check", "POST", request));
+  }
+  async testMovement(camera: string, draft: string, request: TestMovementDraftRequest) {
+    return movementDraft(await this.#request(this.#movement(camera, draft) + "/test-move", "POST", request));
+  }
+  async saveMovement(camera: string, draft: string, request: SaveMovementDraftRequest) {
+    return change(await this.#request(this.#movement(camera, draft) + "/save", "POST", request));
+  }
+  async cancelMovement(camera: string, draft: string, request: Mutation) {
+    await this.#request(this.#movement(camera, draft), "DELETE", request);
+  }
   async capabilities() { return capabilities(await this.#request("/api/capabilities")); }
   async draft(id: string) { return draft(await this.#request(this.#draft(id))); }
   async operation(key:string,epoch:string,candidate?:string,kind?:OperationKind,draft?:string) {

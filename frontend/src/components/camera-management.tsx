@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { CameraChange, CameraSettings, Credentials, DraftInput, DraftReview, ManagementErrorCode, SaveCameraResponse, TestResult } from "../services/contracts";
+import type { CameraChange, CameraSettings, Credentials, DraftInput, DraftReview, ManagementErrorCode, PlaybackConnectionType, SaveCameraResponse, TestResult } from "../services/contracts";
 import { draftWarnings as warnings, managementMessage } from "../services/management-copy";
+import { readKasaAddress } from "../services/kasa-address";
 import { openDialog } from "../services/shortcuts";
 import { ConnectionCheck } from "./connection-check";
 import { CloseIcon } from "./icon";
-import { SettingsDrawer, type CameraSettingsContext } from "./settings-drawer";
+import { KasaAddressFields } from "./kasa-address";
+import { lazyDialog } from "./lazy-management";
+import type { CameraSettingsContext } from "./settings-drawer";
 
 export type ManagementPhase = "editing" | "importing" | "review" | "testing" | "saving" | "saved" | "recovering" | "canceled";
 export interface ManagementView {
@@ -49,20 +52,27 @@ export interface ManagementActions {
   openSettings?(cameraID: string): void;
   /** Starts another camera once one is saved. */
   reset?(): void;
+  switchConnection?(): Promise<boolean>;
 }
-/** How a new camera is connected: by its RTSP address or the Mac app's files. */
-export type ManagementMode = "manual" | "import";
-export interface ManagementDialogProps { view: ManagementView; actions: ManagementActions; mode?: ManagementMode | undefined; settings?: CameraSettingsContext | undefined }
+export type ManagementMode = "manual" | "kasa" | "import";
+export interface ManagementDialogProps { view: ManagementView; actions: ManagementActions; mode?: ManagementMode | undefined; settings?: CameraSettingsContext | undefined; connections?: readonly PlaybackConnectionType[] | undefined }
 export { managementMessage } from "../services/management-copy";
+
+const LazySettings = lazyDialog<ManagementDialogProps>(
+  () => import("./settings-drawer").then(module => ({default: module.SettingsDrawer})),
+  props => props.actions.close(),
+);
+
+export function isCameraSettings(view: ManagementView) {
+  return Boolean(view.credentialTarget || view.draft?.credential_update || view.saved?.credentials_updated);
+}
 
 /** A saved camera's settings open the drawer; anything else, Add Camera. */
 export default function CameraManagement(props: ManagementDialogProps) {
-  const { view } = props;
-  return view.credentialTarget || view.draft?.credential_update || view.saved?.credentials_updated
-    ? <SettingsDrawer {...props} /> : <AddCameraDialog {...props} />;
+  return isCameraSettings(props.view) ? <LazySettings {...props} /> : <AddCameraDialog {...props} />;
 }
 
-function AddCameraDialog({ view, actions, mode: initialMode = "manual" }: ManagementDialogProps) {
+export function AddCameraDialog({ view, actions, mode: initialMode = "manual", connections }: ManagementDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const form = useRef<HTMLFormElement>(null);
@@ -70,7 +80,9 @@ function AddCameraDialog({ view, actions, mode: initialMode = "manual" }: Manage
   // The draft revision Continue left behind: its successor starts the check.
   const autoCheck = useRef<string | undefined>(undefined);
   const draft = view.draft;
-  const [mode, setMode] = useState(initialMode);
+  const rtsp = !connections || connections.includes("rtsp");
+  const [mode, setMode] = useState(rtsp ? initialMode : "kasa");
+  const kasa = draft ? draft.connection_type === "kasa" : mode === "kasa";
   const [editing, setEditing] = useState(false);
   const [signIn, setSignIn] = useState(draft?.authentication !== "anonymous");
   const [endpoint, setEndpoint] = useState(draft?.endpoint ?? "");
@@ -133,6 +145,11 @@ function AddCameraDialog({ view, actions, mode: initialMode = "manual" }: Manage
     setFiles({});
   };
   const close = () => { clearSecrets(); actions.close(); };
+  const switchMode = async (value: ManagementMode) => {
+    clearSecrets(); setFileError(""); setEndpoint(""); setTouched(false);
+    if (draft && !await actions.switchConnection?.()) return;
+    setMode(value); setEditing(false);
+  };
   // Sorts chosen or dropped files into the export's two, checking each size.
   const take = (list?: FileList | null) => {
     const next = { ...files };
@@ -154,7 +171,7 @@ function AddCameraDialog({ view, actions, mode: initialMode = "manual" }: Manage
       <dt>Address</dt><dd>{draft.endpoint}</dd>
       {draft.dial_address && <><dt>Connects to</dt><dd>{draft.dial_address}</dd></>}
       <dt>Sign-in</dt><dd>{draft.authentication === "anonymous" ? "Not provided (anonymous access)" : draft.credentials_present ? "Username and password (hidden)" : "Required"}</dd>
-      <dt>Video</dt><dd>Default stream, no audio</dd>
+      <dt>Video</dt><dd>{kasa ? "Default stream with camera audio" : "Default stream, no audio"}</dd>
       {draft.warnings.includes("creator_only_access") && <><dt>Visible to</dt><dd>Only you</dd></>}
     </dl>
     {notes.length > 0 && <ul>{notes.map(note => <li key={note}>{note}</li>)}</ul>}
@@ -168,7 +185,13 @@ function AddCameraDialog({ view, actions, mode: initialMode = "manual" }: Manage
       {view.duplicateCamera && actions.openSettings && <button type="button" class="secondary-button" disabled={blocked} onClick={() => { clearSecrets(); actions.openSettings?.(view.duplicateCamera!); }}>Open camera settings</button>}
       {stuck && view.unresolved && !error && !view.busy && <p>Your last change isn’t confirmed yet. Check again before making another.</p>}
       {open && step === 0 && <>
-        {!draft && <div class="segmented" role="radiogroup" aria-label="Camera type">{([["manual", "Network camera (RTSP)"], ["import", "Camstream Mac app"]] as const).map(([value, label]) => <label key={value} class="segment"><input type="radio" name="management-mode" checked={mode === value} disabled={blocked} onChange={() => { clearSecrets(); setFileError(""); setEndpoint(""); setTouched(false); setMode(value); }} /><span>{label}</span></label>)}</div>}
+        {(!draft || editing && actions.switchConnection) && <div class="segmented" role="radiogroup" aria-label="Camera type">{([
+          ["manual", "Network camera (RTSP)"], ["kasa", "TP-Link Kasa (experimental)"], ["import", "Camstream Mac app"],
+        ] as const).filter(([value]) => value === "kasa" ? connections?.includes("kasa") : rtsp).map(([value, label]) =>
+          <label key={value} class="segment"><input type="radio" name="management-mode"
+            checked={(draft ? kasa ? "kasa" : "manual" : mode) === value} disabled={blocked}
+            onChange={() => { void switchMode(value); }} /><span>{label}</span></label>
+        )}</div>}
         <form id="management-form" ref={form} key={`${key}:${mode}`} onSubmit={(event) => {
           event.preventDefault(); if (blocked) return;
           const data = new FormData(event.currentTarget);
@@ -178,8 +201,9 @@ function AddCameraDialog({ view, actions, mode: initialMode = "manual" }: Manage
             actions.importFiles(files.yaml, files.env);
           } else {
             autoCheck.current = key;
-            actions.submit({ name: String(data.get("name") ?? ""), endpoint: String(data.get("endpoint") ?? ""), authentication: signIn ? "credentials" : "anonymous",
-              ...(signIn && (username || password) ? { credentials: { username, password } } : {}) });
+            actions.submit({ name: String(data.get("name") ?? ""), endpoint: String(data.get("endpoint") ?? ""),
+              ...(kasa ? {connection_type: "kasa", ...readKasaAddress(data)} : {}), authentication: kasa || signIn ? "credentials" : "anonymous",
+              ...((kasa || signIn) && (username || password) ? { credentials: { username, password } } : {}) });
           }
           clearSecrets(); setFileError("");
         }}>
@@ -196,17 +220,19 @@ function AddCameraDialog({ view, actions, mode: initialMode = "manual" }: Manage
             <details class="disclosure"><summary>Where do I find these?</summary><p>In the Mac app, choose Connection Details → Export Connection Files → Show Files in Finder. Keep the camera running for the check.</p></details>
           </> : <>
             <label>Camera name <input name="name" required maxLength={120} defaultValue={draft?.name ?? ""} autoComplete="off" /></label>
+            {kasa ? <KasaAddressFields endpoint={draft?.endpoint} /> : <>
             <label>RTSP address <input name="endpoint" required maxLength={2048} placeholder="rtsp://localhost:18556/macbook" defaultValue={draft?.endpoint ?? ""} autoComplete="off" spellcheck={false} aria-invalid={badAddress || undefined}
               aria-describedby={local ? "management-address-hint management-local-hint" : "management-address-hint"} onInput={(event) => setEndpoint(event.currentTarget.value)} onBlur={() => setTouched(true)} /></label>
             <p id="management-address-hint" class={badAddress ? "hint field-error" : "hint"}>{badAddress ? "Use rtsp://host:port/path, without a username or password." : "An address the server can reach, without a username or password."}</p>
             {local && <p id="management-local-hint" class="hint">{warnings.server_relative_localhost}</p>}
             <label class="switch"><input type="checkbox" role="switch" checked={signIn} aria-describedby={signIn ? undefined : "management-sign-in-hint"} onChange={(event) => { clearSecrets(); setSignIn(event.currentTarget.checked); }} />Requires sign-in</label>
             {!signIn && <p id="management-sign-in-hint" class="hint">Leave this on for the Camstream Mac app, which always requires sign-in.</p>}
+            </>}
           </>}
-          {signIn && (mode === "manual" || draft) && <>
-            <label>Username <input name="username" autoComplete="off" maxLength={1024} required={!draft?.credentials_present} aria-describedby={keepHint} /></label>
+          {((signIn && (mode === "manual" || draft)) || kasa) && <>
+            <label>{kasa ? "TP-Link email" : "Username"} <input name="username" inputMode={kasa ? "email" : undefined} autoComplete="off" maxLength={1024} required={!draft?.credentials_present} aria-describedby={keepHint} /></label>
             <label>Password <input name="password" type="password" autoComplete="new-password" maxLength={4096} required={!draft?.credentials_present} aria-describedby={keepHint ?? "management-password-hint"} /></label>
-            {keepHint ? <p id={keepHint} class="hint">Leave both blank to keep the ones already entered.</p> : <p id="management-password-hint" class="hint">For the Camstream Mac app, both are in its private .env file.</p>}
+            {keepHint ? <p id={keepHint} class="hint">Leave both blank to keep the ones already entered.</p> : <p id="management-password-hint" class="hint">{kasa ? "Camstream stores your TP-Link sign-in on the server when you save." : "For the Camstream Mac app, both are in its private .env file."}</p>}
           </>}
           </fieldset>
         </form>

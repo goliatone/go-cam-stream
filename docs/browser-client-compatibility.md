@@ -117,7 +117,9 @@ Mozilla's implementation also restricts candidates based on capture permission
 Which additional filter causes the post-restart failure remains unisolated.
 The bundled Mac configuration uses this media path in both `./taskfile dev:serve`
 and `./taskfile dev:serve --webcam`. It selects a private IPv4 from an active Wi-Fi
-or Ethernet interface at startup and keeps HTTP and worker control on loopback.
+or Ethernet interface for each new WebRTC session. HTTP and worker control use
+loopback. After a network change, a new session uses the current address without
+a server restart.
 If none is available, it falls back to loopback media. Custom runs use loopback
 by default. `--media-address PRIVATE_IPV4` selects an assigned address explicitly,
 and `--media-address 127.0.0.1` forces loopback. Wildcard, public, IPv6 and

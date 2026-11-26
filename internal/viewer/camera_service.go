@@ -16,15 +16,22 @@ import (
 // CameraService adds immutable startup catalog/access policy to the public
 // coordinator. It owns principal bindings, not another media lifecycle engine.
 type CameraService struct {
-	core         *cs.Service
-	timeout      time.Duration
-	catalogState atomic.Pointer[catalogSnapshot]
-	publication  sync.Mutex
-	mu           sync.Mutex
-	owners       map[cs.SessionID]string // bounded by the core's MaxSessionRecords
-	admissions   map[cs.CameraID]int
-	updating     map[cs.CameraID]bool
-	movement     cameraMovement
+	core                 *cs.Service
+	timeout              time.Duration
+	catalogState         atomic.Pointer[catalogSnapshot]
+	publication          sync.Mutex
+	mu                   sync.Mutex
+	owners               map[cs.SessionID]string // bounded by the core's MaxSessionRecords
+	admissions           map[cs.CameraID]int
+	updating             map[cs.CameraID]bool
+	controlEdits         map[config.ControlDeviceKey]bool
+	movement             cameraMovement
+	uncertainMotion      map[config.ControlDeviceKey]*motionRecovery
+	privacyBlocked       map[config.ControlDeviceKey]bool
+	privacyChanging      map[config.ControlDeviceKey]bool
+	privacyCleanupFailed map[config.ControlDeviceKey]bool
+	activeWork           map[*deviceWork]bool
+	staleMovement        map[cs.CameraID]string
 }
 
 // NewCameraService snapshots a catalog from config.Prepare. Provider-owned typed
@@ -34,11 +41,23 @@ func NewCameraService(core *cs.Service, catalog config.Catalog, timeout time.Dur
 	if core == nil || timeout <= 0 {
 		return nil, invalid()
 	}
-	s := &CameraService{core: core, timeout: timeout, owners: map[cs.SessionID]string{}, admissions: map[cs.CameraID]int{}, updating: map[cs.CameraID]bool{}}
+	s := &CameraService{
+		core: core, timeout: timeout, owners: map[cs.SessionID]string{},
+		admissions: map[cs.CameraID]int{}, updating: map[cs.CameraID]bool{},
+		controlEdits:         map[config.ControlDeviceKey]bool{},
+		uncertainMotion:      map[config.ControlDeviceKey]*motionRecovery{},
+		privacyBlocked:       map[config.ControlDeviceKey]bool{},
+		privacyChanging:      map[config.ControlDeviceKey]bool{},
+		privacyCleanupFailed: map[config.ControlDeviceKey]bool{},
+		activeWork:           map[*deviceWork]bool{},
+		staleMovement:        map[cs.CameraID]string{},
+		movement:             cameraMovement{active: map[config.ControlDeviceKey]bool{}},
+	}
 	snapshot, err := newCatalogSnapshot(catalog, api.CatalogRevision{}, nil)
 	if err != nil {
 		return nil, err
 	}
+	s.restorePrivacyFence(snapshot)
 	s.catalogState.Store(snapshot)
 	return s, nil
 }
@@ -51,12 +70,22 @@ func (s *CameraService) CreateSession(ctx context.Context, camera cs.CameraID, s
 		s.mu.Unlock()
 		return api.Session{}, err
 	}
+	if s.privacyBlocked[s.snapshot(ctx).deviceKeys[camera]] {
+		s.mu.Unlock()
+		return api.Session{}, denied()
+	}
 	if s.updating[camera] {
 		s.mu.Unlock()
 		return api.Session{}, cs.NewError(cs.CodeCameraBusy, nil)
 	}
+	key := s.snapshot(ctx).deviceKeys[camera]
+	login := principal(ctx)
+	ctx, finish := s.trackDeviceWork(ctx, key, "", func(state *catalogSnapshot) bool {
+		return state.deviceKeys[camera] == key && state.access[login][scope{camera, stream}].view
+	})
 	s.admissions[camera]++
 	s.mu.Unlock()
+	defer finish()
 	defer func() {
 		s.mu.Lock()
 		s.admissions[camera]--
@@ -90,14 +119,16 @@ func (s *CameraService) CreateSession(ctx context.Context, camera cs.CameraID, s
 func (s *CameraService) beginSourceChange(camera cs.CameraID) (func(), error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	physical := s.catalogState.Load().cameras[camera].Camera.PhysicalID
-	if s.updating[camera] || s.admissions[camera] != 0 || s.movement.active[physical] {
+	device := s.catalogState.Load().deviceKeys[camera]
+	if s.updating[camera] || s.admissions[camera] != 0 || s.motionBusy(device) || s.privacyBlocked[device] {
 		return nil, cs.NewError(cs.CodeCameraBusy, nil)
 	}
 	s.updating[camera] = true
+	s.controlEdits[device] = true
 	return func() {
 		s.mu.Lock()
 		delete(s.updating, camera)
+		delete(s.controlEdits, device)
 		s.mu.Unlock()
 	}, nil
 }
@@ -178,7 +209,8 @@ func diagnosticChecks(state cs.StreamState, err error) []api.DiagnosticCheck {
 	if err != nil {
 		body := api.PublicError(err).Error
 		index := 0
-		if slices.Contains([]cs.ErrorCode{cs.CodeSourceUnavailable, cs.CodeAuthenticationFailed, cs.CodeCameraUnreachable, cs.CodeStreamUnavailable}, body.Code) {
+		if slices.Contains([]cs.ErrorCode{cs.CodeSourceUnavailable, cs.CodeAuthenticationFailed, cs.CodeCameraUnreachable,
+			cs.CodeCameraTLSFailed, cs.CodeCredentialsMissing, cs.CodeStreamUnavailable}, body.Code) {
 			index = 1
 		}
 		if body.Code == cs.CodeMediaFailed || body.Code == cs.CodeSignalingFailed {

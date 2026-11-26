@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"reflect"
 	"slices"
 	"time"
 
@@ -53,6 +54,44 @@ func copyManagedCatalog(m ManagedCatalog) ManagedCatalog {
 	return out
 }
 
+// playbackRecord is the common candidate for preview and eventual publication.
+// Legacy RTSP records keep their original encoding.
+func (d *cameraDraft) playbackRecord() ManagedRecord {
+	id := cs.CameraID(d.review.CandidateID)
+	record := ManagedRecord{ID: id, PhysicalID: cs.PhysicalCameraID(id), Name: d.review.Name,
+		Binding: d.binding, Path: d.address.Path, Query: d.address.Query}
+	if d.review.ConnectionType != api.PlaybackRTSP {
+		record.ConnectionType = d.review.ConnectionType
+	}
+	return record
+}
+
+func (d *cameraDraft) applyPlaybackEdit(record ManagedRecord) (ManagedRecord, error) {
+	record.CredentialID = ""
+	if d.credential != nil {
+		record.CredentialID = d.credential.ID
+	}
+	repinned := d.addressChange && (record.Binding.Selected != d.binding.Selected || record.Binding.Port != d.binding.Port)
+	if repinned {
+		if record.Privacy != nil {
+			return ManagedRecord{}, cs.NewError(cs.CodeCameraBusy, nil)
+		}
+		record.Association = nil
+	}
+	if d.addressChange {
+		record.Binding, record.Path, record.Query = d.binding, d.address.Path, d.address.Query
+	}
+	if record.Movement != nil && (d.addressChange || record.Movement.CredentialID == "") {
+		movement := *record.Movement
+		movement.NeedsCheck = true
+		if repinned {
+			movement.CredentialID, movement.Firmware, movement.Target = "", "", ""
+		}
+		record.Movement = &movement
+	}
+	return record, nil
+}
+
 // InitializeManagedState is a host-lifetime operation, before HTTP admission.
 // The repository must already have established durability under its ownership lock.
 func (s *CameraManagementService) InitializeManagedState(ctx context.Context, state ManagedState, repository ...ManagedStateRepository) error {
@@ -73,6 +112,11 @@ func (s *CameraManagementService) InitializeManagedState(ctx context.Context, st
 			managed.Destroy()
 		}
 	}()
+	for _, record := range managed.Cameras {
+		if !s.supportsPlayback(record.ConnectionType) {
+			return cs.NewError(cs.CodeUnsupported, nil)
+		}
+	}
 	bindings, err := s.resolveBaseBindings(ctx)
 	if err != nil && len(managed.Cameras) > 0 {
 		return err
@@ -238,35 +282,46 @@ func (s *CameraManagementService) SaveCamera(ctx context.Context, r api.SaveCame
 		}
 		var record ManagedRecord
 		if d.review.CredentialUpdate {
-			record = previous
+			record, e = d.applyPlaybackEdit(previous)
+			if e != nil {
+				return nil, e
+			}
 			record.ConnectionRevision = randomManagementID()
-			record.CredentialID = ""
-			if d.credential != nil {
-				record.CredentialID = d.credential.ID
-			}
-			if d.addressChange {
-				record.Binding, record.Path, record.Query = d.binding, d.config.Profiles[0].Path, d.config.Profiles[0].Query
-			}
 			for i := range next.Cameras {
 				if next.Cameras[i].ID == record.ID {
 					next.Cameras[i] = record
 					break
 				}
 			}
-			for i, old := range next.Credentials {
-				if old.ID == previous.CredentialID {
+			next.Credentials = slices.DeleteFunc(next.Credentials, func(old ManagedCredential) bool {
+				discard := old.ID == previous.CredentialID ||
+					(previous.Movement != nil && record.Movement != nil &&
+						old.ID == previous.Movement.CredentialID && old.ID != record.Movement.CredentialID)
+				if discard {
 					clear(old.Username)
 					clear(old.Password)
-					next.Credentials = slices.Delete(next.Credentials, i, i+1)
-					break
 				}
-			}
+				return discard
+			})
 		} else {
-			record = ManagedRecord{ID: cs.CameraID(d.review.CandidateID), PhysicalID: cs.PhysicalCameraID(d.review.CandidateID), Name: d.review.Name, Creator: d.owner, Binding: d.binding, Path: d.config.Profiles[0].Path, Query: d.config.Profiles[0].Query, CreationKey: r.OperationKey, CreatedAt: time.Now()}
+			record = d.playbackRecord()
+			record.Creator, record.CreationKey, record.CreatedAt = d.owner, r.OperationKey, time.Now()
 			if d.credential != nil {
 				record.CredentialID = d.credential.ID
 			}
 			next.Cameras = append(next.Cameras, record)
+		}
+		if record.requiresV2() {
+			next.Schema = 2
+		}
+		compiled, e := compileManaged(ctx, record)
+		if e != nil {
+			return nil, e
+		}
+		// A concurrent rename is allowed. Playback must match the candidate
+		// whose preview passed before Save will publish it.
+		if !reflect.DeepEqual(compiled.Camera.Config, d.camera.Config) {
+			return nil, api.ManagementFailure(api.CodeTestExpired)
 		}
 		if d.credential != nil {
 			next.Credentials = append(next.Credentials, copyCredential(*d.credential))
@@ -278,16 +333,19 @@ func (s *CameraManagementService) SaveCamera(ctx context.Context, r api.SaveCame
 		}
 		revision := s.options.Viewer.CatalogRevision()
 		revision.Generation++
-		if _, e = newCatalogSnapshot(merged, revision, s.options.Policy.Managers()); e != nil {
+		var change catalogChange
+		if d.review.CredentialUpdate {
+			change = catalogChange{camera: record.ID, credentials: true, address: d.addressChange}
+		}
+		if e = s.options.Viewer.checkCatalog(merged, revision, s.options.Policy.Managers(), change); e != nil {
 			return nil, e
 		}
 		body, e := json.Marshal(next)
 		if e != nil {
 			return nil, storageFailure()
 		}
-		pending := &pendingCameraSave{owner: d.owner, key: r.OperationKey, draft: d.review.ID, kind: api.OperationSave, state: ManagedState{Revision: s.stateRevision + 1, CommitID: randomManagementID(), Payload: body}, catalog: next, merged: merged, revision: revision}
+		pending := &pendingCameraSave{owner: d.owner, key: r.OperationKey, draft: d.review.ID, kind: api.OperationSave, state: ManagedState{Revision: s.stateRevision + 1, CommitID: randomManagementID(), Payload: body}, catalog: next, merged: merged, revision: revision, change: change}
 		if d.review.CredentialUpdate {
-			pending.change = catalogChange{camera: record.ID, credentials: true, address: d.addressChange}
 			pending.releaseAdmission, pending.oldSource, e = s.prepareCredentialUpdate(ctx, d, previous)
 			if e != nil {
 				clear(body)
@@ -363,6 +421,9 @@ func (s *CameraManagementService) publishSave() error {
 	s.stateRevision = p.state.Revision
 	clear(p.state.Payload)
 	s.pendingSave = nil
+	if p.kind == api.OperationMovementSave {
+		s.discardMovementDraft(p.draft)
+	}
 	if d != nil {
 		d.review.State = api.DraftSaved
 		s.discardCredential(d)

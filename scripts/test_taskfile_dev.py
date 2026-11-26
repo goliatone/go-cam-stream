@@ -22,22 +22,33 @@ class DevPortTests(unittest.TestCase):
         self.custom = self.root / "custom config.yaml"
         self.custom.write_text("listen: 127.0.0.1:9000\n")
         for name, body in {
-            "camstream": 'printf "VALIDATE:%s\\n" "$*"',
-            "camstream-dev": 'printf "PORT:%s\\nMEDIA:%s\\nARGS:%s\\n" "$CAMSTREAM_DEV_PORT" "$CAMSTREAM_DEV_MEDIA_ADDRESS" "$*"',
+            "camstream": '[[ -z "$TEST_PROFILE_SECRET" ]] || exit 32; printf "VALIDATE:%s\\n" "$*"',
+            "camstream-dev": (
+                'if [[ -n "$TEST_PROFILE_SECRET" ]]; then '
+                '[[ "$TEST_PROFILE_SECRET" == "$EXPECTED_PROFILE_SECRET" ]] || exit 33; '
+                'printf "PROFILE_ENV:loaded\\n"; fi; '
+                'printf "PORT:%s\\nMEDIA:%s\\nARGS:%s\\n" "$CAMSTREAM_DEV_PORT" "$CAMSTREAM_DEV_MEDIA_ADDRESS" "$*"; '
+                'printf "FFMPEG:%s\\n" "$CAMSTREAM_DEV_SOURCE_FFMPEG"'
+            ),
             "ffmpeg": ":",
         }.items():
             path = self.root / "bin" / name
             path.write_text("#!/bin/bash\n" + body + "\n")
             path.chmod(0o755)
 
-    def task(self, *args, platform="Linux"):
+    def task(self, *args, platform="Linux", trace=False):
         return subprocess.run(
             ["bash", "-c", 'source "$1"; SCRIPT_DIR="$2"; shift 2; '
-             'uname() { echo "$TEST_PLATFORM"; }; go() { echo 1; }; dev:build() { echo BUILD; }; '
+             'uname() { echo "$TEST_PLATFORM"; }; go() { echo 1; }; '
+             'dev:build() { [[ -z "$TEST_PROFILE_SECRET" ]] || return 31; echo BUILD; }; '
+             'if [[ "$TEST_TRACE" == 1 ]]; then set -x; fi; '
              'CAMSTREAM_DEV_FFMPEG="$SCRIPT_DIR/bin/ffmpeg"; dev:serve "$@"',
              "test", str(ROOT / "taskfile"), str(self.root), *args],
             cwd=self.root, text=True, capture_output=True,
-            env={**os.environ, "CAMSTREAM_CONFIG": "", "CAMSTREAM_DEV_PORT": "9999", "CAMSTREAM_DEV_MEDIA_ADDRESS": "192.168.99.99", "TEST_PLATFORM": platform},
+            env={**os.environ, "CAMSTREAM_CONFIG": "", "CAMSTREAM_DEV_PORT": "9999",
+                 "CAMSTREAM_DEV_MEDIA_ADDRESS": "192.168.99.99", "TEST_PLATFORM": platform,
+                 "TEST_PROFILE_SECRET": "", "EXPECTED_PROFILE_SECRET": 'dummy $& value',
+                 "TEST_TRACE": str(int(trace))},
             check=False,
         )
 
@@ -58,6 +69,60 @@ class DevPortTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("PORT:\n", result.stdout)
         self.assertIn("MEDIA:\n", result.stdout)
+
+    def test_local_profile_loads_credentials_at_launch_and_preserves_config(self):
+        directory = self.root / ".cache/dev"
+        directory.mkdir(parents=True)
+        profile = directory / "ec70.profile.yaml"
+        profile.write_text("listen: 127.0.0.1:8081\n")
+        (directory / "ec70.env").write_text("export TEST_PROFILE_SECRET='dummy $& value'\n")
+
+        result = self.task("--local-profile", "ec70", "8087", platform="Darwin", trace=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("PROFILE_ENV:loaded\n", result.stdout)
+        self.assertIn("PORT:8087\nMEDIA:auto\n", result.stdout)
+        self.assertIn(f"VALIDATE:config validate --config {profile}\n", result.stdout)
+        self.assertIn(f"ARGS:serve --config {profile}\n", result.stdout)
+        self.assertIn(f"FFMPEG:{self.root / 'bin/ffmpeg'}\n", result.stdout)
+        self.assertNotIn("dummy $& value", result.stdout + result.stderr)
+
+        result = self.task(platform="Darwin")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("PROFILE_ENV:loaded", result.stdout)
+        self.assertEqual(profile.read_text(), "listen: 127.0.0.1:8081\n")
+
+        result = self.task("--local-profile=ec70", "--reuse-build", platform="Darwin")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("BUILD", result.stdout)
+        self.assertIn("PROFILE_ENV:loaded\n", result.stdout)
+
+        (self.root / "bin/camstream-dev").unlink()
+        result = self.task("--local-profile=ec70", "--reuse-build", platform="Darwin")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("Run ./taskfile dev:build first", result.stderr)
+        self.assertNotIn("BUILD", result.stdout)
+
+    def test_missing_or_invalid_profile_fails_before_build(self):
+        for args in [
+            ("--local-profile",), ("--local-profile=../outside",), ("--local-profile=missing",),
+            ("--local-profile=a", "--local-profile=b"), ("--local-profile=a", "--webcam"),
+            ("--config", str(self.custom), "--local-profile=a"),
+        ]:
+            with self.subTest(args=args):
+                result = self.task(*args)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertNotIn("BUILD", result.stdout)
+
+    def test_invalid_profile_env_does_not_print_secret_or_start_server(self):
+        directory = self.root / ".cache/dev"
+        directory.mkdir(parents=True)
+        (directory / "ec70.profile.yaml").touch()
+        (directory / "ec70.env").write_text("export TEST_PROFILE_SECRET=('dummy secret') )\n")
+        result = self.task("--local-profile=ec70", trace=True)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("Could not load .cache/dev/ec70.env", result.stderr)
+        self.assertNotIn("dummy secret", result.stderr)
+        self.assertNotIn("ARGS:serve", result.stdout)
 
     def test_mac_media_address_forwarding(self):
         for args in [("--media-address", "192.168.1.70"), ("--media-address=192.168.1.70",)]:

@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/goliatone/go-cam-stream/config"
 	"github.com/goliatone/go-cam-stream/data/api"
 	cs "github.com/goliatone/go-cam-stream/pkg/camstream"
-	"github.com/goliatone/go-cam-stream/pkg/camstream/strategies/rtsp"
 	secrets "github.com/goliatone/go-secrets"
 )
 
@@ -32,7 +32,7 @@ func TestNudgeStopsAfterRequestCancellation(t *testing.T) {
 	const address = "192.168.1.2:2020"
 	username, _ := secrets.ParseReference("env://ONVIF_USERNAME")
 	password, _ := secrets.ParseReference("env://ONVIF_PASSWORD")
-	device := cs.Camera{Config: rtsp.Config{Host: "192.168.1.2", UsernameRef: username, PasswordRef: password}}
+	device := config.MovementConnection{Endpoint: netip.MustParseAddrPort(address), UsernameRef: username, PasswordRef: password}
 	client := New(resolverFunc(func(context.Context, secrets.Reference) (*secrets.Value, error) {
 		return secrets.NewValue([]byte("test-value"), secrets.ValueOptions{})
 	}))
@@ -60,6 +60,9 @@ func TestNudgeStopsAfterRequestCancellation(t *testing.T) {
 			result = `<PTZConfigurationOptions><Spaces><RelativePanTiltTranslationSpace>
 <XRange><Min>-1</Min><Max>1</Max></XRange><YRange><Min>-1</Min><Max>1</Max></YRange>
 </RelativePanTiltTranslationSpace></Spaces></PTZConfigurationOptions>`
+		case "GetDeviceInformation":
+			namespace = deviceNS
+			result = "<Manufacturer>Fixture</Manufacturer><Model>PTZ</Model><FirmwareVersion>1.2</FirmwareVersion><SerialNumber>device-17</SerialNumber>"
 		case "RelativeMove":
 			if !strings.Contains(string(raw), `<tt:PanTilt x="-0.035" y="0"/>`) {
 				t.Fatal("movement was not the bounded left step")
@@ -76,8 +79,21 @@ func TestNudgeStopsAfterRequestCancellation(t *testing.T) {
 			result + `</` + op + `Response></s:Body></s:Envelope>`
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
 	})
-	err := client.Nudge(ctx, device, netip.MustParseAddrPort(address), api.MoveLeft)
-	if !errors.Is(err, context.Canceled) || !slices.Equal(calls, []string{"GetCapabilities", "GetProfiles", "GetConfigurationOptions", "RelativeMove", "Stop"}) {
+	verified, err := client.VerifyMovement(ctx, device)
+	if err != nil || verified.Identity == "" || verified.Firmware != "1.2" || verified.Target == "" ||
+		!slices.Equal(calls, []string{"GetCapabilities", "GetProfiles", "GetConfigurationOptions", "GetDeviceInformation"}) {
+		t.Fatalf("read-only device verification: %+v, %v, %v", verified, err, calls)
+	}
+	calls = nil
+	wrongTarget := verified
+	wrongTarget.Target = "different-profile"
+	err = client.StopMovement(ctx, device, wrongTarget)
+	if cs.DescribeError(err).Code != cs.CodeConflict || slices.Contains(calls, "Stop") {
+		t.Fatalf("Stop used a mismatched target: %v %v", err, calls)
+	}
+	calls = nil
+	actual, err := client.NudgeVerified(ctx, device, api.MoveLeft, verified)
+	if actual != verified || !errors.Is(err, context.Canceled) || !slices.Equal(calls, []string{"GetCapabilities", "GetProfiles", "GetConfigurationOptions", "GetDeviceInformation", "RelativeMove", "GetDeviceInformation", "Stop"}) {
 		t.Fatalf("unexpected movement result: %v, %v", err, calls)
 	}
 }

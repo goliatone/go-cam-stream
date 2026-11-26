@@ -1,13 +1,15 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
-import CameraManagementDialog, { type ManagementActions, type ManagementView } from "./camera-management";
-import type { CameraSettingsContext } from "./settings-drawer";
+import { AddCameraDialog, isCameraSettings, type ManagementActions, type ManagementDialogProps, type ManagementView } from "./camera-management";
+import { SettingsDrawer, type CameraSettingsContext } from "./settings-drawer";
 import { CameraRecovery } from "./camera-recovery";
 import { App } from "../app";
 import type { CameraSettings, DraftReview, ManagementErrorCode, TestResult } from "../services/contracts";
 
 afterEach(cleanup);
+const CameraManagementDialog = (props: ManagementDialogProps) =>
+ isCameraSettings(props.view) ? <SettingsDrawer {...props}/> : <AddCameraDialog {...props}/>;
 const actions = (): ManagementActions => ({submit:vi.fn(),importFiles:vi.fn(),test:vi.fn(),cancelTest:vi.fn(),save:vi.fn(),recover:vi.fn(),cancel:vi.fn(),close:vi.fn(),watch:vi.fn(),reset:vi.fn()});
 const draft: DraftReview = {id:"draft",candidate_id:"camera",revision:1,runtime_epoch:"epoch",expires_at:"2030-01-01T00:00:00Z",name:"Mac",endpoint:"rtsp://localhost:18556/macbook",authentication:"credentials",credentials_present:true,warnings:["server_relative_localhost","imported_grants_ignored","creator_only_access"],state:"ready"};
 const view: ManagementView = {phase:"editing",storageReady:true};
@@ -48,6 +50,42 @@ it("asks for anonymous access only when sign-in is switched off, and says the Ma
  expect(screen.getByText(/Camstream Mac app, which always requires sign-in/)).toBeTruthy();
  await user.click(screen.getByRole("button",{name:"Continue"}));
  expect(a.submit).toHaveBeenCalledWith({name:"Door",endpoint:"rtsp://door.lan:554/live",authentication:"anonymous"});
+});
+it("offers Kasa when supported and submits its address and write-only sign-in", async () => {
+ const user = userEvent.setup(), a = actions();
+ const dialog = <CameraManagementDialog view={view} actions={a} connections={["rtsp", "kasa"]}/>;
+ const {rerender} = render(<CameraManagementDialog view={view} actions={a}/>);
+ expect(screen.queryByRole("radio", {name:"TP-Link Kasa (experimental)"})).toBeNull();
+ rerender(dialog);
+ await user.click(screen.getByRole("radio", {name:"TP-Link Kasa (experimental)"}));
+ expect(screen.queryByLabelText("RTSP address")).toBeNull();
+ await user.type(screen.getByLabelText("Camera name"), "Entry");
+ await user.type(screen.getByLabelText("Camera host"), "entry.lan");
+ await user.click(screen.getByText("Advanced"));
+ await user.type(screen.getByLabelText("Port"), "19444");
+ await user.type(screen.getByLabelText("TP-Link email"), "fixture@example.test");
+ await user.type(screen.getByLabelText("Password"), "fixture-secret");
+ expect(screen.getByText(/stores your TP-Link sign-in on the server/)).toBeTruthy();
+ await user.click(screen.getByRole("button", {name:"Continue"}));
+ expect(a.submit).toHaveBeenCalledWith({
+  name:"Entry", endpoint:"", connection_type:"kasa", host:"entry.lan", port:19444,
+  authentication:"credentials", credentials:{username:"fixture@example.test",password:"fixture-secret"},
+ });
+ expect((screen.getByLabelText("Password") as HTMLInputElement).value).toBe("");
+});
+it("discards the old draft before changing connection type", async () => {
+ const user = userEvent.setup(), cancel = vi.fn(async () => true);
+ const a = {...actions(), switchConnection:cancel};
+ const connections = ["rtsp", "kasa"] as const;
+ const {rerender} = render(<CameraManagementDialog view={{...view,phase:"review",draft}} actions={a} connections={connections}/>);
+ await user.click(screen.getByRole("button", {name:"Edit details"}));
+ await user.type(screen.getByLabelText("Password"), "previous-sign-in");
+ await user.click(screen.getByRole("radio", {name:"TP-Link Kasa (experimental)"}));
+ expect(cancel).toHaveBeenCalledOnce();
+ rerender(<CameraManagementDialog view={view} actions={a} connections={connections}/>);
+ expect(screen.getByLabelText("Camera host")).toBeTruthy();
+ expect((screen.getByLabelText("Password") as HTMLInputElement).value).toBe("");
+ expect(a.submit).not.toHaveBeenCalled();
 });
 it("notes localhost only for a local address and checks the address once the field is left", async () => {
  const user=userEvent.setup();render(<CameraManagementDialog view={view} actions={actions()}/>);
@@ -296,7 +334,7 @@ it("draws every management, recovery, rail and menu button in a role", async () 
  await user.click(screen.getByRole("radio",{name:"Camstream Mac app"}));expect(unstyled()).toEqual([]);cleanup();
  render(<App catalog={{cameras:[]}} onAddCamera={vi.fn()}/>);expect(unstyled()).toEqual([]);cleanup();
  const cameras=[{...room1,availability:"idle" as const,streams:[{id:"default",name:"Default",capabilities:{video:true,audio:false},can_reconnect:true,recovery_required:true}]}];
- render(<App catalog={{cameras}} catalogStale refreshCatalog={vi.fn(async()=>{})} onAddCamera={vi.fn()} onCameraSettings={vi.fn()} onReconnect={vi.fn()}/>);
+ render(<App catalog={{cameras}} catalogStale refreshCatalog={vi.fn(async()=>{})} onAddCamera={vi.fn()} cameraSettings={()=>vi.fn()} onReconnect={vi.fn()}/>);
  expect(within(screen.getByRole("region",{name:"Camera details"})).getAllByRole("button").map(b=>b.textContent)).toEqual(["Reconnect","Settings"]);
  await user.click(screen.getByRole("button",{name:"Room 1 actions"}));
  expect(screen.getAllByRole("menuitem").map(item=>item.textContent)).toEqual(["Settings","Reconnect","Copy link"]);
@@ -361,6 +399,20 @@ it("renames a camera from its settings, and shows another manager's camera read-
  expect(screen.getByText("Only the server’s configuration, or the manager who added this camera, can change it.")).toBeTruthy();
  expect(screen.queryByRole("textbox",{name:"Name"})).toBeNull();for(const label of ["Address","New password"])expect(screen.queryByLabelText(label)).toBeNull();
  expect(screen.queryByRole("button",{name:"Remove camera…"})).toBeNull();expect(facts()).toEqual(["StatusLive","StreamsDefault, Compact","MediaVideo + audio, Video only"]);
+});
+it("uses the same Settings form for a saved Kasa camera and keeps its saved sign-in on address edits", async () => {
+ const user = userEvent.setup(), a = {...actions(), checkAndSave:vi.fn()};
+ render(<CameraManagementDialog view={{...view, credentialTarget:target, settings:{
+  ...roomSettings, connection_type:"kasa", endpoint:"entry.lan:19444",
+ }}} actions={a} settings={{camera:room1, viewers:0}}/>);
+ const host = screen.getByLabelText("Camera host") as HTMLInputElement;
+ expect(host.value).toBe("entry.lan");
+ expect((screen.getByLabelText("Port") as HTMLInputElement).value).toBe("19444");
+ expect(screen.getByLabelText("TP-Link email")).toBeTruthy();
+ await user.clear(host);
+ await user.type(host, "new-entry.lan");
+ await user.click(checkAndSave());
+ expect(a.checkAndSave).toHaveBeenCalledExactlyOnceWith(expect.any(HTMLVideoElement), undefined, "new-entry.lan:19444", false);
 });
 it("changes the address beside the sign-in, and sends it only when it changed", async () => {
  const user=userEvent.setup();const a={...actions(),checkAndSave:vi.fn()};const moved="rtsp://localhost:18556/moved";

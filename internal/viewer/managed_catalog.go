@@ -20,17 +20,48 @@ import (
 // ManagedRecord is private durable metadata. The creation anchor is permanent;
 // bounded receipts can expire without permitting a second camera creation.
 type ManagedRecord struct {
-	ID                 cs.CameraID         `json:"id"`
-	PhysicalID         cs.PhysicalCameraID `json:"physical_id"`
-	Name               string              `json:"name"`
-	Creator            string              `json:"creator"`
-	Binding            AddressBinding      `json:"binding"`
-	Path               string              `json:"path"`
-	Query              string              `json:"query"`
-	CredentialID       string              `json:"credential_id,omitempty"`
-	ConnectionRevision string              `json:"connection_revision,omitempty"`
-	CreationKey        string              `json:"creation_key"`
-	CreatedAt          time.Time           `json:"created_at"`
+	ID                 cs.CameraID                `json:"id"`
+	PhysicalID         cs.PhysicalCameraID        `json:"physical_id"`
+	Name               string                     `json:"name"`
+	Creator            string                     `json:"creator"`
+	Binding            AddressBinding             `json:"binding"`
+	Path               string                     `json:"path"`
+	Query              string                     `json:"query"`
+	CredentialID       string                     `json:"credential_id,omitempty"`
+	ConnectionRevision string                     `json:"connection_revision,omitempty"`
+	CreationKey        string                     `json:"creation_key"`
+	CreatedAt          time.Time                  `json:"created_at"`
+	ConnectionType     api.PlaybackConnectionType `json:"connection_type,omitempty"`
+	Association        *config.DeviceAssociation  `json:"device_association,omitempty"`
+	Movement           *ManagedMovement           `json:"movement,omitempty"`
+	Actions            config.ActionGrants        `json:"actions,omitempty"`
+	Privacy            *ManagedPrivacy            `json:"privacy,omitempty"`
+}
+
+func (r ManagedRecord) displayEndpoint() string {
+	return (playbackAddress{Host: r.Binding.Host, Port: r.Binding.Port, Path: r.Path, Query: r.Query}).display(playbackType(r.ConnectionType))
+}
+
+func (r ManagedRecord) requiresV2() bool {
+	return r.ConnectionType != "" || r.Association != nil || r.Movement != nil || r.Privacy != nil || len(r.Actions) != 0
+}
+
+type ManagedPrivacy struct {
+	Phase        config.PrivacyPhase `json:"phase"`
+	Revision     string              `json:"revision"`
+	OperationKey string              `json:"operation_key,omitempty"`
+	Actor        string              `json:"actor,omitempty"`
+}
+
+type ManagedMovement struct {
+	Driver       string         `json:"driver"`
+	Endpoint     netip.AddrPort `json:"endpoint"`
+	CredentialID string         `json:"credential_id,omitempty"` // empty uses the saved playback sign-in
+	InvertPan    bool           `json:"invert_pan,omitempty"`
+	Revision     string         `json:"revision"`
+	NeedsCheck   bool           `json:"needs_check,omitempty"`
+	Firmware     string         `json:"firmware,omitempty"`
+	Target       string         `json:"target,omitempty"`
 }
 
 func (ManagedRecord) String() string   { return "[managed camera]" }
@@ -70,6 +101,7 @@ type ManagedTombstone struct {
 }
 
 type ManagedCatalog struct {
+	Schema      int                 `json:"schema,omitempty"`
 	Cameras     []ManagedRecord     `json:"cameras"`
 	Credentials []ManagedCredential `json:"credentials"`
 	Receipts    []ManagedReceipt    `json:"receipts"`
@@ -86,6 +118,12 @@ func DecodeManagedCatalog(state ManagedState) (ManagedCatalog, error) {
 	if !uniqueJSON(state.Payload) {
 		return ManagedCatalog{}, storageFailure()
 	}
+	var header struct {
+		Schema json.RawMessage `json:"schema"`
+	}
+	if json.Unmarshal(state.Payload, &header) != nil || (len(header.Schema) != 0 && string(header.Schema) != "2") {
+		return ManagedCatalog{}, storageFailure()
+	}
 	d := json.NewDecoder(bytes.NewReader(state.Payload))
 	d.DisallowUnknownFields()
 	if d.Decode(&out) != nil || d.Decode(new(any)) != io.EOF {
@@ -98,7 +136,8 @@ func DecodeManagedCatalog(state ManagedState) (ManagedCatalog, error) {
 	return out, nil
 }
 func (m ManagedCatalog) Validate() error {
-	if m.Cameras == nil || m.Credentials == nil || m.Receipts == nil || len(m.Cameras) > 65535 || len(m.Credentials) > len(m.Cameras) || len(m.Receipts) > api.MaxSaveReceipts || len(m.Removed) > api.MaxSaveReceipts {
+	if (m.Schema != 0 && m.Schema != 2) || m.Cameras == nil || m.Credentials == nil || m.Receipts == nil || len(m.Cameras) > 65535 ||
+		len(m.Credentials) > len(m.Cameras)*2 || len(m.Receipts) > api.MaxSaveReceipts || len(m.Removed) > api.MaxSaveReceipts {
 		return storageFailure()
 	}
 	ids := map[cs.CameraID]bool{}
@@ -120,6 +159,9 @@ func (m ManagedCatalog) Validate() error {
 		ids[c.ID] = true
 		physical[c.PhysicalID] = true
 		anchors[key] = true
+		if m.Schema == 0 && c.requiresV2() {
+			return storageFailure()
+		}
 		if c.ConnectionRevision != "" && !config.ValidID(c.ConnectionRevision) {
 			return storageFailure()
 		}
@@ -128,6 +170,16 @@ func (m ManagedCatalog) Validate() error {
 				return storageFailure()
 			}
 			used[c.CredentialID] = true
+		}
+		if c.Movement != nil && c.Movement.CredentialID != "" {
+			id := c.Movement.CredentialID
+			if !credentials[id] || used[id] {
+				return storageFailure()
+			}
+			used[id] = true
+		}
+		if err := c.validateControls(); err != nil {
+			return err
 		}
 		if validateBinding(c.Binding) != nil {
 			return storageFailure()
@@ -171,7 +223,7 @@ func (m ManagedCatalog) Validate() error {
 			}
 			continue
 		}
-		if !ids[r.CandidateID] || (!r.isSave() && (r.Kind != api.OperationRename || anchors[key])) {
+		if !ids[r.CandidateID] || (!r.isSave() && ((r.Kind != api.OperationRename && r.Kind != api.OperationMovementSave) || anchors[key])) {
 			return storageFailure()
 		}
 		matched := false
@@ -193,18 +245,78 @@ func (m *ManagedCatalog) Destroy() {
 	}
 	m.Credentials = nil
 }
-func compileManaged(ctx context.Context, r ManagedRecord) (config.CatalogCamera, error) {
-	cfg := rtsp.Config{Host: r.Binding.Selected, Port: r.Binding.Port, Profiles: []rtsp.Profile{{ID: "default", Name: "Default", Path: r.Path, Query: r.Query}}}
-	if r.CredentialID != "" {
-		cfg.UsernameRef, _ = secrets.ParseReference("managed://" + r.CredentialID + "/username")
-		cfg.PasswordRef, _ = secrets.ParseReference("managed://" + r.CredentialID + "/password")
+func (r ManagedRecord) validateControls() error {
+	if r.Association != nil && (!r.Association.Bound() || !config.ValidID(string(r.Association.Key)) || !config.ValidID(r.Association.Revision)) {
+		return storageFailure()
 	}
-	normalized, err := cfg.Normalize()
+	if r.Movement != nil {
+		m := r.Movement
+		addr := m.Endpoint.Addr()
+		if (!m.NeedsCheck && r.Association == nil) || m.Driver != config.MovementONVIF || !addr.IsPrivate() || addr.Zone() != "" ||
+			m.Endpoint.Port() == 0 || !config.ValidID(m.Revision) || (m.Target != "" && !config.ValidID(m.Target)) {
+			return storageFailure()
+		}
+		if !m.NeedsCheck && m.CredentialID == "" && (playbackType(r.ConnectionType) != api.PlaybackRTSP || r.CredentialID == "" || addr.String() != r.Binding.Selected) {
+			return storageFailure()
+		}
+	}
+	if p := r.Privacy; p != nil {
+		if r.Association == nil || !p.Phase.Valid() || !config.ValidID(p.Revision) ||
+			(p.Phase == config.PrivacyPending && (p.Actor != r.Creator || (api.Mutation{OperationKey: p.OperationKey, RuntimeEpoch: "stored"}).Validate() != nil)) {
+			return storageFailure()
+		}
+	}
+	for action, logins := range r.Actions {
+		switch action {
+		case config.ActionMove, config.ActionTalk, config.ActionReadAlerts, config.ActionCaptureClips, config.ActionReplayMedia:
+		default:
+			return storageFailure()
+		}
+		if len(logins) != 1 || logins[0] != r.Creator {
+			return storageFailure()
+		}
+	}
+	return nil
+}
+
+func credentialRefs(id string) (username, password secrets.Reference) {
+	if id != "" {
+		username, _ = secrets.ParseReference("managed://" + id + "/username")
+		password, _ = secrets.ParseReference("managed://" + id + "/password")
+	}
+	return username, password
+}
+
+func compileRTSP(r ManagedRecord) (cs.CameraConfig, error) {
+	username, password := credentialRefs(r.CredentialID)
+	return (rtsp.Config{Host: r.Binding.Selected, Port: r.Binding.Port, UsernameRef: username, PasswordRef: password,
+		Profiles: []rtsp.Profile{{ID: "default", Name: "Default", Path: r.Path, Query: r.Query}}}).Normalize()
+}
+
+func compileKasa(r ManagedRecord) (cs.CameraConfig, error) {
+	if r.Path != "" || r.Query != "" || r.CredentialID == "" {
+		return nil, invalid()
+	}
+	host, port, err := ec70.NormalizeEndpoint(r.Binding.Selected, r.Binding.Port)
+	if err != nil {
+		return nil, err
+	}
+	username, password := credentialRefs(r.CredentialID)
+	cfg := ec70.Config{Host: host, Port: port, UsernameRef: username, PasswordRef: password}
+	return cfg, cfg.Validate()
+}
+
+func compileManaged(ctx context.Context, r ManagedRecord) (config.CatalogCamera, error) {
+	adapter, ok := playbackSetupAdapters[playbackType(r.ConnectionType)]
+	if !ok {
+		return config.CatalogCamera{}, invalid()
+	}
+	normalized, err := adapter.compile(r)
 	if err != nil {
 		return config.CatalogCamera{}, err
 	}
 	camera := cs.Camera{ID: r.ID, Name: r.Name, PhysicalID: r.PhysicalID, Config: normalized}
-	strategy := rtsp.Strategy{}
+	strategy := adapter.strategy
 	streams, err := strategy.Streams(ctx, camera)
 	if err != nil {
 		return config.CatalogCamera{}, err
@@ -213,7 +325,34 @@ func compileManaged(ctx context.Context, r ManagedRecord) (config.CatalogCamera,
 	if err != nil {
 		return config.CatalogCamera{}, err
 	}
-	return config.CatalogCamera{Camera: camera, Streams: streams, Sources: map[cs.StreamID]cs.SourceKey{"default": spec.Key}, ManagedOwner: r.Creator}, nil
+	item := config.CatalogCamera{
+		Camera: camera, Streams: streams, Sources: map[cs.StreamID]cs.SourceKey{"default": spec.Key},
+		ManagedOwner: r.Creator, Playback: config.ProjectPlayback(normalized), Actions: r.Actions.Clone(),
+	}
+	// Older address edits could leave an association for the prior IP in a
+	// stale movement record. Do not project that association at startup.
+	stalePin := r.Privacy == nil && r.Movement != nil && r.Movement.NeedsCheck && r.Movement.Endpoint.Addr().String() != r.Binding.Selected
+	if r.Association != nil && !stalePin {
+		item.Association = *r.Association
+	}
+	if r.Privacy != nil {
+		item.Privacy = r.Privacy.Phase
+	}
+	if r.Movement != nil && !r.Movement.NeedsCheck {
+		if r.Association == nil {
+			return config.CatalogCamera{}, storageFailure()
+		}
+		m := r.Movement
+		id := m.CredentialID
+		if id == "" {
+			id = r.CredentialID
+		}
+		username, password := credentialRefs(id)
+		item.Movement = &config.MovementBinding{Driver: m.Driver, InvertPan: m.InvertPan, Revision: m.Revision,
+			Device:     config.MovementDevice{Identity: config.ControlDeviceKey(r.Association.Identity), Firmware: m.Firmware, Target: m.Target},
+			Connection: config.MovementConnection{Endpoint: m.Endpoint, UsernameRef: username, PasswordRef: password}}
+	}
+	return item, nil
 }
 
 // MergeManagedCatalog performs no DNS or media I/O. baseBindings contains fresh
@@ -248,14 +387,8 @@ func MergeManagedCatalog(ctx context.Context, base config.Catalog, overlay Manag
 		}
 		// Literal base addresses and logical host equality require no resolver.
 		for _, c := range base.Cameras {
-			var host string
-			var port uint16
-			switch cfg := c.Camera.Config.(type) {
-			case rtsp.Config:
-				host, port = cfg.Host, cfg.Port
-			case ec70.Config:
-				host, port = cfg.Host, cfg.Port
-			}
+			endpoint := c.PlaybackAddress()
+			host, port := endpoint.Host, endpoint.Port
 			if port == r.Binding.Port && host == r.Binding.Host {
 				return config.Catalog{}, duplicateCamera()
 			}

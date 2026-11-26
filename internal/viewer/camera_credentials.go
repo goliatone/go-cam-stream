@@ -7,7 +7,6 @@ import (
 
 	"github.com/goliatone/go-cam-stream/data/api"
 	cs "github.com/goliatone/go-cam-stream/pkg/camstream"
-	"github.com/goliatone/go-cam-stream/pkg/camstream/strategies/rtsp"
 )
 
 // CredentialDraft opens a settings draft for a saved camera: a new sign-in, a
@@ -22,14 +21,18 @@ func (s *CameraManagementService) CredentialDraft(ctx context.Context, r api.Cre
 			return nil, denied()
 		}
 		record := s.durable.Cameras[i]
-		var cfg rtsp.Config
+		var cfg playbackAddress
 		endpoint := ""
-		if r.Endpoint != "" {
-			input, normalized, err := normalizeDraft(api.DraftInput{Name: record.Name, Endpoint: r.Endpoint, Authentication: api.AuthenticationAnonymous})
+		connection := playbackType(record.ConnectionType)
+		if r.Endpoint != "" || r.Host != "" || r.Port != 0 {
+			input, normalized, err := normalizeDraft(api.DraftInput{
+				Name: record.Name, ConnectionType: connection, Endpoint: r.Endpoint, Host: r.Host, Port: r.Port,
+				Authentication: api.AuthenticationCredentials,
+			})
 			if err != nil {
 				return nil, err
 			}
-			if input.Endpoint != endpointString(record.Binding.Host, record.Binding.Port, record.Path, record.Query) {
+			if input.Endpoint != record.displayEndpoint() {
 				cfg, endpoint = normalized, input.Endpoint
 			}
 		}
@@ -41,12 +44,13 @@ func (s *CameraManagementService) CredentialDraft(ctx context.Context, r api.Cre
 		}
 		d.review.CandidateID = r.CameraID
 		d.review.CredentialUpdate = true
+		d.review.ConnectionType = connection
 		d.review.Authentication = api.AuthenticationCredentials
 		d.priorCredential = record.CredentialID
 		d.connectionRevision = record.ConnectionRevision
 		d.binding = record.Binding
 		if endpoint != "" {
-			d.addressChange, d.config, d.binding = true, cfg, AddressBinding{}
+			d.addressChange, d.address, d.binding = true, cfg, AddressBinding{}
 			d.review.Endpoint = endpoint
 			if cfg.Host == "localhost" || cfg.Host == "127.0.0.1" || cfg.Host == "::1" {
 				d.review.Warnings = append(d.review.Warnings, api.WarningServerLocalhost)

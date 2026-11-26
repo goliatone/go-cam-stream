@@ -14,7 +14,7 @@ import (
 
 const usage = `camstream serve --config FILE
 camstream config validate --config FILE
-camstream managed-state prepare-rollback --config FILE
+camstream managed-state prepare-rollback --config FILE [--target-schema v1|pre-rotation]
 camstream list --origin HTTPS_ORIGIN
 camstream status --origin HTTPS_ORIGIN --camera ID [--stream ID]
 camstream diagnose --origin HTTPS_ORIGIN --camera ID [--stream ID]
@@ -22,7 +22,7 @@ camstream reconnect --origin HTTPS_ORIGIN --camera ID --stream ID
 `
 
 type ServeFunc func(context.Context, string) error
-type PrepareRollbackFunc func(context.Context, string) (int, error)
+type PrepareRollbackFunc func(context.Context, string, ...string) (int, error)
 
 func Run(ctx context.Context, args []string, stdout, stderr io.Writer, serve ServeFunc, rollback ...PrepareRollbackFunc) int {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "help" {
@@ -48,7 +48,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, serve Ser
 	return 0
 }
 
-type options struct{ action, path, origin, camera, stream string }
+type options struct{ action, path, origin, camera, stream, targetSchema string }
 
 func parse(args []string) (options, error) {
 	o := options{action: args[0]}
@@ -69,6 +69,9 @@ func parse(args []string) (options, error) {
 	switch o.action {
 	case "serve", "validate", "prepare-rollback":
 		flags.StringVar(&o.path, "config", "", "startup configuration")
+		if o.action == "prepare-rollback" {
+			flags.StringVar(&o.targetSchema, "target-schema", "pre-rotation", "managed state target")
+		}
 	case "list", "status", "diagnose", "reconnect":
 		flags.StringVar(&o.origin, "origin", "", "Serve HTTPS origin")
 		if o.action != "list" {
@@ -107,7 +110,7 @@ func execute(ctx context.Context, args []string, serve ServeFunc, prepare Prepar
 		return validate(ctx, o.path)
 	}
 	if o.action == "prepare-rollback" {
-		return prepareRollback(ctx, o.path, prepare)
+		return prepareRollback(ctx, o.path, o.targetSchema, prepare)
 	}
 	if o.action != "list" && (!config.ValidID(o.camera) || (o.stream != "" && !config.ValidID(o.stream))) {
 		return nil, invalid()
@@ -123,11 +126,11 @@ func execute(ctx context.Context, args []string, serve ServeFunc, prepare Prepar
 	return remote(ctx, client, o)
 }
 
-func prepareRollback(ctx context.Context, path string, prepare PrepareRollbackFunc) (any, error) {
-	if path == "" || prepare == nil {
+func prepareRollback(ctx context.Context, path, target string, prepare PrepareRollbackFunc) (any, error) {
+	if path == "" || prepare == nil || (target != "v1" && target != "pre-rotation") {
 		return nil, invalid()
 	}
-	removed, err := prepare(ctx, path)
+	removed, err := prepare(ctx, path, target)
 	if err != nil {
 		return nil, err
 	}

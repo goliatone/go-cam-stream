@@ -1,6 +1,7 @@
 import type { ManagementView } from "../components/camera-management";
 import type { CameraChange, CameraSettings, Capabilities, CatalogRevision, Credentials, DraftInput, DraftReview, Mutation, OperationKind, OperationResult, SaveCameraResponse } from "./contracts";
 import { duplicateCameraID, ManagementFailure, managementCode, type ManagementAPI } from "./management-api";
+import { splitKasaAddress } from "./kasa-address";
 import { BrowserPreview, type Preview } from "./management-preview";
 import { operationKey, RecoveryStorage, type RecoveryRecord } from "./management-storage";
 
@@ -105,9 +106,10 @@ export class ManagementController {
     }
     try {
       const mutation = this.#begin(draft ? "patch" : "create", {credentialUpdate:true});
+      const address = endpoint ? this.view.settings?.connection_type === "kasa" ? splitKasaAddress(endpoint) : {endpoint} : {};
       const result = draft
         ? await this.api.patch(draft.id, { ...mutation, expected_revision: draft.revision, credentials })
-        : await this.api.credentialDraft({ ...mutation, camera_id: cameraID, credentials, ...(endpoint ? {endpoint} : {}) });
+        : await this.api.credentialDraft({ ...mutation, camera_id: cameraID, credentials, ...address });
       this.#rememberDraft(result);
     } catch (error) {
       await this.#failed(error);

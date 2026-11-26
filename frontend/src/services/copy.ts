@@ -23,22 +23,27 @@ export const errorCopy: Record<ErrorCode, { title: string; detail: string }> = {
   },
   not_found: {
     title: "This stream isn't available",
-    detail:
-      "It may have been removed, or you may no longer have access. Choose another camera or stream.",
+    detail: "The stream may have been removed or access may have changed.",
   },
   conflict: {
-    title: "This stream can't start right now",
-    detail:
-      "It conflicts with how this camera is set up or already in use. Choose another stream or camera.",
+    title: "This stream can't start",
+    detail: "Check the camera's setup or choose another stream.",
   },
   authentication_failed: {
     title: "The camera rejected its sign-in",
-    detail:
-      "The person who runs camstream needs to check this camera's credentials.",
+    detail: "Check the camera's username and password.",
   },
   camera_unreachable: {
     title: "Can't reach this camera",
-    detail: "The camera isn't responding. Other cameras may still work.",
+    detail: "Check the camera's address and network.",
+  },
+  camera_tls_failed: {
+    title: "Secure camera connection failed",
+    detail: "TLS failed before sign-in. Check firmware support for local streaming.",
+  },
+  source_credentials_unavailable: {
+    title: "Camera credentials are unavailable",
+    detail: "Check the server's credential configuration.",
   },
   stream_unavailable: {
     title: "This stream isn't available",
@@ -46,12 +51,11 @@ export const errorCopy: Record<ErrorCode, { title: string; detail: string }> = {
   },
   backend_unavailable: {
     title: "Video service isn't ready",
-    detail: "camstream's video service isn't running yet. Try again in a moment.",
+    detail: "Try again in a moment.",
   },
   source_unavailable: {
-    title: "This camera isn't sending video",
-    detail:
-      "The person who runs camstream needs to reconnect it. Other cameras may still work.",
+    title: "No video received",
+    detail: "Ask the operator to check and reconnect this camera.",
   },
   signaling_failed: {
     title: "Couldn't start the connection",
@@ -80,8 +84,7 @@ export const errorCopy: Record<ErrorCode, { title: string; detail: string }> = {
   },
   cleanup_incomplete: {
     title: "The previous connection is still closing",
-    detail:
-      "Wait a moment, then try again. If it keeps happening, tell the person who runs camstream.",
+    detail: "Try again shortly. If it persists, ask your camera operator.",
   },
   controller_conflict: {
     title: "Video service isn't available",
@@ -105,8 +108,7 @@ export const errorCopy: Record<ErrorCode, { title: string; detail: string }> = {
   },
   deadline_exceeded: {
     title: "The camera didn't respond in time",
-    detail:
-      "The connection timed out. The camera may still be starting, so try again in a moment.",
+    detail: "The camera may still be starting. Try again in a moment.",
   },
   internal: {
     title: "Video unavailable",

@@ -66,6 +66,7 @@ export default function ManagementHost({viewer,refresh,recovered,onChange}:Manag
   // other reads the server's.
   const shown=Boolean(current&&settingsID&&current.selection.camera_id===settingsID&&current.presentation.state!=="unknown");
   const watching=shown&&["connecting","playing","reconnecting"].includes(current?.presentation.state??"");
+  const live=shown&&current?.presentation.state==="playing"&&!current.presentation.paused;
   // The viewer's actions are new on every render, so only whether Stop exists
   // is a dependency; the latest one runs.
   const canStop=Boolean(current?.presentation.actions?.onStop);
@@ -96,9 +97,10 @@ export default function ManagementHost({viewer,refresh,recovered,onChange}:Manag
   };
   // A Reconnect confirmation closes once the reset is known to have happened.
   const settle=(work:Promise<void>)=>{void work.then(()=>{if(reset&&!reset.unresolved&&!reset.error)setRecovering(undefined)})};
+  const canManage=Boolean(manager.capabilities?.can_manage_cameras);
   useEffect(()=>{onChange({watchSelection,
     onAddCamera:manager.capabilities?.can_manage_cameras?next=>{manager.reset();setMode(next??"manual");setOpen(true)}:undefined,
-    onCameraSettings:manager.capabilities?.can_manage_cameras?openSettings:undefined,
+    cameraSettings:item=>canManage||item.can_configure_movement?()=>openSettings(item.id):undefined,
     onReconnect:reset?setRecovering:undefined,
     recoveryPending:reset?.unresolved?reset.ref:undefined,
     management:open?{view,actions:{
@@ -115,10 +117,12 @@ export default function ManagementHost({viewer,refresh,recovered,onChange}:Manag
         } else setWatchSelection({camera_id:id,stream_id:"default"});
         setOpen(false);void manager.close().catch(()=>{});
       }).catch(()=>{})},
-    },mode,settings:{camera,viewers:viewers?.id===settingsID?viewers?.count:undefined,watching,state:shown?current?.presentation.state:camera?.availability,
+      switchConnection:async()=>{if(!await manager.cancel())return false;manager.reset();return true},
+    },mode,connections:manager.capabilities?.playback_connections,settings:{camera,viewers:viewers?.id===settingsID?viewers?.count:undefined,watching,state:shown?current?.presentation.state:camera?.availability,
+      movement:{client,live,onSaved:async revision=>{await latest.current.refresh(revision)}},
       stopWatching:watching&&canStop?()=>{void Promise.resolve(latest.current.viewer.viewer?.presentation.actions?.onStop?.()).catch(()=>{}).finally(()=>askAgain(n=>n+1))}:undefined,
       reconnect:reset&&camera&&needs?()=>setRecovering({camera_id:camera.id,stream_id:needs.id}):undefined}}:undefined,
-  });},[version,open,mode,watchSelection,viewers,camera,watching,shown&&current?.presentation.state,canStop,needs?.id]);
+  });},[version,open,mode,watchSelection,viewers,camera,watching,live,shown&&current?.presentation.state,canStop,needs?.id,canManage]);
   const target=recovering&&cameras.find(item=>item.id===recovering.camera_id);
   return recovering&&reset?<CameraRecovery name={target?.name??"this camera"} busy={reset.busy} unresolved={reset.unresolved} error={reset.error} disabled={!view.storageReady}
     onConfirm={()=>settle(reset.confirm(recovering))} onCheck={()=>settle(reset.check())} onClose={()=>setRecovering(undefined)}/>:null;

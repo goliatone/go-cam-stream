@@ -82,38 +82,14 @@ const defaultControls: PlayerControls = {
   pip: unavailable,
 };
 // Reconnecting shows a compact badge instead, over the last frame.
-const stateCopy: Record<
-  Exclude<State, "playing" | "reconnecting">,
-  { title: string; detail: string }
-> = {
-  unknown: {
-    title: "Getting ready",
-    detail: "Waiting for this stream's status.",
-  },
-  idle: {
-    title: "Ready to connect",
-    detail: "This stream is ready to watch.",
-  },
-  connecting: {
-    title: "Connecting…",
-    detail: "Video will appear in a moment.",
-  },
-  closing: {
-    title: "Stopping…",
-    detail: "Freeing this page's viewer slot.",
-  },
-  closed: {
-    title: "Video stopped",
-    detail: "Play to watch this stream again.",
-  },
-  offline: {
-    title: "Camera offline",
-    detail: "This camera isn't available. Other cameras may still work.",
-  },
-  failed: {
-    title: "Video unavailable",
-    detail: "This view couldn't connect. Other cameras may still work.",
-  },
+const stateTitles: Record<Exclude<State, "playing" | "reconnecting">, string> = {
+  unknown: "Getting ready",
+  idle: "Ready to connect",
+  connecting: "Connecting…",
+  closing: "Stopping…",
+  closed: "Video stopped",
+  offline: "Camera offline",
+  failed: "Video unavailable",
 };
 // Failures the server reports for this camera or stream, where another camera
 // may still play. Lost connections and timeouts can come from this device's
@@ -122,6 +98,8 @@ const cameraFaults = new Set<ErrorCode>([
   "not_found",
   "authentication_failed",
   "camera_unreachable",
+  "camera_tls_failed",
+  "source_credentials_unavailable",
   "stream_unavailable",
   "source_unavailable",
   "unsupported_capability",
@@ -195,11 +173,12 @@ export function Player({
   const overToolbar = useRef(false);
   const [movement, setMovement] = useState<typeof import("./camera-movement")>();
   const onMove = actions.onMove;
+  const cameraControls = Boolean(onMove || videoRef);
   useEffect(() => {
-    if (onMove) void import("./camera-movement").then(
+    if (cameraControls) void import("./camera-movement").then(
       setMovement, () => mounted.current && say("Reload page"),
     );
-  }, [!!onMove]);
+  }, [cameraControls]);
   useEffect(() => {
     if (state === "connecting") {
       setMuted(true);
@@ -286,17 +265,17 @@ export function Player({
     reloadRequired,
     retryAt: retryIn,
   });
-  const copy = reloadRequired
+  const copy: { title: string; detail?: string } | undefined = reloadRequired
     ? {
         title: "This view needs a reload",
         detail:
-          "camstream no longer recognizes this page's video session, for example after a restart. Reload to reconnect.",
+          "Reload to start a new video session.",
       }
     : error
       ? errorCopy[error.code]
       : state === "playing" || state === "reconnecting"
         ? undefined
-        : stateCopy[state];
+        : { title: stateTitles[state] };
   // These wait on the viewer, not the connection; Play answers each of them.
   const prompt = needsPlay
     ? {
@@ -544,16 +523,14 @@ export function Player({
                 <CameraIcon />
               </span>
               <h2>{message.title}</h2>
-              <p>
-                {retryIn === undefined ? (
-                  message.detail
-                ) : (
-                  <>
-                    Trying again automatically
-                    <Countdown until={retryIn} prefix=" in " />.
-                  </>
-                )}
-              </p>
+              {retryIn === undefined ? (
+                message.detail && <p>{message.detail}</p>
+              ) : (
+                <p>
+                  Trying again automatically
+                  <Countdown until={retryIn} prefix=" in " />.
+                </p>
+              )}
               <div class="message-actions">
                 {prompt && (
                   <button
@@ -676,6 +653,7 @@ export function Player({
             {muted ? <MutedIcon /> : <VolumeIcon />}
           </Control>
           <span class="toolbar-gap" />
+          {playing && videoRef && movement?.snapshot(createElement, section, say)}
           <Control
             id="pip"
             label="Picture in picture"

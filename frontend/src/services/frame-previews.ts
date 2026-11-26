@@ -28,15 +28,10 @@ export class FramePreviews {
    * picture, or one the browser will not draw or encode, keeps the previous frame.
    */
   capture(camera: string, video: HTMLVideoElement) {
-    const { videoWidth: width, videoHeight: height } = video;
-    if (video.readyState < 2 || !width || !height) return;
-    const scale = Math.min(1, FRAME_WIDTH / width);
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(width * scale);
-    canvas.height = Math.round(height * scale);
     let url: string;
     try {
-      canvas.getContext("2d")!.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const canvas = drawVideoFrame(video, FRAME_WIDTH);
+      if (!canvas) return;
       url = canvas.toDataURL("image/jpeg", 0.7);
     } catch {
       // No picture to draw, or a canvas the browser considers tainted.
@@ -65,4 +60,17 @@ export class FramePreviews {
   #changed() {
     for (const listener of this.#listeners) listener();
   }
+}
+
+
+// Copy the current decoded frame. An optional width limit serves thumbnails.
+export function drawVideoFrame(video: HTMLVideoElement, maxWidth = video.videoWidth) {
+  const { videoWidth: width, videoHeight: height } = video;
+  if (video.readyState < 2 || !width || !height) return;
+  const scale = Math.min(1, maxWidth / width);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
+  canvas.getContext("2d")!.drawImage(video, 0, 0, canvas.width, canvas.height);
+  return canvas;
 }

@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { CameraSummary, State } from "../services/contracts";
+import type { CameraSummary, CatalogRevision, State } from "../services/contracts";
+import type { ManagementClient } from "../services/management-api";
 import { draftWarnings, managementMessage } from "../services/management-copy";
 import { openDialog } from "../services/shortcuts";
 import type { ManagementDialogProps } from "./camera-management";
 import { ConnectionCheck } from "./connection-check";
 import { CloseIcon } from "./icon";
+import { KasaAddressFields } from "./kasa-address";
+import { lazyDialog } from "./lazy-management";
+import type { MovementSettingsProps } from "./movement-settings";
 import { describeView, mediaLabel } from "./status";
 
 /** What the page knows about the camera the drawer changes. */
@@ -20,6 +24,7 @@ export interface CameraSettingsContext {
   stopWatching?: (() => void) | undefined;
   /** Opens Reconnect for the camera's source; set only when the source needs it. */
   reconnect?: (() => void) | undefined;
+  movement?: { client: ManagementClient; live: boolean; onSaved(revision: CatalogRevision): Promise<void> } | undefined;
 }
 
 type Section = "name" | "connection" | "remove";
@@ -28,6 +33,7 @@ const people = (n: number) => n === 1 ? "1 person" : `${n} people`;
 const watchers = (n: number, mine?: boolean) =>
   mine && n === 1 ? "You’re watching" : `${people(n)} ${n === 1 ? "is" : "are"} watching`;
 const LOCAL = /^rtsps?:\/\/(localhost|127\.0\.0\.1|\[::1\])([:/]|$)/i;
+const MovementSettings = lazyDialog<MovementSettingsProps>(() => import("./movement-settings"), props => props.onClose());
 
 // A saved camera's settings, in a drawer beside the video it shows. The manager
 // who added the camera renames it, moves it to another address, changes its
@@ -41,13 +47,16 @@ export function SettingsDrawer({ view, actions, settings = {} }: ManagementDialo
   const video = useRef<HTMLVideoElement>(null);
   const prompt = useRef<HTMLDivElement>(null);
   const asked = useRef<string | undefined>(undefined);
-  const { camera, viewers, watching, state, stopWatching, reconnect } = settings;
+  const { camera, viewers, watching, state, stopWatching, reconnect, movement } = settings;
   const draft = view.draft, saved = view.settings;
+  const kasa = (draft?.connection_type ?? saved?.connection_type) === "kasa";
   // The section whose action ran last shows its progress and refusals.
   const [last, setLast] = useState<Section>("connection");
   // The confirmation on show: stopping everyone's playback, or the removal.
   const [ask, setAsk] = useState<"stop" | "remove">();
   const [address, setAddress] = useState<string>();
+  const [movementOpen, showMovement] = useState(false);
+  const movementButton = useRef<HTMLButtonElement>(null);
   const name = camera?.name ?? draft?.name ?? view.credentialTarget?.name ?? saved?.name;
   const error = !view.storageReady ? "recovery_storage_unavailable" : view.error;
   // A change whose outcome is unknown replaces the forms until it is known.
@@ -165,12 +174,14 @@ export function SettingsDrawer({ view, actions, settings = {} }: ManagementDialo
             </div>}
             <form id="settings-form" ref={form} onSubmit={(event) => { event.preventDefault(); if (!count || fenced) run(); }}>
               <fieldset disabled={blocked}>
+                {kasa ? <KasaAddressFields endpoint={shownAddress} disabled={!saved} onChange={setAddress} /> : <>
                 <label>Address <input name="endpoint" maxLength={2048} autoComplete="off" spellcheck={false} defaultValue={shownAddress} disabled={!saved}
                   aria-describedby={LOCAL.test(endpoint) ? "settings-address-hint settings-local-hint" : "settings-address-hint"} onInput={(event) => setAddress(event.currentTarget.value)} /></label>
                 <p id="settings-address-hint" class="hint">An address the server can reach, without a username or password.</p>
                 {LOCAL.test(endpoint) && <p id="settings-local-hint" class="hint">{draftWarnings.server_relative_localhost}</p>}
-                <label>Username <input name="username" autoComplete="off" maxLength={1024} aria-describedby="settings-username-hint" /></label>
-                <p id="settings-username-hint" class="hint">{anonymous ? "This camera connects without a sign-in. Leave both blank to keep it that way." : "Leave blank to keep the saved username."}</p>
+                </>}
+                <label>{kasa ? "TP-Link email" : "Username"} <input name="username" inputMode={kasa ? "email" : undefined} autoComplete="off" maxLength={1024} aria-describedby="settings-username-hint" /></label>
+                <p id="settings-username-hint" class="hint">{anonymous ? "This camera connects without a sign-in. Leave both blank to keep it that way." : kasa ? "Leave blank to keep the saved email. Camstream stores your TP-Link sign-in on the server." : "Leave blank to keep the saved username."}</p>
                 <label>New password <input name="password" type="password" autoComplete="new-password" maxLength={4096} required={!kept && !endpoint} aria-describedby={pass ? "settings-password-hint" : undefined} /></label>
                 {pass && <p id="settings-password-hint" class="hint">{pass}</p>}
               </fieldset>
@@ -185,6 +196,15 @@ export function SettingsDrawer({ view, actions, settings = {} }: ManagementDialo
           </>}
           {editable && !view.saved && <ConnectionCheck test={view.test} active={testing} video={video} hidden={!testing && !view.test} />}
         </section>
+        {camera && movement && !kasa && (camera.can_configure_movement || saved && editable) &&
+          <section class="drawer-section" aria-labelledby="settings-movement">
+            <h3 id="settings-movement">Pan and tilt</h3>
+            {movementOpen ? <MovementSettings key={camera.id} camera={camera.id} client={movement.client} disabled={blocked} live={movement.live}
+              onSaved={movement.onSaved} onClose={() => {
+                showMovement(false);
+                requestAnimationFrame(() => movementButton.current?.focus());
+              }} /> : <button ref={movementButton} type="button" class="secondary-button" disabled={blocked} onClick={() => showMovement(true)}>Open movement setup</button>}
+          </section>}
         {camera && <section class="drawer-section" aria-labelledby="settings-about">
           <h3 id="settings-about">About</h3>
           <dl class="drawer-facts">

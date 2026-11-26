@@ -109,7 +109,19 @@ func TestManagementRegisteredHTTPWorkflow(t *testing.T) {
 	if out.Code != 200 || !strings.Contains(out.Body.String(), "succeeded") {
 		t.Fatal("reconnect lookup", out.Code, out.Body.String())
 	}
+	movement := "/api/cameras/" + saved.CameraID + "/settings/movement"
+	out = request("GET", movement, "")
+	if out.Code != 200 || !strings.Contains(out.Body.String(), "unconfigured") {
+		t.Fatal("movement settings read", out.Code, out.Body.String())
+	}
+	movementDraft := api.CreateMovementDraftRequest{Mutation: mutation(91), CatalogRevision: saved.CatalogRevision}
+	body, _ = json.Marshal(movementDraft)
+	out = request("POST", movement+"/drafts", string(body))
+	if out.Code != 400 || !strings.Contains(out.Body.String(), string(api.CodeDestinationDenied)) {
+		t.Fatal("movement draft destination guard", out.Code, out.Body.String())
+	}
 	// A missing or unauthorized target stays a safe denial through command wrappers.
+	body, _ = json.Marshal(mutation(5))
 	out = request("POST", "/api/cameras/missing/streams/default/recovery", string(body))
 	if out.Code != 403 || !strings.Contains(out.Body.String(), "access_denied") {
 		t.Fatal("recovery denial projection", out.Code, out.Body.String())

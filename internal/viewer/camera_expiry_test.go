@@ -8,6 +8,8 @@ import (
 
 	"github.com/goliatone/go-cam-stream/config"
 	"github.com/goliatone/go-cam-stream/data/api"
+	cs "github.com/goliatone/go-cam-stream/pkg/camstream"
+	"github.com/goliatone/go-cam-stream/pkg/camstream/strategies/rtsp"
 	secrets "github.com/goliatone/go-secrets"
 )
 
@@ -18,7 +20,11 @@ func TestExpiredDraftDestroysPrivateCredential(t *testing.T) {
 	}
 	resolver := NewManagedSecrets(nil)
 	defer resolver.Close()
-	service := &CameraManagementService{gate: make(chan struct{}, 1), options: ManagementOptions{Policy: policy, Secrets: resolver}, epoch: "epoch", drafts: map[string]*cameraDraft{}, operations: map[string]*managementOperation{}, identities: NewIdentityIndex()}
+	core, err := cs.NewService(struct{ cs.Backend }{}, cs.ServiceOptions{}, rtsp.Strategy{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := &CameraManagementService{gate: make(chan struct{}, 1), options: ManagementOptions{Core: core, Policy: policy, Secrets: resolver}, epoch: "epoch", drafts: map[string]*cameraDraft{}, operations: map[string]*managementOperation{}, identities: NewIdentityIndex()}
 	actor := WithPrincipal(context.Background(), "manager")
 	review, err := service.CreateDraft(actor, api.CreateDraftRequest{OperationKey: strings.Repeat("a", 32), RuntimeEpoch: "epoch", Name: "Camera", Endpoint: "rtsp://localhost:18556/macbook", Authentication: api.AuthenticationCredentials, Credentials: &api.Credentials{Username: "camera", Password: "private"}})
 	if err != nil {

@@ -6,8 +6,6 @@ import (
 
 	"github.com/goliatone/go-cam-stream/data/api"
 	cs "github.com/goliatone/go-cam-stream/pkg/camstream"
-	"github.com/goliatone/go-cam-stream/pkg/camstream/strategies/ec70"
-	"github.com/goliatone/go-cam-stream/pkg/camstream/strategies/rtsp"
 )
 
 func (s *CameraManagementService) resolveBaseBindings(ctx context.Context) ([]AddressBinding, error) {
@@ -18,17 +16,11 @@ func (s *CameraManagementService) resolveBaseBindings(ctx context.Context) ([]Ad
 			continue
 		}
 		seen[item.Camera.PhysicalID] = true
-		var host string
-		var port uint16
-		switch cfg := item.Camera.Config.(type) {
-		case rtsp.Config:
-			host, port = cfg.Host, cfg.Port
-		case ec70.Config:
-			host, port = cfg.Host, cfg.Port
-		default:
+		endpoint := item.PlaybackAddress()
+		if endpoint.Host == "" {
 			return nil, api.ManagementFailure(api.CodeIdentityUnverified)
 		}
-		binding, err := resolveBinding(ctx, s.options.Policy, s.options.Lookup, host, port)
+		binding, err := resolveBinding(ctx, s.options.Policy, s.options.Lookup, endpoint.Host, endpoint.Port)
 		if err != nil {
 			return nil, api.ManagementFailure(api.CodeIdentityUnverified)
 		}
@@ -95,14 +87,14 @@ func (s *CameraManagementService) CreateTest(ctx context.Context, id string, r a
 				return nil, err
 			}
 			if d.binding.Selected == "" {
-				d.binding, err = resolveBinding(ctx, s.options.Policy, s.options.Lookup, d.config.Host, d.config.Port)
+				d.binding, err = resolveBinding(ctx, s.options.Policy, s.options.Lookup, d.address.Host, d.address.Port)
 				if err != nil {
 					return nil, err
 				}
 			}
 		}
 		if !d.review.CredentialUpdate {
-			record = ManagedRecord{ID: cs.CameraID(d.review.CandidateID), PhysicalID: cs.PhysicalCameraID(d.review.CandidateID), Name: d.review.Name, Binding: d.binding, Path: d.config.Profiles[0].Path, Query: d.config.Profiles[0].Query}
+			record = d.playbackRecord()
 		}
 		if err = s.reserveDraft(ctx, d); err != nil {
 			return nil, err
@@ -115,8 +107,9 @@ func (s *CameraManagementService) CreateTest(ctx context.Context, id string, r a
 				return nil, err
 			}
 			defer release()
-			if d.addressChange {
-				record.Binding, record.Path, record.Query = d.binding, d.config.Profiles[0].Path, d.config.Profiles[0].Query
+			record, err = d.applyPlaybackEdit(record)
+			if err != nil {
+				return nil, err
 			}
 		}
 		if d.credential != nil {

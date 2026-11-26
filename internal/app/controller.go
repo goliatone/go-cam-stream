@@ -103,7 +103,7 @@ func New(cfg config.Config, deps Dependencies) (*Controller, error) {
 		c.secrets.Close()
 		return nil, errors.Join(safe(err), safe(closeErr))
 	}
-	service.ConfigureMovement(cfg.CameraMovement, map[string]viewer.CameraMover{
+	service.RegisterMovementAdapters(map[string]viewer.CameraMover{
 		config.MovementONVIF: onvif.New(c.secrets),
 	})
 	handler, err := httptransport.New(context.Background(), cfg, service, c.bus, c.ready.Load, deps.Logger, httptransport.ManagementRoutes{Service: c.management, Recovery: c.recovery})

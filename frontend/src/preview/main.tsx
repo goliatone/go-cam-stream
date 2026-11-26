@@ -501,7 +501,7 @@ function Preview() {
           : {
               onAddCamera: (mode) =>
                 setManage(mode === "import" ? "import-camera" : "add-camera"),
-              onCameraSettings: () => setManage("camera-settings"),
+              cameraSettings: () => () => setManage("camera-settings"),
               onReconnect: setRecovering,
             })}
         {...(dialog

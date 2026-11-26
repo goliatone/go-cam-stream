@@ -32,8 +32,9 @@ func (s *CameraManagementService) CameraSettings(ctx context.Context, id string)
 		authentication = api.AuthenticationCredentials
 	}
 	return api.CameraSettings{CameraID: string(record.ID), Name: record.Name,
-		Endpoint:    endpointString(record.Binding.Host, record.Binding.Port, record.Path, record.Query),
-		DialAddress: record.Binding.Selected, Authentication: authentication,
+		Endpoint:       record.displayEndpoint(),
+		ConnectionType: record.ConnectionType,
+		DialAddress:    record.Binding.Selected, Authentication: authentication,
 		CatalogRevision: s.options.Viewer.CatalogRevision()}, nil
 }
 
@@ -217,7 +218,7 @@ func (s *CameraManagementService) RemoveCamera(ctx context.Context, id string, r
 		}
 		next.Cameras = slices.DeleteFunc(next.Cameras, func(c ManagedRecord) bool { return c.ID == camera })
 		next.Credentials = slices.DeleteFunc(next.Credentials, func(c ManagedCredential) bool {
-			if c.ID != record.CredentialID {
+			if c.ID != record.CredentialID && (record.Movement == nil || c.ID != record.Movement.CredentialID) {
 				return false
 			}
 			clear(c.Username)

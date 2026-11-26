@@ -75,12 +75,21 @@ the pinned macOS go2rtc into `.cache/dev-tools`; FFmpeg must be on PATH
 Use Go with CGO enabled and Xcode command-line tools for native socket inspection.
 The web viewer and worker control bind to loopback. For Firefox playback, the
 bundled Mac configuration selects a private IPv4 from an active Wi-Fi or
-Ethernet interface for WebRTC media at startup, including in webcam mode.
+Ethernet interface for each new WebRTC session, including in webcam mode.
+If a network switch interrupts playback, **Try again** opens a session on the
+current address without a server restart.
 In the Mac app, choose **Open in Browser** on the **Server stream** card or in
 **Settings → Server** for the default `http://127.0.0.1:8081/` URL.
 The task renders the config to ignored `.cache/dev/config.yaml`, expanding its
 runtime path to this checkout's `.cache/dev/runtime`; no privileged directory is
 needed. Check startup with `curl http://127.0.0.1:8081/healthz`.
+
+When a LAN camera check stops at **Reaching the camera**, verify the address and
+port from the server. On macOS, check **System Settings → Privacy & Security →
+Local Network** for the app that launched `dev:serve`. If it already has access,
+start `dev:serve` from a fresh Terminal.app window and retry. The dashboard runs
+on localhost, so it can load while a worker’s connection to a LAN camera fails.
+[Apple’s Local Network privacy technical note](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)
 
 To use your Mac webcam instead of the test pattern:
 
@@ -114,6 +123,15 @@ and run `./taskfile dev:serve --config /absolute/path/to/dev.yaml`, or set
 directory. Precedence is `--config`, then `CAMSTREAM_CONFIG`, then the bundled
 default. Relative custom config paths resolve from your working directory.
 
+For a local camera setup with credentials, save the full startup YAML as
+`.cache/dev/NAME.profile.yaml` and the matching shell `export` assignments in
+`.cache/dev/NAME.env`. Keep both ignored files private. Run
+`./taskfile dev:serve --local-profile NAME` to build and start the dashboard
+with that pair. A plain `dev:serve` regenerates only `.cache/dev/config.yaml`.
+Add `--reuse-build` to start with the existing binaries and embedded assets.
+On macOS, profiles support the bundled test-pattern source and automatic media
+address selection. Use `--media-address` to override it.
+
 `camstream-dev` is compiled with the `camstream_dev` tag and grants the fixed
 local developer access to all configured cameras. It accepts only loopback peers
 and the local host/port, rejects cross-origin browser requests, and retains CSRF
@@ -125,9 +143,9 @@ enables anonymous access in those builds.
 macOS dev playback runs its own media worker groups. Stop releases the page's
 session; Ctrl-C stops the server and helpers. An owner-lifetime pipe also stops
 helpers after an abrupt server exit, and inherited locks block unsafe restart
-cleanup. Custom configs use their actual RTSP/Kasa sources; Mac media candidates
-are loopback-only. Production playback still requires its supported Linux
-boundary; see [controller requirements](internal/app/README.md). For frontend
+cleanup. Configs selected with `--config` use their actual RTSP/Kasa sources and
+default to loopback media candidates. Production playback still requires its
+supported Linux boundary; see [controller requirements](internal/app/README.md). For frontend
 hot reload or the presentation-only preview/prototype, use the separate
 [Vite development workflow](frontend/README.md#run-locally).
 
@@ -189,6 +207,11 @@ Continue starts the check for manual settings, and an imported export waits for
 **Check connection**. A successful check requires decoded video and confirmed
 preview cleanup. Additions belong to their creator, and existing playback
 continues through Save.
+
+The server also loads an operator-managed camera catalog from its startup YAML.
+That catalog supports providers such as Kasa EC70 and options such as multiple
+stream profiles and explicit viewer grants. Use that path for EC70 and restart
+the server to apply YAML changes. [Startup configuration](config/README.md).
 
 The Mac companion requires credentials even for `rtsp://localhost:18556/macbook`.
 Open **Settings → Server → Export Connection Files → Show Files in Finder**

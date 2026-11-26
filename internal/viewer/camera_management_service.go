@@ -14,7 +14,6 @@ import (
 	"github.com/goliatone/go-cam-stream/config"
 	"github.com/goliatone/go-cam-stream/data/api"
 	cs "github.com/goliatone/go-cam-stream/pkg/camstream"
-	"github.com/goliatone/go-cam-stream/pkg/camstream/strategies/rtsp"
 )
 
 type ManagementOptions struct {
@@ -33,7 +32,7 @@ type ManagementOptions struct {
 type cameraDraft struct {
 	owner              string
 	review             api.DraftReview
-	config             rtsp.Config
+	address            playbackAddress
 	credential         *ManagedCredential
 	priorCredential    string
 	connectionRevision string
@@ -58,20 +57,21 @@ type managementOperation struct {
 	recovery      *pendingProbeCleanup
 }
 type CameraManagementService struct {
-	gate          chan struct{} // transition/commit serialization; never the viewer catalog lock
-	opMu          sync.Mutex
-	options       ManagementOptions
-	epoch         string
-	digestKey     [32]byte
-	drafts        map[string]*cameraDraft
-	operations    map[string]*managementOperation
-	identities    *IdentityIndex
-	durable       ManagedCatalog
-	stateRevision uint64
-	pendingSave   *pendingCameraSave
-	stopped       atomic.Bool
-	cancel        context.CancelFunc
-	done          chan struct{}
+	gate           chan struct{} // transition/commit serialization; never the viewer catalog lock
+	opMu           sync.Mutex
+	options        ManagementOptions
+	epoch          string
+	digestKey      [32]byte
+	drafts         map[string]*cameraDraft
+	movementDrafts map[string]*movementDraft
+	operations     map[string]*managementOperation
+	identities     *IdentityIndex
+	durable        ManagedCatalog
+	stateRevision  uint64
+	pendingSave    *pendingCameraSave
+	stopped        atomic.Bool
+	cancel         context.CancelFunc
+	done           chan struct{}
 }
 
 func randomManagementID() string {
@@ -108,7 +108,26 @@ func (s *CameraManagementService) Capabilities(ctx context.Context) (api.Capabil
 	if !s.options.Viewer.AdmittedPrincipals()[principal(ctx)] && !s.options.Policy.CanManage(ctx) {
 		return api.Capabilities{}, denied()
 	}
-	return api.Capabilities{CanManageCameras: s.options.Policy.CanManage(ctx), RecoveryScope: s.options.Policy.RecoveryScope(ctx), RuntimeEpoch: s.epoch}, nil
+	out := api.Capabilities{CanManageCameras: s.options.Policy.CanManage(ctx), RecoveryScope: s.options.Policy.RecoveryScope(ctx), RuntimeEpoch: s.epoch}
+	if out.CanManageCameras {
+		for _, connection := range []api.PlaybackConnectionType{api.PlaybackRTSP, api.PlaybackKasa} {
+			if s.allowsPlaybackOnboarding(connection) {
+				out.PlaybackConnections = append(out.PlaybackConnections, connection)
+			}
+		}
+	}
+	return out, nil
+}
+
+func (s *CameraManagementService) allowsPlaybackOnboarding(connection api.PlaybackConnectionType) bool {
+	return (connection != api.PlaybackKasa || s.options.Policy.experimentalKasaOnboarding) && s.supportsPlayback(connection)
+}
+
+// supportsPlayback also covers previously saved sources. Changing onboarding
+// policy must never prevent a saved catalog from loading.
+func (s *CameraManagementService) supportsPlayback(connection api.PlaybackConnectionType) bool {
+	adapter, known := playbackSetupAdapters[playbackType(connection)]
+	return known && s.options.Core.SupportsStrategy(adapter.strategy.ID())
 }
 func cloneReview(in api.DraftReview) api.DraftReview {
 	body, _ := json.Marshal(in)
@@ -126,6 +145,10 @@ func (s *CameraManagementService) operation(ctx context.Context, m api.Mutation,
 	if err := s.options.Policy.Require(ctx); err != nil {
 		return nil, err
 	}
+	return s.operationAuthorized(ctx, m, kind, target, payload, fn)
+}
+
+func (s *CameraManagementService) operationAuthorized(ctx context.Context, m api.Mutation, kind api.OperationKind, target string, payload any, fn func() (any, error)) (any, error) {
 	if err := m.Validate(); err != nil {
 		return nil, err
 	}
@@ -197,7 +220,7 @@ func (s *CameraManagementService) operation(ctx context.Context, m api.Mutation,
 		} else if err = ctx.Err(); err == nil {
 			// One managed-state change commits at a time. Saves, renames and
 			// removals wait for an uncertain predecessor to be resolved.
-			commits := kind == api.OperationSave || kind == api.OperationRename || kind == api.OperationRemove
+			commits := kind == api.OperationSave || kind == api.OperationRename || kind == api.OperationRemove || kind == api.OperationMovementSave
 			blockedSave = commits && s.pendingSave != nil
 			if blockedSave {
 				err = api.ManagementFailure(api.CodeOperationInProgress)
@@ -283,6 +306,9 @@ func (s *CameraManagementService) ImportDraft(ctx context.Context, r api.ImportD
 	return cloneReview(value.(api.DraftReview)), nil
 }
 func (s *CameraManagementService) createDraft(ctx context.Context, input api.DraftInput, imported bool) (api.DraftReview, error) {
+	if !s.allowsPlaybackOnboarding(input.ConnectionType) {
+		return api.DraftReview{}, cs.NewError(cs.CodeUnsupported, nil)
+	}
 	input, cfg, err := normalizeDraft(input)
 	if err != nil {
 		return api.DraftReview{}, err
@@ -295,7 +321,8 @@ func (s *CameraManagementService) createDraft(ctx context.Context, input api.Dra
 	if d.review.CandidateID == "" {
 		return api.DraftReview{}, invalid()
 	}
-	d.config = cfg
+	d.address = cfg
+	d.review.ConnectionType = playbackType(input.ConnectionType)
 	d.review.Endpoint = input.Endpoint
 	d.review.Authentication = input.Authentication
 	d.review.Warnings = []api.DraftWarning{api.WarningInitialAddressOnly, api.WarningPrivateAccess}
@@ -407,7 +434,7 @@ func (s *CameraManagementService) PatchDraft(ctx context.Context, id string, r a
 			return nil, api.ManagementFailure(api.CodeOperationInProgress)
 		}
 		if d.review.CredentialUpdate {
-			if r.Name != "" || r.Endpoint != "" || r.Authentication != "" || r.Credentials == nil {
+			if r.Name != "" || r.Endpoint != "" || r.Authentication != "" || r.ConnectionType != "" || r.Host != "" || r.Port != 0 || r.Credentials == nil {
 				return nil, invalid()
 			}
 			if _, err := s.credentialTarget(ctx, d); err != nil {
@@ -422,6 +449,12 @@ func (s *CameraManagementService) PatchDraft(ctx context.Context, id string, r a
 			d.review.Revision++
 			return cloneReview(d.review), nil
 		}
+		if r.ConnectionType == "" {
+			r.ConnectionType = d.review.ConnectionType
+		}
+		if r.ConnectionType != d.review.ConnectionType {
+			return nil, invalid()
+		}
 		input, cfg, err := normalizeDraft(r.DraftInput)
 		if err != nil {
 			return nil, err
@@ -435,7 +468,7 @@ func (s *CameraManagementService) PatchDraft(ctx context.Context, id string, r a
 		if err = s.replaceCredentials(d, input); err != nil {
 			return nil, err
 		}
-		d.config = cfg
+		d.address = cfg
 		d.review.Name = input.Name
 		d.review.Endpoint = input.Endpoint
 		d.review.Authentication = input.Authentication
@@ -478,8 +511,20 @@ func (s *CameraManagementService) Operation(ctx context.Context, key, candidate,
 		return api.OperationResult{}, err
 	}
 	defer s.release()
+	var lookup api.OperationLookup
+	if len(hint) > 0 {
+		lookup = hint[0]
+	}
+	movement := lookup.Kind == api.OperationMovementSave
+	if movement && (!config.ValidID(lookup.DraftID) || !s.options.Policy.CanManage(ctx) ||
+		!s.options.Viewer.canUpdateCredentials(ctx, cs.CameraID(candidate))) {
+		return api.OperationResult{}, denied()
+	}
 	if s.pendingSave.matches(principal(ctx), key) && s.options.Policy.CanManage(ctx) {
 		kind := s.pendingSave.kind
+		if movement && (kind != lookup.Kind || s.pendingSave.draft != lookup.DraftID || string(s.pendingSave.change.camera) != candidate) {
+			return api.OperationResult{}, denied()
+		}
 		if err := s.recoverSave(ctx); err != nil {
 			body := api.ManagementPublicError(err).Error
 			return api.OperationResult{OperationKey: key, Kind: kind, State: api.OperationUnknown, RuntimeEpoch: s.epoch, Error: &body}, nil
@@ -489,7 +534,7 @@ func (s *CameraManagementService) Operation(ctx context.Context, key, candidate,
 		if err := s.options.Policy.Require(ctx); err != nil {
 			return api.OperationResult{}, err
 		}
-		if candidate != "" && candidate != string(receipt.CandidateID) {
+		if (candidate != "" && candidate != string(receipt.CandidateID)) || (movement && receipt.Kind != lookup.Kind) {
 			return api.OperationResult{}, denied()
 		}
 		if !time.Now().Before(receipt.ExpiresAt) {
@@ -498,23 +543,25 @@ func (s *CameraManagementService) Operation(ctx context.Context, key, candidate,
 		change := s.changeResponse(receipt.CandidateID, receipt.Kind == api.OperationRemove, receipt.StoppedSessions)
 		return api.OperationResult{OperationKey: key, Kind: receipt.Kind, State: api.OperationSucceeded, RuntimeEpoch: s.epoch, CandidateID: string(receipt.CandidateID), Change: &change}, nil
 	}
-	if removed := s.removedCamera(principal(ctx), key); removed != nil {
+	if removed := s.removedCamera(principal(ctx), key); removed != nil && !movement {
 		if candidate != "" && candidate != string(removed.ID) {
 			return api.OperationResult{}, denied()
 		}
 		// The camera this save created has been removed since.
 		return api.OperationResult{OperationKey: key, Kind: api.OperationSave, State: api.OperationExpired, RuntimeEpoch: s.epoch, CandidateID: string(removed.ID)}, nil
 	}
-	record, saveErr := s.savedCamera(ctx, key)
-	if saveErr != nil {
-		return api.OperationResult{}, saveErr
-	}
-	if record != nil {
-		if candidate != "" && candidate != string(record.ID) {
-			return api.OperationResult{}, denied()
+	if !movement {
+		record, saveErr := s.savedCamera(ctx, key)
+		if saveErr != nil {
+			return api.OperationResult{}, saveErr
 		}
-		response := s.saveResponse(record, key)
-		return api.OperationResult{OperationKey: key, Kind: api.OperationSave, State: api.OperationSucceeded, RuntimeEpoch: s.epoch, CandidateID: string(record.ID), Saved: &response}, nil
+		if record != nil {
+			if candidate != "" && candidate != string(record.ID) {
+				return api.OperationResult{}, denied()
+			}
+			response := s.saveResponse(record, key)
+			return api.OperationResult{OperationKey: key, Kind: api.OperationSave, State: api.OperationSucceeded, RuntimeEpoch: s.epoch, CandidateID: string(record.ID), Saved: &response}, nil
+		}
 	}
 	if err := s.options.Policy.Require(ctx); err != nil {
 		return api.OperationResult{}, err
@@ -523,11 +570,7 @@ func (s *CameraManagementService) Operation(ctx context.Context, key, candidate,
 	defer s.opMu.Unlock()
 	op := s.operations[principal(ctx)+"\x00"+key]
 	if op == nil {
-		var lookup api.OperationLookup
-		if len(hint) > 0 {
-			lookup = hint[0]
-		}
-		if lookup.Kind == api.OperationRename || lookup.Kind == api.OperationRemove {
+		if lookup.Kind == api.OperationRename || lookup.Kind == api.OperationRemove || movement {
 			return s.missingChange(ctx, key, lookup.Kind, candidate, epoch), nil
 		}
 		save := lookup.Kind == "" || lookup.Kind == api.OperationSave
@@ -547,6 +590,9 @@ func (s *CameraManagementService) Operation(ctx context.Context, key, candidate,
 			return api.OperationResult{}, api.ManagementFailure(api.CodeDraftLost)
 		}
 		return api.OperationResult{OperationKey: key, Kind: api.OperationCreate, State: api.OperationNotFound, RuntimeEpoch: s.epoch}, nil
+	}
+	if movement && (op.status.Kind != lookup.Kind || op.target != candidate+"/"+lookup.DraftID) {
+		return api.OperationResult{}, denied()
 	}
 	body, _ := json.Marshal(op.status)
 	var result api.OperationResult
@@ -630,6 +676,11 @@ func (s *CameraManagementService) expire(ctx context.Context) {
 		cancel()
 	}
 	now := time.Now()
+	for id, d := range s.movementDrafts {
+		if now.After(d.view.ExpiresAt) {
+			s.discardMovementDraft(id)
+		}
+	}
 	for id, d := range s.drafts {
 		expired := now.After(d.review.ExpiresAt)
 		deadline := d.review.Test != nil && now.After(d.review.Test.ExpiresAt) && (d.review.State == api.DraftTesting || d.review.State == api.DraftCleanupFailed)
@@ -662,6 +713,9 @@ func (s *CameraManagementService) Close(ctx context.Context) error {
 		return err
 	}
 	var cleanupErr error
+	for id := range s.movementDrafts {
+		s.discardMovementDraft(id)
+	}
 	for _, d := range s.drafts {
 		if d.review.State == api.DraftSaved {
 			continue
