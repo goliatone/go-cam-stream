@@ -39,6 +39,7 @@ type CameraSummary struct {
 	Streams              []StreamSummary    `json:"streams"`
 	CanUpdateCredentials bool               `json:"can_update_credentials,omitempty"`
 	CanMove              bool               `json:"can_move,omitempty"`
+	CanConfigureMovement bool               `json:"can_configure_movement,omitempty"`
 }
 
 type MoveDirection string
@@ -186,7 +187,7 @@ func ErrorStatus(code camstream.ErrorCode) int {
 		return http.StatusGatewayTimeout
 	case camstream.CodeCanceled:
 		return http.StatusRequestTimeout
-	case camstream.CodeAuthenticationFailed, camstream.CodeCameraUnreachable, camstream.CodeStreamUnavailable,
+	case camstream.CodeAuthenticationFailed, camstream.CodeCameraUnreachable, camstream.CodeCameraTLSFailed, camstream.CodeCredentialsMissing, camstream.CodeStreamUnavailable,
 		camstream.CodeBackendUnavailable, camstream.CodeSourceUnavailable, camstream.CodeServerUnavailable,
 		camstream.CodeCleanupIncomplete:
 		return http.StatusServiceUnavailable

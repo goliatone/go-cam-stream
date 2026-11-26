@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
@@ -165,11 +166,12 @@ func TestMediaWorkerKeepsAddressSelectedAtAllocation(t *testing.T) {
 func TestClassifyIngestFailure(t *testing.T) {
 	const endpoint = "192.168.1.201:554"
 	const current = `{"level":"error","time":20,"message":"[rtsp]","stream":"stream","error":`
-	for _, tc := range []struct {
+	type testCase struct {
 		name string
 		line string
 		want camstream.ErrorCode
-	}{
+	}
+	rtspCases := []testCase{
 		{"host route", current + `"streams: dial tcp ` + endpoint + `: connect: no route to host"}`, camstream.CodeCameraUnreachable},
 		{"connection refused", current + `"streams: dial tcp ` + endpoint + `: connect: connection refused"}`, camstream.CodeCameraUnreachable},
 		{"wrong password", current + `"streams: wrong user/pass"}`, camstream.CodeAuthenticationFailed},
@@ -178,11 +180,31 @@ func TestClassifyIngestFailure(t *testing.T) {
 		{"unknown error", current + `"streams: bad SDP from rtsp://private:secret@host/track"}`, camstream.CodeSourceUnavailable},
 		{"wrong logger", `{"level":"error","time":20,"message":"[api]","stream":"stream","error":"streams: wrong user/pass"}`, camstream.CodeSourceUnavailable},
 		{"stale error", `{"level":"error","time":5,"message":"[rtsp]","stream":"stream","error":"streams: wrong user/pass"}`, camstream.CodeSourceUnavailable},
+	}
+	const kasaHost = "192.0.2.5:19443"
+	const kasaPath = "/https/stream/mixed"
+	const request = current + `"streams: Get \"https://test%40example.test:***@`
+	const tlsFailure = `\": remote error: tls: handshake failure"}`
+	kasaCases := []testCase{
+		{"TLS handshake", request + kasaHost + kasaPath + tlsFailure, camstream.CodeCameraTLSFailed},
+		{"refused TCP", request + kasaHost + kasaPath + `\": dial tcp ` + kasaHost + `: connect: connection refused"}`, camstream.CodeCameraUnreachable},
+		{"different endpoint", request + "192.0.2.6:19443" + kasaPath + tlsFailure, camstream.CodeSourceUnavailable},
+		{"different path", request + kasaHost + "/other" + tlsFailure, camstream.CodeSourceUnavailable},
+		{"unknown HTTP result", current + `"streams: EOF"}`, camstream.CodeSourceUnavailable},
+	}
+	for _, group := range []struct {
+		endpoint url.URL
+		cases    []testCase
+	}{
+		{url.URL{Scheme: "rtsp", Host: endpoint}, rtspCases},
+		{url.URL{Scheme: "kasa", Host: kasaHost, Path: kasaPath}, kasaCases},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := classifyIngestFailure([]byte("bad log line\n"+tc.line+"\n"), endpoint, 10); got != tc.want {
-				t.Fatalf("got %q, want %q", got, tc.want)
-			}
-		})
+		for _, tc := range group.cases {
+			t.Run(group.endpoint.Scheme+"/"+tc.name, func(t *testing.T) {
+				if got := classifyIngestFailure([]byte("bad log line\n"+tc.line+"\n"), &group.endpoint, 10); got != tc.want {
+					t.Fatalf("got %q, want %q", got, tc.want)
+				}
+			})
+		}
 	}
 }

@@ -82,19 +82,19 @@ func (b *Backend) observe(ctx context.Context, w *worker) (observation, error) {
 // ingest worker owns its listener. Log text stays inside the adapter.
 func (b *Backend) ingestFailure(ctx context.Context, s *source, started time.Time) camstream.ErrorCode {
 	endpoint, err := url.Parse(s.input.URL)
-	if err != nil || endpoint.Scheme != "rtsp" {
+	if err != nil || (endpoint.Scheme != "rtsp" && endpoint.Scheme != "kasa") {
 		return camstream.CodeSourceUnavailable
 	}
 	logs, err := b.request(ctx, s.ingest, http.MethodGet, "/api/log", nil)
 	if err != nil {
 		return camstream.CodeSourceUnavailable
 	}
-	return classifyIngestFailure(logs, endpoint.Host, started.UnixMilli())
+	return classifyIngestFailure(logs, endpoint, started.UnixMilli())
 }
 
 // Version 1.9.15 writes newline-delimited JSON with Unix millisecond times.
 // Accept fresh errors emitted by the ingest relay and project only known codes.
-func classifyIngestFailure(logs []byte, endpoint string, startedMillis int64) camstream.ErrorCode {
+func classifyIngestFailure(logs []byte, endpoint *url.URL, startedMillis int64) camstream.ErrorCode {
 	for len(logs) > 0 {
 		var line []byte
 		line, logs, _ = bytes.Cut(logs, []byte{'\n'})
@@ -108,10 +108,28 @@ func classifyIngestFailure(logs []byte, endpoint string, startedMillis int64) ca
 		if json.Unmarshal(line, &entry) != nil || entry.Level != "error" || entry.Message != "[rtsp]" || entry.Stream != "stream" || entry.Time < startedMillis {
 			continue
 		}
-		if entry.Error == "streams: wrong user/pass" || entry.Error == "streams: user/pass not provided" {
-			return camstream.CodeAuthenticationFailed
+		detail, ok := strings.CutPrefix(entry.Error, "streams: ")
+		if !ok {
+			continue
 		}
-		reason, matched := strings.CutPrefix(entry.Error, "streams: dial tcp "+endpoint+": connect: ")
+		switch endpoint.Scheme {
+		case "rtsp":
+			if detail == "wrong user/pass" || detail == "user/pass not provided" {
+				return camstream.CodeAuthenticationFailed
+			}
+		case "kasa":
+			detail = kasaRequestFailure(detail, endpoint)
+			switch detail {
+			case "remote error: tls: handshake failure",
+				"remote error: tls: protocol version not supported",
+				"tls: first record does not look like a TLS handshake",
+				"net/http: TLS handshake timeout":
+				return camstream.CodeCameraTLSFailed
+			}
+		default:
+			continue
+		}
+		reason, matched := strings.CutPrefix(detail, "dial tcp "+endpoint.Host+": connect: ")
 		if matched {
 			switch reason {
 			case "no route to host", "network is unreachable", "connection refused", "permission denied", "operation not permitted":
@@ -120,4 +138,23 @@ func classifyIngestFailure(logs []byte, endpoint string, startedMillis int64) ca
 		}
 	}
 	return camstream.CodeSourceUnavailable
+}
+
+// The pinned Kasa client rewrites its stream URL to HTTPS. Go's url.Error
+// includes that request URL, potentially with userinfo. Match its destination
+// and keep the URL and error text inside this adapter.
+func kasaRequestFailure(detail string, endpoint *url.URL) string {
+	request, ok := strings.CutPrefix(detail, `Get "`)
+	if !ok {
+		return ""
+	}
+	rawURL, reason, ok := strings.Cut(request, `": `)
+	if !ok {
+		return ""
+	}
+	target, err := url.Parse(rawURL)
+	if err != nil || target.Scheme != "https" || target.Host != endpoint.Host || target.EscapedPath() != endpoint.EscapedPath() || target.RawQuery != endpoint.RawQuery {
+		return ""
+	}
+	return reason
 }

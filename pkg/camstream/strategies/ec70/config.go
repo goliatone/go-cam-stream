@@ -38,22 +38,33 @@ func (c Config) Validate() error {
 }
 
 func (c Config) normalized() (Config, error) {
-	host, ok := normalizeHost(c.Host)
-	if !ok || c.UsernameRef.URI() == "" || c.PasswordRef.URI() == "" {
+	host, port, err := NormalizeEndpoint(c.Host, c.Port)
+	if err != nil || c.UsernameRef.URI() == "" || c.PasswordRef.URI() == "" {
 		return Config{}, camstream.NewError(camstream.CodeInvalidArgument, nil)
 	}
-	c.Host = host
-	if c.Port == 0 {
-		c.Port = DefaultPort
-	}
+	c.Host, c.Port = host, port
 	return c, nil
 }
 
-func normalizeHost(host string) (string, bool) {
-	if addr, err := netip.ParseAddr(host); err == nil {
-		return addr.Unmap().String(), addr.Zone() == "" && !addr.IsUnspecified() && !addr.IsMulticast()
+// NormalizeEndpoint validates a bare Kasa host and applies the default port.
+func NormalizeEndpoint(host string, port uint16) (string, uint16, error) {
+	host, ok := normalizeHost(host)
+	if !ok {
+		return "", 0, camstream.NewError(camstream.CodeInvalidArgument, nil)
 	}
-	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	if port == 0 {
+		port = DefaultPort
+	}
+	return host, port, nil
+}
+
+func normalizeHost(host string) (string, bool) {
+	host = strings.TrimSuffix(host, ".")
+	if addr, err := netip.ParseAddr(host); err == nil {
+		addr = addr.Unmap()
+		return addr.String(), addr.Zone() == "" && !addr.IsUnspecified() && !addr.IsMulticast()
+	}
+	host = strings.ToLower(host)
 	if len(host) == 0 || len(host) > 253 {
 		return "", false
 	}

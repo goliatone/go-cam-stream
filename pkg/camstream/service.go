@@ -124,6 +124,11 @@ func (s *Service) Start(ctx context.Context) error {
 	return nil
 }
 
+// SupportsStrategy reports whether the host registered the strategy.
+func (s *Service) SupportsStrategy(id StrategyID) bool {
+	return s.strategies[id] != nil
+}
+
 // Streams performs strategy validation only. Camera config belongs to the caller
 // and must remain immutable during a call. It performs no backend I/O.
 func (s *Service) Streams(ctx context.Context, camera Camera) ([]Stream, error) {
@@ -171,7 +176,7 @@ func (s *Service) createSession(ctx context.Context, camera Camera, stream Strea
 	if offer.SDP == "" || len(offer.SDP) > 64<<10 {
 		return SessionState{}, NewError(CodeInvalidArgument, nil)
 	}
-	v, err := s.reserve(spec, camera.ID, stream, cancel, transient)
+	v, err := s.reserve(ctx, spec, camera.ID, stream, cancel, transient)
 	if errors.Is(err, errObservationStale) {
 		v, err = s.reserveObserved(ctx, spec, camera.ID, stream, cancel, transient)
 	}
@@ -201,7 +206,7 @@ func (s *Service) createSession(ctx context.Context, camera Camera, stream Strea
 	return result, nil
 }
 
-func (s *Service) reserve(spec StreamSpec, camera CameraID, stream StreamID, cancel context.CancelFunc, transient bool) (*serviceSession, error) {
+func (s *Service) reserve(ctx context.Context, spec StreamSpec, camera CameraID, stream StreamID, cancel context.CancelFunc, transient bool) (*serviceSession, error) {
 	var random [24]byte
 	if _, err := rand.Read(random[:]); err != nil {
 		return nil, NewError(CodeInternal, err)
@@ -209,6 +214,9 @@ func (s *Service) reserve(spec StreamSpec, camera CameraID, stream StreamID, can
 	id := SessionID(hex.EncodeToString(random[:]))
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if !s.started || s.stopping || s.runtime.Err() != nil {
 		return nil, NewError(CodeBackendUnavailable, nil)
 	}
@@ -279,7 +287,7 @@ func (s *Service) reserveObserved(ctx context.Context, spec StreamSpec, camera C
 			return nil, NewError(CodeBackendUnavailable, nil)
 		case <-tick.C:
 		}
-		v, err := s.reserve(spec, camera, stream, cancel, transient)
+		v, err := s.reserve(ctx, spec, camera, stream, cancel, transient)
 		if !errors.Is(err, errObservationStale) {
 			return v, err
 		}

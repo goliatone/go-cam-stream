@@ -88,10 +88,17 @@ The listed operators also need permission to watch the camera. Local
 Use `invert_pan: true` when left and right are reversed in the live view.
 The tested C260 hardware 1.0 with firmware 1.1.18 used this setting.
 
+If the camera did not confirm Stop, the movement arrows become unavailable.
+An authorized operator can open **Settings → Pan and tilt** and check the
+configured connection. Recovery requires the original device and control
+profile to confirm Stop. For a dashboard-managed camera, changing the pinned
+playback address or port clears the prior device association and its separate
+control sign-in. Check movement again for the new destination.
+
 Validate the YAML and restart Camstream. Open the camera's live view and use
 the four arrows on the video. If the camera is shared by several viewers,
 its movement affects their framing too. Share links provide playback access.
-The Kasa EC70 requires a separately verified local movement adapter.
+EC70 local playback and movement are outside the supported reference path. Both require separate hardware verification before exposure.
 
 ## Mixed setup
 
@@ -157,7 +164,12 @@ representative Pi capacity remain separate hardware gates.
 ## Managed camera state
 
 The `management` startup settings define `enabled` (default false), `principals`,
-optional `destination_cidrs`, and an absolute `state_dir`. Enabled management needs
+optional `destination_cidrs`, an absolute `state_dir`, and
+`experimental_kasa_onboarding` (default false). Enabling that option permits
+new experimental Kasa connections through the dashboard and API when the adapter
+is registered. The option applies only to new drafts. Existing Kasa records
+keep their playback and Settings paths. The tested EC70 rejected local TLS before
+sign-in. Enabled management needs
 at least one exact principal. It grants no access to existing cameras. CIDRs extend
 initial-address admission; unspecified, multicast and link-local addresses remain
 forbidden. Stock go2rtc redirects are trusted; these settings are not an egress

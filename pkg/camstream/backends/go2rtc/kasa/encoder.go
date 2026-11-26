@@ -76,7 +76,7 @@ func (e *Encoder) resolve(ctx context.Context, ref secrets.Reference) (*secrets.
 		}
 		// A provider error may contain secret material. Do not retain it as cause.
 		// Failure to resolve a binding is not evidence of camera auth rejection.
-		return nil, camstream.NewError(camstream.CodeSourceUnavailable, nil)
+		return nil, camstream.NewError(camstream.CodeCredentialsMissing, nil)
 	}
 	return value, nil
 }

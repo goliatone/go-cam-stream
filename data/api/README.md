@@ -23,7 +23,9 @@ Paths are relative to the configured Tailscale Serve HTTPS origin. The same orig
 | POST `/api/cameras/:camera_id/move` | `MoveRequest` with direction `up`, `down`, `left` or `right` | 204 after the movement and stop are acknowledged | camera movement operator + viewer + CSRF |
 
 Camera summaries include `can_move` for viewers with separate movement permission
-on an enabled camera. The `camera.move.v1` command controls the physical camera
+on an enabled camera. `can_configure_movement` reports eligibility for movement Settings
+and remains available to authorized operators during Stop recovery.
+The `camera.move.v1` command controls the physical camera
 independently of the selected profile. Clients submit one short move at a time
 and leave retries to the viewer.
 
@@ -146,6 +148,10 @@ Blocked saves leave the draft mutation quota available. At the shared cache
 limit, the server can evict the oldest blocked response before other records.
 Save resolution requires creator view permission when management is disabled.
 Reset resolution requires reconnect permission.
+Movement Settings save resolution uses `kind=movement_save`, the camera's
+`candidate_id` and the movement `draft_id`. **Check save** looks up the original key.
+A confirmed refusal allows a new explicit save. A confirmed receipt restores the
+saved result and current catalog revision.
 
 Draft transitions are incomplete → ready → testing → cleaning → tested → saving
 → saved. Edits invalidate a pass; edits during testing/cleaning/saving conflict.

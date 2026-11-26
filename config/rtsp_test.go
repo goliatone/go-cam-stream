@@ -3,6 +3,7 @@ package config_test
 import (
 	"context"
 	"fmt"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -71,6 +72,36 @@ func TestDefaultProvidersOfflineMixedSnapshot(t *testing.T) {
 	providers[0] = config.RTSPProvider()
 	if _, err = config.Prepare(context.Background(), example(t), config.DefaultProviders()...); err != nil {
 		t.Fatal("EC70 compatibility or shared mutable provider list", err)
+	}
+}
+
+func TestLegacyMovementBecomesPrivateCatalogBinding(t *testing.T) {
+	raw := mixed(t)
+	raw.Cameras[2].Config["host"] = "192.168.1.20"
+	raw.CameraMovement = []config.CameraMovement{{
+		CameraID: "ip", Driver: config.MovementONVIF, Address: "192.168.1.20", Port: 2020,
+		Operators: []string{"owner"}, InvertPan: true,
+	}}
+	catalog, err := config.Prepare(context.Background(), raw, config.DefaultProviders()...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	camera := catalog.Cameras[2]
+	raw.CameraMovement[0].Operators[0] = "viewer"
+	binding := camera.Movement
+	if binding == nil || binding.Driver != config.MovementONVIF || !binding.InvertPan ||
+		binding.Connection.Endpoint != netip.MustParseAddrPort("192.168.1.20:2020") ||
+		binding.Connection.PasswordRef.URI() != "env://T04_RTSP_PASSWORD" ||
+		!camera.Actions.Allows(config.ActionMove, "owner") || camera.Actions.Allows(config.ActionMove, "viewer") {
+		t.Fatal("legacy movement settings did not survive catalog preparation")
+	}
+	if camera.Playback.Host != "192.168.1.20" || camera.Playback.Port != 8554 || catalog.Cameras[0].Playback.Strategy != "ec70" {
+		t.Fatal("normalized playback endpoints")
+	}
+	raw.CameraMovement[0].Address = "192.168.1.21"
+	catalog, err = config.Prepare(context.Background(), raw, config.DefaultProviders()...)
+	if err != nil || catalog.Cameras[2].Movement != nil {
+		t.Fatalf("legacy control must keep the same device pin: %v", err)
 	}
 }
 

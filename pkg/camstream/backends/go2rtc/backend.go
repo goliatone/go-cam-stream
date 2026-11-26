@@ -237,6 +237,9 @@ func (b *Backend) encode(ctx context.Context, spec camstream.StreamSpec) (Input,
 	}
 	in, err := enc.Encode(ctx, spec.Source)
 	if err != nil {
+		if camstream.DescribeError(err).Code == camstream.CodeCredentialsMissing {
+			return Input{}, failure(camstream.CodeCredentialsMissing, nil)
+		}
 		return Input{}, failure(camstream.CodeInvalidArgument, err)
 	}
 	if !b.cfg.validInput(in) {

@@ -133,7 +133,7 @@ func TestResolutionFailuresAreSafe(t *testing.T) {
 			return v, errors.New("PRIVATE_PASSWORD")
 		}))
 		_, err := e.Encode(context.Background(), source)
-		if camstream.DescribeError(err).Code != camstream.CodeSourceUnavailable || strings.Contains(fmt.Sprintf("%+v", err), "PRIVATE_PASSWORD") || errors.Unwrap(err) != nil {
+		if camstream.DescribeError(err).Code != camstream.CodeCredentialsMissing || strings.Contains(fmt.Sprintf("%+v", err), "PRIVATE_PASSWORD") || errors.Unwrap(err) != nil {
 			t.Fatal("unsafe resolution failure")
 		}
 		if owned != nil && owned.Len() != 0 {
@@ -180,7 +180,7 @@ func TestPasswordFailureAndOversizedInput(t *testing.T) {
 		_, err := kasa.NewEncoder(values("alex@example.test", password, &owned)).Encode(context.Background(), spec(t, "camera", 0).Source)
 		want := camstream.CodeInvalidArgument
 		if password == "" {
-			want = camstream.CodeSourceUnavailable
+			want = camstream.CodeCredentialsMissing
 		}
 		if camstream.DescribeError(err).Code != want || len(owned) != 2 {
 			t.Fatal("invalid password did not fail closed")

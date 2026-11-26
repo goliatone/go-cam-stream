@@ -60,6 +60,17 @@ outside this slice.
 
 ## Validation
 
+The viewer reports missing or unreadable credential bindings as
+`source_credentials_unavailable`. It reports a confirmed HTTPS handshake error
+as `camera_tls_failed`. A TLS failure happens before HTTP sign-in. Check the
+exact camera hardware revision and firmware for local streaming support.
+The installed EC70 reached TCP 19443 but rejected TLS with stock go2rtc 1.9.15
+before sign-in. New managed Kasa connections require explicit experimental opt-in.
+The supported camera reference uses RTSP and ONVIF.
+The pinned Kasa producer can turn an HTTP rejection into a generic media-read
+failure, so a generic `source_unavailable` does not identify the credentials as
+the cause.
+
 Run `go test ./pkg/camstream/strategies/ec70 ./pkg/camstream/backends/go2rtc/kasa`.
 Tests cover profiles, normalization, alias identity, binding changes, concrete
 types, reserved credential characters, cleanup/cancellation and T03 reconciliation.

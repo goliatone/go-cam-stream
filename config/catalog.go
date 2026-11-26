@@ -28,7 +28,12 @@ type CatalogCamera struct {
 	Camera       cs.Camera
 	Streams      []cs.Stream
 	Sources      map[cs.StreamID]cs.SourceKey
-	ManagedOwner string `json:"-"` // set only by the host's managed overlay
+	ManagedOwner string            `json:"-"` // set only by the host's managed overlay
+	Playback     PlaybackEndpoint  `json:"-"`
+	Movement     *MovementBinding  `json:"-"`
+	Association  DeviceAssociation `json:"-"`
+	Actions      ActionGrants      `json:"-"`
+	Privacy      PrivacyPhase      `json:"-"`
 }
 type Catalog struct {
 	Cameras []CatalogCamera
@@ -53,6 +58,10 @@ func Prepare(ctx context.Context, raw Config, providers ...Provider) (Catalog, e
 	endpoints := map[string]cs.PhysicalCameraID{}
 	devices := map[cs.PhysicalCameraID]string{}
 	sources := map[cs.SourceKey]cs.StreamSpec{}
+	movement := make(map[cs.CameraID]CameraMovement, len(raw.CameraMovement))
+	for _, entry := range raw.CameraMovement {
+		movement[entry.CameraID] = entry
+	}
 	for _, camera := range raw.Cameras {
 		if err := ctx.Err(); err != nil {
 			return Catalog{}, err
@@ -73,6 +82,8 @@ func Prepare(ctx context.Context, raw Config, providers ...Provider) (Catalog, e
 		if err != nil {
 			return Catalog{}, err
 		}
+		item.Playback = ProjectPlayback(decoded.Config)
+		item.Movement, item.Actions = legacyMovement(movement[camera.ID], decoded.Config)
 		out.Cameras = append(out.Cameras, item)
 	}
 	if len(sources) > raw.Limits.MaxSources {
