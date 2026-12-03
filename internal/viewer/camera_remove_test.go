@@ -7,6 +7,9 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
+
+	"github.com/goliatone/go-cam-stream/config"
 
 	"github.com/goliatone/go-cam-stream/data/api"
 	"github.com/goliatone/go-cam-stream/internal/viewer"
@@ -176,6 +179,67 @@ func TestRemoveIdleCameraWithoutStopping(t *testing.T) {
 	}
 }
 
+func TestRemoveOfflineYAMLCameraKeepsUnconfirmedStopForAlias(t *testing.T) {
+	raw, err := config.Load(t.Context(), "../../config/testdata/mixed.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw.Cameras = raw.Cameras[2:]
+	raw.Cameras[0].Config["host"] = "192.168.1.20"
+	alias := raw.Cameras[0]
+	alias.ID, alias.Name = "ip-alias", "IP alias"
+	raw.Cameras = append(raw.Cameras, alias)
+	raw.Access = []config.Access{{Login: "manager", Grants: []config.Grant{
+		{CameraID: "ip", Streams: []cs.StreamID{"default"}, View: true},
+		{CameraID: alias.ID, Streams: []cs.StreamID{"default"}, View: true},
+	}}}
+	for _, camera := range raw.Cameras {
+		raw.CameraMovement = append(raw.CameraMovement, config.CameraMovement{
+			CameraID: camera.ID, Driver: config.MovementONVIF, Address: "192.168.1.20",
+			Port: 2020, Operators: []string{"manager"},
+		})
+	}
+	base, err := config.Prepare(t.Context(), raw, config.DefaultProviders()...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cameras *viewer.CameraService
+	service, ctx, _ := saveFixture(t, func(o *viewer.ManagementOptions) { cameras, o.Base = o.Viewer, base })
+	driver := &movementVerifierFake{moveErr: cs.NewError(cs.CodeCleanupIncomplete, nil)}
+	cameras.RegisterMovementAdapters(map[string]viewer.CameraMover{config.MovementONVIF: driver})
+	assertCode(t, cameras.Move(ctx, "ip", api.MoveLeft), cs.CodeCleanupIncomplete)
+	driver.checkErr = cs.NewError(cs.CodeCameraUnreachable, nil)
+
+	change, err := service.RemoveCamera(ctx, "ip", api.RemoveCameraRequest{
+		Mutation: mutation(10), CatalogRevision: cameras.CatalogRevision(),
+	})
+	if err != nil || !change.Removed || change.StoppedSessions != 0 || listed(t, cameras, ctx, "ip") {
+		t.Fatal("the offline camera could not be removed", change, err)
+	}
+	survivor, err := cameras.Camera(ctx, alias.ID)
+	if err != nil || survivor.CanMove || !survivor.CanConfigureMovement || driver.stopCalls != 0 {
+		t.Fatal("removal bypassed the surviving camera's control interlock", survivor, err)
+	}
+	assertCode(t, cameras.Move(ctx, alias.ID, api.MoveLeft), cs.CodeConflict)
+
+	driver.checkErr, driver.moveErr = nil, nil
+	draft, err := service.CreateMovementDraft(ctx, alias.ID, api.CreateMovementDraftRequest{
+		Mutation: mutation(11), CatalogRevision: change.CatalogRevision,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checked, err := service.CheckMovementDraft(ctx, alias.ID, draft.ID, api.MovementDraftAction{
+		Mutation: mutation(12), ExpectedRevision: draft.Revision,
+	})
+	if err != nil || !checked.Checked || driver.stopCalls != 1 {
+		t.Fatal("the surviving alias could not verify the original Stop", checked, err)
+	}
+	if err = cameras.Move(ctx, alias.ID, api.MoveRight); err != nil {
+		t.Fatal("movement remained blocked after recovery", err)
+	}
+}
+
 // refusingRepository reports a commit that did not happen.
 type refusingRepository struct {
 	viewer.ManagedStateRepository
@@ -342,5 +406,85 @@ func TestTombstonesValidatePruneAndRollBack(t *testing.T) {
 	defer clear(after.Payload)
 	if strings.Contains(string(after.Payload), `"removed"`) || strings.Contains(string(after.Payload), gone.CameraID) {
 		t.Fatal("expired tombstone was kept")
+	}
+}
+
+func TestRemoveYAMLCamerasPersistsAndKeepsSharedPlayback(t *testing.T) {
+	raw, err := config.Load(context.Background(), "../../config/testdata/mixed.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw.Cameras[1].Config["host"] = "192.0.2.21"
+	alias := raw.Cameras[1]
+	alias.ID, alias.Name = "pi-alias", "Pi alias"
+	raw.Cameras = append(raw.Cameras, alias)
+	raw.Access = append(raw.Access, config.Access{Login: "manager", Grants: []config.Grant{
+		{CameraID: "ip", Streams: []cs.StreamID{"default"}, View: true},
+		{CameraID: "pi", Streams: []cs.StreamID{"main"}, View: true},
+		{CameraID: "pi-alias", Streams: []cs.StreamID{"main"}, View: true},
+	}})
+	base, err := config.Prepare(context.Background(), raw, config.DefaultProviders()...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, store, _, _ := editFixture(t)
+	newHost := func(epoch string) (*viewer.CameraManagementService, context.Context, *viewer.CameraService, *testBackend) {
+		t.Helper()
+		var cameras *viewer.CameraService
+		service, actor, backend := managementFixture(t, func(o *viewer.ManagementOptions) {
+			cameras, err = viewer.NewCameraService(o.Core, base, time.Second)
+			if err != nil {
+				t.Fatal(err)
+			}
+			o.Base, o.Viewer, o.Repository, o.Epoch = base, cameras, store, epoch
+		})
+		state, err := store.Load(actor)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = service.InitializeManagedState(actor, state); err != nil {
+			t.Fatal(err)
+		}
+		return service, actor, cameras, backend
+	}
+	service, actor, cameras, backend := newHost("epoch")
+	settings, err := service.CameraSettings(actor, "ip")
+	if err != nil || !settings.ConfiguredInYAML || settings.ActiveViewers == nil || *settings.ActiveViewers != 0 || settings.Endpoint != "" {
+		t.Fatal("unexpected YAML camera settings", settings, err)
+	}
+	request := api.RemoveCameraRequest{Mutation: mutation(31), CatalogRevision: cameras.CatalogRevision()}
+	for _, login := range []string{"other", "owner"} {
+		if _, err = service.RemoveCamera(viewer.WithPrincipal(actor, login), "ip", request); cs.DescribeError(err).Code != cs.CodeAccessDenied {
+			t.Fatalf("%s could remove YAML camera: %v", login, err)
+		}
+	}
+	if change, e := service.RemoveCamera(actor, "ip", request); e != nil || !change.Removed || change.StoppedSessions != 0 {
+		t.Fatal("offline YAML camera was not removed", change, e)
+	}
+	offer := api.CreateSessionRequest{Offer: api.SDPOffer{Type: "offer", SDP: "v=0\r\n"}}
+	watching, err := cameras.CreateSession(actor, "pi", "main", offer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, err := cameras.CreateSession(actor, "pi-alias", "main", offer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request = api.RemoveCameraRequest{Mutation: mutation(32), CatalogRevision: cameras.CatalogRevision(), StopViewers: true}
+	if change, e := service.RemoveCamera(actor, "pi", request); e != nil || change.StoppedSessions != 1 {
+		t.Fatal("shared playback removal failed", change, e)
+	}
+	backend.mu.Lock()
+	closed, playing := backend.sessions[watching.ID], backend.sessions[kept.ID]
+	backend.mu.Unlock()
+	if closed.Resources != cs.PresenceAbsent || playing.Resources != cs.PresencePresent {
+		t.Fatal("removal affected the wrong sessions", closed.State, playing.State)
+	}
+	fresh, freshActor, freshCatalog, _ := newHost("restart")
+	if listed(t, freshCatalog, freshActor, "ip") || listed(t, freshCatalog, freshActor, "pi") || !listed(t, freshCatalog, freshActor, "pi-alias") {
+		t.Fatal("YAML removals or alias did not survive restart")
+	}
+	if change, e := fresh.RemoveCamera(freshActor, "pi", request); e != nil || !change.Removed || change.StoppedSessions != 1 {
+		t.Fatal("YAML removal receipt did not survive restart", change, e)
 	}
 }

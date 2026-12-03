@@ -11,6 +11,7 @@ import (
 	"github.com/goliatone/go-cam-stream/config"
 	"github.com/goliatone/go-cam-stream/data/api"
 	"github.com/goliatone/go-cam-stream/internal/viewer"
+	cs "github.com/goliatone/go-cam-stream/pkg/camstream"
 )
 
 func TestManagementEmptyHostAdmissionAndPrivateState(t *testing.T) {
@@ -120,5 +121,85 @@ func TestCorruptManagedStateStopsHostBeforeAdmission(t *testing.T) {
 	}
 	if err = lock.Close(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestStartupAppliesRemovalsBeforeValidatingReplacementYAML(t *testing.T) {
+	ctx := context.Background()
+	cfg := testConfig(t)
+	cfg.Limits.MaxSources = 1
+	cfg.Cameras = cfg.Cameras[:1:1]
+	cfg.Access = []config.Access{{Login: "owner", Grants: []config.Grant{
+		{CameraID: "room1", Streams: []cs.StreamID{"default"}, View: true},
+	}}}
+	cfg.Management = config.Management{Enabled: true, Principals: []string{"owner"}}
+
+	load := func(raw config.Config) (*Controller, error) {
+		t.Helper()
+		backend := newBackend()
+		c, err := New(raw, Dependencies{Backend: backend, Runtime: backend, Providers: config.DefaultProviders(), VerifyClean: func(context.Context) error { return nil }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.lock, err = acquireInstallation(raw.Backend.RuntimeDir, raw.InstallationID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c, c.loadManagement(ctx)
+	}
+	replacement := cfg
+	replacement.Cameras = append(replacement.Cameras, cfg.Cameras[0])
+	replacement.Cameras[1].ID, replacement.Cameras[1].PhysicalID = "replacement", "replacement"
+	replacement.Access = []config.Access{{Login: "owner", Grants: []config.Grant{
+		{CameraID: "room1", Streams: []cs.StreamID{"default"}, View: true},
+		{CameraID: "replacement", Streams: []cs.StreamID{"default"}, View: true},
+	}}}
+	// The replacement reuses the endpoint with a new physical identity while
+	// the old definition remains in YAML. Reject it until the removal commits.
+	unfiltered, err := load(replacement)
+	if cs.DescribeError(err).Code != cs.CodeInvalidArgument {
+		t.Fatalf("conflicting YAML without an exclusion: %v", err)
+	}
+	if closeErr := unfiltered.Close(ctx); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+
+	c, err := load(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var settings api.CameraSettings
+	out := rawRequest(c, "GET", "/api/cameras/room1/settings", "owner", "", "", "")
+	if out.Code != 200 || json.Unmarshal(out.Body.Bytes(), &settings) != nil {
+		t.Fatalf("read YAML camera settings: %d %s", out.Code, out.Body)
+	}
+	req := api.RemoveCameraRequest{CatalogRevision: settings.CatalogRevision,
+		Mutation: api.Mutation{RuntimeEpoch: settings.CatalogRevision.RuntimeEpoch, OperationKey: "0123456789abcdef0123456789abcdef"}}
+	body, err := json.Marshal(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out = rawRequest(c, "DELETE", "/api/cameras/room1", "owner", tokenFor(t, c, "owner"), cfg.Origin, string(body))
+	if out.Code != 200 {
+		t.Fatalf("remove YAML camera: %d %s", out.Code, out.Body)
+	}
+	if closeErr := c.Close(ctx); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+
+	replacement.Management.Enabled = false
+	restarted, err := load(replacement)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if closeErr := restarted.Close(ctx); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
+	var list api.CameraList
+	out = rawRequest(restarted, "GET", "/api/cameras", "owner", "", "", "")
+	if out.Code != 200 || json.Unmarshal(out.Body.Bytes(), &list) != nil || len(list.Cameras) != 1 || list.Cameras[0].ID != "replacement" {
+		t.Fatalf("effective startup catalog: %d %s", out.Code, out.Body)
 	}
 }

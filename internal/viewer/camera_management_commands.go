@@ -326,6 +326,9 @@ func RegisterManagement(bus *admin.CommandBus, service CameraManagement, recover
 	}); err != nil {
 		return nil, err
 	}
+	if err = registerViewpointCommands(set, service); err != nil {
+		return nil, err
+	}
 	if err = registerMovementSettings(set, service); err != nil {
 		return nil, err
 	}

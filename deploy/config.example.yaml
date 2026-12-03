@@ -20,9 +20,9 @@ backend:
 cameras:
   - id: room1
     name: Room 1
-    physical_id: ec70-001
-    strategy: ec70
-    config: {host: 192.0.2.11, username_ref: 'env://KASA_USERNAME', password_ref: 'env://KASA_PASSWORD'}
+    physical_id: rtsp-room-001
+    strategy: rtsp
+    config: {host: 192.0.2.11, username_ref: 'env://ROOM_USERNAME', password_ref: 'env://ROOM_PASSWORD', profiles: [{id: default, path: /stream1}]}
     streams: [default]
   - id: room2
     name: Driveway

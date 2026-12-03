@@ -5,12 +5,8 @@ I/O, global registration or application dependencies. It coordinates one exclusi
 owned backend. Camera configuration remains provider-owned and immutable during
 calls. The host owns the catalog, principal/session ownership and access policy.
 
-For mixed Kasa/RTSP, construct `go2rtc.New(backendConfig, kasa.NewEncoder(resolver),
-rtspencoder.NewEncoder(resolver))` and inject that backend plus `ec70.Strategy{}`
-and `rtsp.Strategy{}` into `NewService`. Alias the RTSP encoder import to
-`rtspencoder`; it is separate from the strategy package. The shipped host and
-offline CLI use `config.DefaultProviders()` for both. See the
-[EC70 instructions](strategies/ec70/README.md),
+For RTSP, inject `rtspencoder.NewEncoder(resolver)` into `go2rtc.New`
+and register `rtsp.Strategy{}` with the service. See the
 [RTSP instructions](strategies/rtsp/README.md), [mixed host setup](../../config/README.md#mixed-setup) and
 [backend lifecycle requirements](backends/go2rtc/README.md).
 

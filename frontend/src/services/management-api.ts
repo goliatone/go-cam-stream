@@ -22,10 +22,7 @@ function change(value: unknown): CameraChange {
 }
 function capabilities(value: unknown): Capabilities {
   if (!object(value) || typeof value.can_manage_cameras !== "boolean" || !string(value.recovery_scope) || !string(value.runtime_epoch)) return invalid();
-  const playback_connections = Array.isArray(value.playback_connections)
-    ? value.playback_connections.filter(type => type === "rtsp" || type === "kasa") : undefined;
-  return {can_manage_cameras:value.can_manage_cameras,recovery_scope:value.recovery_scope,runtime_epoch:value.runtime_epoch,
-    ...(playback_connections && {playback_connections})};
+  return {can_manage_cameras:value.can_manage_cameras,recovery_scope:value.recovery_scope,runtime_epoch:value.runtime_epoch};
 }
 function draft(value: unknown): DraftReview {
   if (!object(value) || !string(value.id) || !string(value.candidate_id) || !number(value.revision) || !string(value.runtime_epoch) || !string(value.expires_at) || !string(value.name) || !string(value.endpoint) || !["anonymous","credentials"].includes(String(value.authentication)) || typeof value.credentials_present !== "boolean" || !Array.isArray(value.warnings) || !string(value.state)) return invalid();
@@ -100,6 +97,9 @@ export class ManagementClient implements ManagementAPI {
   }
   #draft(id: string) { return `/api/camera-drafts/${encodeURIComponent(id)}`; }
   #camera(id: string) { return `/api/cameras/${encodeURIComponent(id)}`; }
+  requestViewpoint(camera: string, path: "/viewpoints" | `/viewpoints/${string}` | "/viewpoint-operations/resolve", method?: "POST" | "DELETE", body?: unknown) {
+    return this.#request(this.#camera(camera) + path, method, body);
+  }
   #movement(camera: string, draft?: string) {
     const path = this.#camera(camera) + "/settings/movement";
     return draft === undefined ? path : path + "/drafts/" + encodeURIComponent(draft);
@@ -168,7 +168,10 @@ export class ManagementClient implements ManagementAPI {
   }
   async settings(cameraID:string) {
     const value=await this.#request(this.#camera(cameraID)+"/settings");
-    if(!object(value)||!string(value.camera_id)||!string(value.name)||!string(value.endpoint)||!["anonymous","credentials"].includes(String(value.authentication))||!revision(value.catalog_revision))return invalid();
+    if (!object(value) || !string(value.camera_id) || !string(value.name) || !revision(value.catalog_revision)) return invalid();
+    if (value.configured_in_yaml === true) {
+      if (!number(value.active_viewers)) return invalid();
+    } else if (!string(value.endpoint) || !["anonymous","credentials"].includes(String(value.authentication))) return invalid();
     return value as unknown as CameraSettings;
   }
   async rename(cameraID:string,request:RenameCameraRequest) { return change(await this.#request(this.#camera(cameraID),"PATCH",request)); }

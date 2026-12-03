@@ -42,7 +42,7 @@ func (strategy) Resolve(ctx context.Context, camera cs.Camera, stream cs.StreamI
 }
 
 // This backend consumes the typed source itself. An encoder is optional and only
-// needed when pairing a source with a backend-specific input (e.g. go2rtc/kasa).
+// needed when pairing a source with a backend-specific input (e.g. go2rtc/rtsp).
 type backend struct {
 	mu       sync.Mutex
 	sources  map[cs.SourceKey]source

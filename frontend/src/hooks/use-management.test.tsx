@@ -5,15 +5,43 @@ import {App,type AppProps} from '../app';
 import type {State} from '../services/contracts';
 import CameraManagement from '../components/camera-management';
 import ManagementHost from './use-management';
-import {CREDENTIAL_RECOVERY_KEY} from '../services/management-storage';
+import {CREDENTIAL_RECOVERY_KEY,RECOVERY_STORAGE_KEY} from '../services/management-storage';
 const api=vi.hoisted(()=>({capabilities:vi.fn(async()=>({can_manage_cameras:false,recovery_scope:'scope',runtime_epoch:'epoch'})),reconnect:vi.fn(async()=>({affected:[],closed_sessions:[]})),viewers:vi.fn(async(_id:string):Promise<number|undefined>=>undefined),
  settings:vi.fn(async(id:string)=>({camera_id:id,name:'Saved',endpoint:'rtsp://saved.local/live',dial_address:'192.0.2.5:554',authentication:'credentials',catalog_revision:{runtime_epoch:'epoch',generation:1}}))}));
 const operation=vi.hoisted(()=>vi.fn(async(..._args:unknown[]):Promise<unknown>=>({state:'not_found'})));
+const draft=vi.hoisted(()=>vi.fn());
 const movement=vi.hoisted(()=>({settings:vi.fn(),create:vi.fn(),check:vi.fn(),cancel:vi.fn(async()=>{})}));
-vi.mock('../services/management-api',async original=>({...await original<object>(),ManagementClient:class{capabilities=api.capabilities;reconnect=api.reconnect;viewers=api.viewers;settings=api.settings;operation=operation;movementSettings=movement.settings;createMovement=movement.create;checkMovement=movement.check;cancelMovement=movement.cancel}}));
+vi.mock('../services/management-api',async original=>({...await original<object>(),ManagementClient:class{capabilities=api.capabilities;reconnect=api.reconnect;viewers=api.viewers;settings=api.settings;operation=operation;draft=draft;movementSettings=movement.settings;createMovement=movement.create;checkMovement=movement.check;cancelMovement=movement.cancel}}));
 afterEach(()=>{cleanup();sessionStorage.clear();vi.clearAllMocks()});
 const ref={camera_id:'saved',stream_id:'default'};
 const refresh=vi.fn(async()=>({runtime_epoch:'epoch',generation:1}));
+
+it.each(['create','save','legacy save'] as const)('restores the right onboarding steps after a %s reload',async stage=>{
+ const expires=Date.now()+60000, kind=stage==='create'?'create':'save';
+ const catalog_revision={runtime_epoch:'epoch',generation:2};
+ api.capabilities.mockResolvedValueOnce({can_manage_cameras:true,recovery_scope:'scope',runtime_epoch:'epoch'});
+ operation.mockResolvedValueOnce(kind==='save'?{state:'succeeded',saved:{camera_id:'saved',catalog_revision}}:{state:'succeeded',draft_id:'draft'});
+ if(kind==='create')draft.mockResolvedValueOnce({id:'draft',candidate_id:'saved',revision:1,expires_at:new Date(expires).toISOString(),
+  state:'ready',authentication:'credentials',credentials_present:true,name:'Porch',endpoint:'rtsp://porch.local/stream2',warnings:[]});
+ sessionStorage.setItem(RECOVERY_STORAGE_KEY,JSON.stringify({scope:'scope',epoch:'epoch',key:'original',kind,expires,draft:'draft',candidate:'saved',
+  ...(stage==='legacy save'?{}:{setupPreset:'tapo-c260'})}));
+ function Bound(){
+  const[props,set]=useState<Partial<AppProps>>({});
+  return <><ManagementHost viewer={{catalog:{cameras:[]}}} refresh={refresh} recovered={async()=>{}} onChange={set}/>
+   {props.management&&<CameraManagement {...props.management}/>}</>;
+ }
+ render(<Bound/>);
+ if(kind==='create'){
+  fireEvent.click(await screen.findByRole('button',{name:'Edit details'}));
+  expect((screen.getByLabelText('Camera IP address or hostname') as HTMLInputElement).value).toBe('porch.local');
+  expect((screen.getByLabelText('Stream quality') as HTMLSelectElement).value).toBe('stream2');
+  expect((screen.getByLabelText('Camera Account password') as HTMLInputElement).value).toBe('');
+ }else{
+  await screen.findByRole('button',{name:'Watch now'});
+  expect(Boolean(screen.queryByRole('button',{name:'Set up pan and tilt'}))).toBe(stage==='save');
+ }
+ expect(operation).toHaveBeenCalledOnce();
+});
 it('opens startup movement recovery for an operator with management disabled',async()=>{
  const revision={runtime_epoch:'epoch',generation:1};
  const info={read_only:true,enabled:true,can_reuse_sign_in:false,invert_pan:false,catalog_revision:revision};
@@ -77,7 +105,7 @@ it('counts who watches the settings camera, and asks again once this page stops'
 });
 it.each([
  ['rename',{},'Settings Saved','Name saved.'],
- ['remove',{removed:true},'Settings','The camera is removed, with its saved address and sign-in.'],
+ ['remove',{removed:true},'Settings','The camera has been removed.'],
 ])('reopens the drawer with a %s confirmed after a reload',async(kind,extra,title,text)=>{
  api.capabilities.mockResolvedValueOnce({can_manage_cameras:true,recovery_scope:'scope',runtime_epoch:'epoch'});
  operation.mockResolvedValueOnce({operation_key:'key-1',kind,state:'succeeded',runtime_epoch:'epoch',change:{camera_id:'saved',catalog_revision:{runtime_epoch:'epoch',generation:2},...extra}});

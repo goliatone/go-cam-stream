@@ -216,7 +216,7 @@ func TestT07PinnedMedia(t *testing.T) {
 	if err != nil || !strings.Contains(string(output), `"state":"passed"`) {
 		t.Fatal("second process diagnose", string(output), err)
 	}
-	source, playback := sourceWorkers(t, c, "ec70-001")
+	source, playback := sourceWorkers(t, c, "rtsp-room-001")
 	killWorker(t, playback)
 	eventually(t, func() bool {
 		r := rawRequest(c, "GET", "/api/cameras/room1/streams/default/status", "owner", "", "", "")

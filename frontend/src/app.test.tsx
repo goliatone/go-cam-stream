@@ -1278,7 +1278,6 @@ describe("live status and recovery", () => {
       "not_found",
       "authentication_failed",
       "camera_unreachable",
-      "camera_tls_failed",
       "source_credentials_unavailable",
       "stream_unavailable",
       "source_unavailable",

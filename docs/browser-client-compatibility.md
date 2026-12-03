@@ -137,7 +137,7 @@ policy change was made. This establishes this tested Mac/Firefox flow, not a
 new general minimum Firefox version or remote/network compatibility guarantee.
 ICE transport support varies ([connectivity guidance](https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API/Connectivity)).
 
-Real Safari/iPhone behavior, EC70 codecs, remote Tailnet UDP/TCP and sustained target
+Real Safari/iPhone behavior, camera codec support, remote Tailnet UDP/TCP and sustained target
 hardware capacity remain T08/T10 acceptance gates. T09 owns production asset
 embedding and native-first installation. None are established by mocked capability
 tests or the local browser fixture.

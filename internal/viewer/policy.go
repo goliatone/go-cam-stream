@@ -119,6 +119,7 @@ func (s *CameraService) summary(ctx context.Context, id cs.CameraID) (api.Camera
 	if len(summary.Streams) == 0 {
 		return api.CameraSummary{}, false
 	}
+	summary.CanRemove = s.canRemoveCamera(ctx, id)
 	summary.CanMove = s.movementTarget(ctx, camera).mover != nil
 	summary.CanConfigureMovement = s.canConfigureMovement(ctx, camera)
 	if summary.CanMove {
@@ -145,6 +146,21 @@ func (s *CameraService) canUpdateCredentials(ctx context.Context, id cs.CameraID
 	login := principal(ctx)
 	return snapshot.managers[login] && snapshot.cameras[id].ManagedOwner == login &&
 		snapshot.access[login][scope{id, "default"}].view
+}
+
+func (s *CameraService) canRemoveCamera(ctx context.Context, id cs.CameraID) bool {
+	state := s.snapshot(ctx)
+	login := principal(ctx)
+	camera, found := state.cameras[id]
+	if !found || !state.managers[login] {
+		return false
+	}
+	if camera.ManagedOwner != "" {
+		return s.canUpdateCredentials(ctx, id)
+	}
+	return slices.ContainsFunc(camera.Streams, func(stream cs.Stream) bool {
+		return state.access[login][scope{id, stream.ID}].view
+	})
 }
 
 // Precedence of a camera's availability over its profiles' states.

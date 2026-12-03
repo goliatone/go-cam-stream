@@ -7,6 +7,7 @@ import { RecoveryStorage, RECOVERY_STORAGE_KEY } from "../services/management-st
 import { SourceRecovery } from "../services/source-recovery";
 import { CameraRecovery } from "../components/camera-recovery";
 import type { ManagementMode } from "../components/camera-management";
+import type { PlayerViewpoints } from "../components/player";
 
 export interface ManagementHostProps {
   viewer: AppProps;
@@ -25,6 +26,7 @@ export default function ManagementHost({viewer,refresh,recovered,onChange}:Manag
   const latest=useRef({viewer,refresh,recovered});latest.current={viewer,refresh,recovered};
   const recovery=useRef<SourceRecovery | undefined>(undefined);
   const [client]=useState(()=>new ManagementClient());
+  const [Picker,setPicker]=useState<PlayerViewpoints["Picker"]>();
   const [manager]=useState(()=>{
     let storage:Storage;
     try{storage=sessionStorage}catch{storage={getItem(){throw Error()},setItem(){throw Error()},removeItem(){throw Error()}} as unknown as Storage}
@@ -57,11 +59,16 @@ export default function ManagementHost({viewer,refresh,recovered,onChange}:Manag
   },[manager]);
   const reset=recovery.current;
   const {view}=manager,cameras=viewer.catalog.cameras,current=viewer.viewer;
+  const hasViewpoints = Boolean(current?.presentation.actions?.onMove);
+  useEffect(() => {
+    if (hasViewpoints && !Picker) void import("../components/viewpoint-picker").then(module => setPicker(() => module.default), () => {});
+  }, [hasViewpoints, Picker]);
   // The saved camera the settings drawer shows.
   const settingsID=open?view.credentialTarget?.id??(view.draft?.credential_update?view.draft.candidate_id:undefined)??(view.saved?.credentials_updated?view.saved.camera_id:undefined):undefined;
   const camera=cameras.find(item=>item.id===settingsID);
   // Only the manager who added a camera reads and changes its settings.
   const editable=Boolean(camera?.can_update_credentials);
+  const removable=Boolean(camera?.can_remove);
   // The camera on screen reads this page's state, as its rail row does; any
   // other reads the server's.
   const shown=Boolean(current&&settingsID&&current.selection.camera_id===settingsID&&current.presentation.state!=="unknown");
@@ -72,16 +79,16 @@ export default function ManagementHost({viewer,refresh,recovered,onChange}:Manag
   const canStop=Boolean(current?.presentation.actions?.onStop);
   // The first of the camera's streams whose source a reset would restore.
   const needs=camera?.streams.find(item=>item.can_reconnect&&(item.recovery_required||reset?.unresolved&&reset.ref?.camera_id===camera.id&&reset.ref.stream_id===item.id));
-  useEffect(()=>{if(settingsID&&editable)void manager.loadSettings(settingsID)},[settingsID,editable]);
+  useEffect(()=>{if(settingsID&&(editable||removable))void manager.loadSettings(settingsID)},[settingsID,editable,removable]);
   // The server refuses a new address or sign-in, and a removal, while anyone
   // watches, so the drawer keeps the count current. Hidden pages skip the request.
   useEffect(()=>{
-    if(!settingsID||view.saved||!editable)return;
+    if(!settingsID||view.saved||(!editable&&!removable))return;
     let active=true,timer:ReturnType<typeof setTimeout>|undefined;
     const poll=async()=>{
       if(document.visibilityState!=="hidden"){
         let count:number|undefined;
-        try{count=await client.viewers(settingsID)}catch{}
+        try{count=editable?await client.viewers(settingsID):(await client.settings(settingsID)).active_viewers}catch{}
         if(!active)return;
         setViewers(last=>last?.id===settingsID&&last.count===count?last:{id:settingsID,count});
       }
@@ -89,22 +96,29 @@ export default function ManagementHost({viewer,refresh,recovered,onChange}:Manag
     };
     void poll();
     return()=>{active=false;clearTimeout(timer)};
-  },[settingsID,Boolean(view.saved),editable,Boolean(view.draft?.fenced),ask]);
-  const openSettings=(id:string)=>{
+  },[settingsID,Boolean(view.saved),editable,removable,Boolean(view.draft?.fenced),ask]);
+  const openSettings=(id:string,movement=false,remove=false)=>{
     const name=latest.current.viewer.catalog.cameras.find(camera=>camera.id===id)?.name;
     setOpen(true);
-    void manager.openCredentials({id,name});
+    void (async()=>{
+      if(movement){
+        await manager.watch();
+        setWatchSelection({camera_id:id,stream_id:"default"});
+      }
+      await manager.openCredentials({id,name,movement,remove});
+    })().catch(()=>{});
   };
   // A Reconnect confirmation closes once the reset is known to have happened.
   const settle=(work:Promise<void>)=>{void work.then(()=>{if(reset&&!reset.unresolved&&!reset.error)setRecovering(undefined)})};
   const canManage=Boolean(manager.capabilities?.can_manage_cameras);
   useEffect(()=>{onChange({watchSelection,
+    viewpointPicker:Picker?{client,Picker}:undefined,
     onAddCamera:manager.capabilities?.can_manage_cameras?next=>{manager.reset();setMode(next??"manual");setOpen(true)}:undefined,
-    cameraSettings:item=>canManage||item.can_configure_movement?()=>openSettings(item.id):undefined,
+    cameraSettings:(item,remove)=>canManage||item.can_configure_movement?()=>openSettings(item.id,false,remove):undefined,
     onReconnect:reset?setRecovering:undefined,
     recoveryPending:reset?.unresolved?reset.ref:undefined,
     management:open?{view,actions:{
-      submit:input=>{void manager.submit(input)},importFiles:(yaml,env)=>{void manager.importFiles(yaml,env)},test:video=>{void manager.test(video)},
+      submit:(input,preset)=>{void manager.submit(input,preset)},importFiles:(yaml,env)=>{void manager.importFiles(yaml,env)},test:video=>{void manager.test(video)},
       submitCredentials:credentials=>{void manager.submitCredentials(credentials)},checkAndSave:(video,credentials,endpoint,stop)=>{void manager.checkAndSave(video,credentials,endpoint,stop)},openSettings,
       rename:name=>{void manager.rename(name)},remove:stop=>{void manager.remove(stop)},
       retrySave:()=>{void manager.retrySave()},abandon:()=>manager.abandon(),reset:()=>manager.reset(),cancelTest:()=>{void manager.cancelTest()},save:()=>{void manager.save()},recover:()=>{void manager.recover()},
@@ -118,11 +132,13 @@ export default function ManagementHost({viewer,refresh,recovered,onChange}:Manag
         setOpen(false);void manager.close().catch(()=>{});
       }).catch(()=>{})},
       switchConnection:async()=>{if(!await manager.cancel())return false;manager.reset();return true},
-    },mode,connections:manager.capabilities?.playback_connections,settings:{camera,viewers:viewers?.id===settingsID?viewers?.count:undefined,watching,state:shown?current?.presentation.state:camera?.availability,
+    },mode,settings:{camera,viewers:viewers?.id===settingsID?viewers?.count:undefined,watching,state:shown?current?.presentation.state:camera?.availability,
       movement:{client,live,onSaved:async revision=>{await latest.current.refresh(revision)}},
+      viewpointScope:manager.capabilities?.recovery_scope,catalogRevision:viewer.catalog.revision,
       stopWatching:watching&&canStop?()=>{void Promise.resolve(latest.current.viewer.viewer?.presentation.actions?.onStop?.()).catch(()=>{}).finally(()=>askAgain(n=>n+1))}:undefined,
       reconnect:reset&&camera&&needs?()=>setRecovering({camera_id:camera.id,stream_id:needs.id}):undefined}}:undefined,
-  });},[version,open,mode,watchSelection,viewers,camera,watching,live,shown&&current?.presentation.state,canStop,needs?.id,canManage]);
+  });},[version,open,mode,watchSelection,viewers,camera,watching,live,shown&&current?.presentation.state,canStop,needs?.id,canManage,Picker,
+    viewer.catalog.revision?.runtime_epoch,viewer.catalog.revision?.generation]);
   const target=recovering&&cameras.find(item=>item.id===recovering.camera_id);
   return recovering&&reset?<CameraRecovery name={target?.name??"this camera"} busy={reset.busy} unresolved={reset.unresolved} error={reset.error} disabled={!view.storageReady}
     onConfirm={()=>settle(reset.confirm(recovering))} onCheck={()=>settle(reset.check())} onClose={()=>setRecovering(undefined)}/>:null;

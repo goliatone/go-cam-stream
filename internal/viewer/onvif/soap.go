@@ -25,6 +25,11 @@ const (
 	ptzNS    = "http://www.onvif.org/ver20/ptz/wsdl"
 )
 
+type soapCode struct {
+	Value   string
+	Subcode *soapCode
+}
+
 type endpoint struct {
 	http               *http.Client
 	address            netip.AddrPort
@@ -76,7 +81,7 @@ func (e endpoint) call(ctx context.Context, path, namespace, operation, paramete
 		XMLName xml.Name `xml:"http://www.w3.org/2003/05/soap-envelope Envelope"`
 		Body    struct {
 			Fault *struct {
-				Code string `xml:"Code>Subcode>Value"`
+				Code soapCode `xml:"Code"`
 			} `xml:"http://www.w3.org/2003/05/soap-envelope Fault"`
 			Response struct {
 				XMLName xml.Name
@@ -88,11 +93,17 @@ func (e endpoint) call(ctx context.Context, path, namespace, operation, paramete
 		return failed
 	}
 	if fault := envelope.Body.Fault; fault != nil {
-		switch code := fault.Code[strings.LastIndexByte(fault.Code, ':')+1:]; code {
-		case "NotAuthorized":
-			return cs.NewError(cs.CodeAuthenticationFailed, nil)
-		case "ActionNotSupported":
-			return cs.NewError(cs.CodeUnsupported, nil)
+		for part := &fault.Code; part != nil; part = part.Subcode {
+			switch code := part.Value[strings.LastIndexByte(part.Value, ':')+1:]; code {
+			case "NotAuthorized":
+				return cs.NewError(cs.CodeAuthenticationFailed, nil)
+			case "ActionNotSupported", "PTZNotSupported":
+				return cs.NewError(cs.CodeUnsupported, nil)
+			case "TooManyPresets":
+				return cs.NewError(cs.CodeCapacityExceeded, nil)
+			case "PresetExist", "MovingPTZ", "NoToken":
+				return cs.NewError(cs.CodeConflict, nil)
+			}
 		}
 		return failed
 	}

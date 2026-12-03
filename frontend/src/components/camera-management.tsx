@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { CameraChange, CameraSettings, Credentials, DraftInput, DraftReview, ManagementErrorCode, PlaybackConnectionType, SaveCameraResponse, TestResult } from "../services/contracts";
+import type { CameraChange, CameraSettings, Credentials, DraftInput, DraftReview, ManagementErrorCode, SaveCameraResponse, TestResult } from "../services/contracts";
 import { draftWarnings as warnings, managementMessage } from "../services/management-copy";
-import { readKasaAddress } from "../services/kasa-address";
+import type { SetupPreset } from "../services/management-storage";
 import { openDialog } from "../services/shortcuts";
 import { ConnectionCheck } from "./connection-check";
 import { CloseIcon } from "./icon";
-import { KasaAddressFields } from "./kasa-address";
 import { lazyDialog } from "./lazy-management";
 import type { CameraSettingsContext } from "./settings-drawer";
 
@@ -13,6 +12,7 @@ export type ManagementPhase = "editing" | "importing" | "review" | "testing" | "
 export interface ManagementView {
   phase: ManagementPhase;
   draft?: DraftReview | undefined;
+  setupPreset?: SetupPreset | undefined;
   test?: TestResult | undefined;
   saved?: SaveCameraResponse | undefined;
   error?: ManagementErrorCode | undefined;
@@ -24,7 +24,7 @@ export interface ManagementView {
   canAbandon?: boolean;
   canRetrySave?: boolean;
   /** The saved camera the settings drawer shows. */
-  credentialTarget?: { id: string; name?: string | undefined } | undefined;
+  credentialTarget?: { id: string; name?: string | undefined; movement?: boolean; remove?: boolean } | undefined;
   /** That camera's saved name and address, for the manager who added it. */
   settings?: CameraSettings | undefined;
   /** The last rename or removal, once confirmed. */
@@ -32,7 +32,7 @@ export interface ManagementView {
   duplicateCamera?: string | undefined;
 }
 export interface ManagementActions {
-  submit(input: DraftInput): void;
+  submit(input: DraftInput, setupPreset?: SetupPreset): void;
   importFiles(yaml: File, env?: File): void;
   test(video: HTMLVideoElement): void;
   cancelTest(): void;
@@ -49,13 +49,13 @@ export interface ManagementActions {
   rename?(name: string): void;
   /** With stop, the removal ends everyone's playback of the camera. */
   remove?(stop: boolean): void;
-  openSettings?(cameraID: string): void;
+  openSettings?(cameraID: string, movement?: boolean): void;
   /** Starts another camera once one is saved. */
   reset?(): void;
   switchConnection?(): Promise<boolean>;
 }
-export type ManagementMode = "manual" | "kasa" | "import";
-export interface ManagementDialogProps { view: ManagementView; actions: ManagementActions; mode?: ManagementMode | undefined; settings?: CameraSettingsContext | undefined; connections?: readonly PlaybackConnectionType[] | undefined }
+export type ManagementMode = "manual" | SetupPreset | "import";
+export interface ManagementDialogProps { view: ManagementView; actions: ManagementActions; mode?: ManagementMode | undefined; settings?: CameraSettingsContext | undefined }
 export { managementMessage } from "../services/management-copy";
 
 const LazySettings = lazyDialog<ManagementDialogProps>(
@@ -72,7 +72,7 @@ export default function CameraManagement(props: ManagementDialogProps) {
   return isCameraSettings(props.view) ? <LazySettings {...props} /> : <AddCameraDialog {...props} />;
 }
 
-export function AddCameraDialog({ view, actions, mode: initialMode = "manual", connections }: ManagementDialogProps) {
+export function AddCameraDialog({ view, actions, mode: initialMode = "manual" }: ManagementDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const form = useRef<HTMLFormElement>(null);
@@ -80,9 +80,9 @@ export function AddCameraDialog({ view, actions, mode: initialMode = "manual", c
   // The draft revision Continue left behind: its successor starts the check.
   const autoCheck = useRef<string | undefined>(undefined);
   const draft = view.draft;
-  const rtsp = !connections || connections.includes("rtsp");
-  const [mode, setMode] = useState(rtsp ? initialMode : "kasa");
-  const kasa = draft ? draft.connection_type === "kasa" : mode === "kasa";
+  const [chosenMode, setMode] = useState(initialMode);
+  const mode = view.setupPreset ?? chosenMode;
+  const tapo = mode === "tapo-c260";
   const [editing, setEditing] = useState(false);
   const [signIn, setSignIn] = useState(draft?.authentication !== "anonymous");
   const [endpoint, setEndpoint] = useState(draft?.endpoint ?? "");
@@ -148,7 +148,7 @@ export function AddCameraDialog({ view, actions, mode: initialMode = "manual", c
   const switchMode = async (value: ManagementMode) => {
     clearSecrets(); setFileError(""); setEndpoint(""); setTouched(false);
     if (draft && !await actions.switchConnection?.()) return;
-    setMode(value); setEditing(false);
+    setMode(value); setEditing(false); setSignIn(true);
   };
   // Sorts chosen or dropped files into the export's two, checking each size.
   const take = (list?: FileList | null) => {
@@ -171,7 +171,7 @@ export function AddCameraDialog({ view, actions, mode: initialMode = "manual", c
       <dt>Address</dt><dd>{draft.endpoint}</dd>
       {draft.dial_address && <><dt>Connects to</dt><dd>{draft.dial_address}</dd></>}
       <dt>Sign-in</dt><dd>{draft.authentication === "anonymous" ? "Not provided (anonymous access)" : draft.credentials_present ? "Username and password (hidden)" : "Required"}</dd>
-      <dt>Video</dt><dd>{kasa ? "Default stream with camera audio" : "Default stream, no audio"}</dd>
+      <dt>Video</dt><dd>Default stream, no audio</dd>
       {draft.warnings.includes("creator_only_access") && <><dt>Visible to</dt><dd>Only you</dd></>}
     </dl>
     {notes.length > 0 && <ul>{notes.map(note => <li key={note}>{note}</li>)}</ul>}
@@ -186,10 +186,10 @@ export function AddCameraDialog({ view, actions, mode: initialMode = "manual", c
       {stuck && view.unresolved && !error && !view.busy && <p>Your last change isn’t confirmed yet. Check again before making another.</p>}
       {open && step === 0 && <>
         {(!draft || editing && actions.switchConnection) && <div class="segmented" role="radiogroup" aria-label="Camera type">{([
-          ["manual", "Network camera (RTSP)"], ["kasa", "TP-Link Kasa (experimental)"], ["import", "Camstream Mac app"],
-        ] as const).filter(([value]) => value === "kasa" ? connections?.includes("kasa") : rtsp).map(([value, label]) =>
+          ["manual", "Network camera (RTSP)"], ["tapo-c260", "TP-Link Tapo C260"], ["import", "Camstream Mac app"],
+        ] as const).map(([value, label]) =>
           <label key={value} class="segment"><input type="radio" name="management-mode"
-            checked={(draft ? kasa ? "kasa" : "manual" : mode) === value} disabled={blocked}
+            checked={(draft && mode === "import" ? "manual" : mode) === value} disabled={blocked}
             onChange={() => { void switchMode(value); }} /><span>{label}</span></label>
         )}</div>}
         <form id="management-form" ref={form} key={`${key}:${mode}`} onSubmit={(event) => {
@@ -200,10 +200,27 @@ export function AddCameraDialog({ view, actions, mode: initialMode = "manual", c
             if (!files.yaml) { setFileError("Add the exported .yaml file."); return; }
             actions.importFiles(files.yaml, files.env);
           } else {
+            let target = String(data.get("endpoint") ?? "");
+            if (tapo) {
+              const host = String(data.get("tapo-host") ?? "").trim();
+              const authority = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
+              try {
+                if (!host || /[\s/@?#\\%]/.test(host)) throw new Error();
+                const stream = data.get("tapo-stream") === "stream2" ? "stream2" : "stream1";
+                const url = new URL(`rtsp://${authority}/${stream}`);
+                if (!url.hostname || url.port || url.username || url.pathname !== `/${stream}`) throw new Error();
+                target = url.href;
+              } catch {
+                setFileError("Enter the camera’s IP address or hostname.");
+                return;
+              }
+            }
             autoCheck.current = key;
-            actions.submit({ name: String(data.get("name") ?? ""), endpoint: String(data.get("endpoint") ?? ""),
-              ...(kasa ? {connection_type: "kasa", ...readKasaAddress(data)} : {}), authentication: kasa || signIn ? "credentials" : "anonymous",
-              ...((kasa || signIn) && (username || password) ? { credentials: { username, password } } : {}) });
+            const input: DraftInput = { name: String(data.get("name") ?? ""), endpoint: target,
+              authentication: tapo || signIn ? "credentials" : "anonymous",
+              ...((tapo || signIn) && (username || password) ? { credentials: { username, password } } : {}) };
+            if (tapo) actions.submit(input, mode);
+            else actions.submit(input);
           }
           clearSecrets(); setFileError("");
         }}>
@@ -220,7 +237,15 @@ export function AddCameraDialog({ view, actions, mode: initialMode = "manual", c
             <details class="disclosure"><summary>Where do I find these?</summary><p>In the Mac app, choose Connection Details → Export Connection Files → Show Files in Finder. Keep the camera running for the check.</p></details>
           </> : <>
             <label>Camera name <input name="name" required maxLength={120} defaultValue={draft?.name ?? ""} autoComplete="off" /></label>
-            {kasa ? <KasaAddressFields endpoint={draft?.endpoint} /> : <>
+            {tapo ? <>
+              <p class="hint">In the Tapo app, open the C260’s Device Settings → Advanced Settings → Camera Account. Create a local username and password and enter them here.</p>
+              <label>Camera IP address or hostname <input name="tapo-host" required maxLength={253} defaultValue={draft ? new URL(draft.endpoint).hostname : ""} autoComplete="off" spellcheck={false} aria-invalid={Boolean(fileError) || undefined} aria-describedby={fileError ? "tapo-host-error" : undefined} onInput={() => setFileError("")} /></label>
+              {fileError && <p id="tapo-host-error" class="field-error" role="alert">{fileError}</p>}
+              <label><span id="tapo-stream-label">Stream quality</span><select aria-labelledby="tapo-stream-label" name="tapo-stream">
+                <option value="stream1">High quality</option>
+                <option value="stream2" selected={draft?.endpoint.endsWith("/stream2")}>Standard quality</option>
+              </select></label>
+            </> : <>
             <label>RTSP address <input name="endpoint" required maxLength={2048} placeholder="rtsp://localhost:18556/macbook" defaultValue={draft?.endpoint ?? ""} autoComplete="off" spellcheck={false} aria-invalid={badAddress || undefined}
               aria-describedby={local ? "management-address-hint management-local-hint" : "management-address-hint"} onInput={(event) => setEndpoint(event.currentTarget.value)} onBlur={() => setTouched(true)} /></label>
             <p id="management-address-hint" class={badAddress ? "hint field-error" : "hint"}>{badAddress ? "Use rtsp://host:port/path, without a username or password." : "An address the server can reach, without a username or password."}</p>
@@ -229,10 +254,10 @@ export function AddCameraDialog({ view, actions, mode: initialMode = "manual", c
             {!signIn && <p id="management-sign-in-hint" class="hint">Leave this on for the Camstream Mac app, which always requires sign-in.</p>}
             </>}
           </>}
-          {((signIn && (mode === "manual" || draft)) || kasa) && <>
-            <label>{kasa ? "TP-Link email" : "Username"} <input name="username" inputMode={kasa ? "email" : undefined} autoComplete="off" maxLength={1024} required={!draft?.credentials_present} aria-describedby={keepHint} /></label>
-            <label>Password <input name="password" type="password" autoComplete="new-password" maxLength={4096} required={!draft?.credentials_present} aria-describedby={keepHint ?? "management-password-hint"} /></label>
-            {keepHint ? <p id={keepHint} class="hint">Leave both blank to keep the ones already entered.</p> : <p id="management-password-hint" class="hint">{kasa ? "Camstream stores your TP-Link sign-in on the server when you save." : "For the Camstream Mac app, both are in its private .env file."}</p>}
+          {(tapo || signIn && (mode === "manual" || draft)) && <>
+            <label>{tapo ? "Camera Account username" : "Username"} <input name="username" autoComplete="off" maxLength={1024} required={!draft?.credentials_present} aria-describedby={keepHint} /></label>
+            <label>{tapo ? "Camera Account password" : "Password"} <input name="password" type="password" autoComplete="new-password" maxLength={4096} required={!draft?.credentials_present} aria-describedby={keepHint ?? "management-password-hint"} /></label>
+            {keepHint ? <p id={keepHint} class="hint">Leave both blank to keep the ones already entered.</p> : <p id="management-password-hint" class="hint">{tapo ? "Use the local Camera Account created in the Tapo app." : "For the Camstream Mac app, both are in its private .env file."}</p>}
           </>}
           </fieldset>
         </form>
@@ -245,6 +270,7 @@ export function AddCameraDialog({ view, actions, mode: initialMode = "manual", c
       <div class="dialog-actions">
         {view.saved ? <>
           <button class="primary-button" type="button" onClick={() => actions.watch(view.saved!.camera_id)}>Watch now</button>
+          {tapo && actions.openSettings && <button type="button" class="secondary-button" disabled={blocked} onClick={() => actions.openSettings?.(view.saved!.camera_id, true)}>Set up pan and tilt</button>}
           {actions.reset && <button type="button" class="secondary-button" onClick={actions.reset}>Add another</button>}
           <button type="button" class="secondary-button" onClick={close}>Close</button>
         </> : stuck ? <>

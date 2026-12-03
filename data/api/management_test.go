@@ -29,7 +29,7 @@ func TestManagementFixtures(t *testing.T) {
 		t.Fatal(err)
 	}
 	types := map[string]reflect.Type{}
-	for _, v := range []any{api.Capabilities{}, api.CreateDraftRequest{}, api.ImportDraftRequest{}, api.PatchDraftRequest{}, api.Mutation{}, api.DraftReview{}, api.CreateTestRequest{}, api.CompleteTestRequest{}, api.SaveCameraRequest{}, api.SaveCameraResponse{}, api.OperationResult{}, api.ManagementErrorResponse{}, api.CameraList{}, api.CredentialDraftRequest{}, api.CameraSettings{}, api.RenameCameraRequest{}, api.RemoveCameraRequest{}, api.CameraChange{}, api.StopViewersRequest{}} {
+	for _, v := range []any{api.Capabilities{}, api.CreateDraftRequest{}, api.ImportDraftRequest{}, api.PatchDraftRequest{}, api.Mutation{}, api.DraftReview{}, api.CreateTestRequest{}, api.CompleteTestRequest{}, api.SaveCameraRequest{}, api.SaveCameraResponse{}, api.OperationResult{}, api.ManagementErrorResponse{}, api.CameraList{}, api.CredentialDraftRequest{}, api.CameraSettings{}, api.RenameCameraRequest{}, api.RemoveCameraRequest{}, api.CameraChange{}, api.StopViewersRequest{}, api.ViewpointList{}, api.ViewpointAction{}, api.SaveViewpointRequest{}, api.ViewpointMutation{}, api.ViewpointChange{}} {
 		typ := reflect.TypeOf(v)
 		types[typ.Name()] = typ
 	}

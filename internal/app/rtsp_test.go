@@ -24,7 +24,7 @@ func mixedConfig(t *testing.T) config.Config {
 }
 
 func TestDefaultMixedRegistrationAndPublicCatalog(t *testing.T) {
-	for _, key := range []string{"T04_KASA_USERNAME", "T04_KASA_PASSWORD", "T04_RTSP_USERNAME", "T04_RTSP_PASSWORD"} {
+	for _, key := range []string{"T04_ROOM_USERNAME", "T04_ROOM_PASSWORD", "T04_RTSP_USERNAME", "T04_RTSP_PASSWORD"} {
 		t.Setenv(key, "")
 	}
 	cfg := mixedConfig(t)
@@ -64,10 +64,10 @@ func TestDefaultMixedRegistrationAndPublicCatalog(t *testing.T) {
 	if r.Code != 200 || json.Unmarshal(r.Body.Bytes(), &streams) != nil || len(streams.Streams) != 1 || streams.Streams[0].ID != "main" {
 		t.Fatal("profile grant", r.Code, r.Body.String())
 	}
-	for _, key := range []string{"T04_KASA_USERNAME", "T04_KASA_PASSWORD", "T04_RTSP_USERNAME", "T04_RTSP_PASSWORD"} {
+	for _, key := range []string{"T04_ROOM_USERNAME", "T04_ROOM_PASSWORD", "T04_RTSP_USERNAME", "T04_RTSP_PASSWORD"} {
 		t.Setenv(key, "T04_RESOLVED_SECRET")
 	}
-	for i, providerID := range []cs.StrategyID{"ec70", "rtsp", "rtsp"} {
+	for i, providerID := range []cs.StrategyID{"rtsp", "rtsp", "rtsp"} {
 		item := catalog.Cameras[i]
 		var strategy cs.Strategy
 		for _, provider := range c.deps.Providers {
@@ -102,7 +102,7 @@ func TestDefaultMixedRegistrationAndPublicCatalog(t *testing.T) {
 
 func assertNoSourceDetails(t *testing.T, body string) {
 	t.Helper()
-	for _, private := range []string{"192.0.2.", "pi.example.test", "private-camera", "private-ip-camera", "channel=", "subtype=", "env://", "T04_", "rtsp://", "kasa://"} {
+	for _, private := range []string{"192.0.2.", "pi.example.test", "private-camera", "private-ip-camera", "channel=", "subtype=", "env://", "T04_", "rtsp://"} {
 		if strings.Contains(body, private) {
 			t.Fatalf("public result contains source detail %q", private)
 		}
@@ -112,7 +112,7 @@ func assertNoSourceDetails(t *testing.T, body string) {
 func TestMixedControllerPreservesExplicitProviders(t *testing.T) {
 	cfg := mixedConfig(t)
 	backend := newBackend()
-	deps := Dependencies{Backend: backend, Runtime: backend, Providers: []config.Provider{config.EC70Provider()}, VerifyClean: func(context.Context) error { return nil }}
+	deps := Dependencies{Backend: backend, Runtime: backend, VerifyClean: func(context.Context) error { return nil }}
 	if _, err := New(cfg, deps); cs.DescribeError(err).Code != cs.CodeInvalidArgument {
 		t.Fatal("explicit provider list overridden", err)
 	}

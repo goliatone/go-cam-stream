@@ -2,7 +2,7 @@
 
 This package implements `camstream.Backend`, `Runtime` and `SourceResetter` with the unmodified go2rtc **v1.9.15 Linux arm64** executable proven in T15. It shares one ingest worker per SourceKey and allocates one playback worker per session. Private RTSP/TCP connects the workers; go2rtc handles all media. This adapter has no camera-specific imports, application service, HTTP controller or command handlers.
 
-See `ExampleNew` for external package construction. Supply a provider-owned `camstream.SourceEncoder[go2rtc.Input]`; `Input.URL` is private backend syntax, never application JSON. For the default EC70 pairing, inject `kasa.NewEncoder(secretResolver)` from the optional `go2rtc/kasa` subpackage; see the [EC70 integration instructions](../../strategies/ec70/README.md). No implicit encoder registration occurs.
+See `ExampleNew` for external package construction. Supply a provider-owned `camstream.SourceEncoder[go2rtc.Input]`; `Input.URL` is private backend syntax, never application JSON. No implicit encoder registration occurs.
 
 ## macOS development builds
 
@@ -57,4 +57,4 @@ docker run --rm --init --network none --cpus 2 --memory 768m \
 
 The controller crash test is separate: `python3 testdata/crash.py <linux-test-binary> <T15-host-peer-binary> <output-directory>`. Run from this package directory. It uses localhost test ports 35200 and 35100, kills only its dedicated container's controller, verifies external media stops and fresh restart media works, then removes the container. The public fixture endpoint is test-only and must never become application ingress.
 
-Detailed reproducibility, immutable captures and limitations are recorded in `.ctx/specs/camera-streaming/support/evidence/t03-backend.md`. Native systemd crash cleanup, actual Serve/browser paths, EC70 compatibility, Pi capacity and sustained playback remain their existing delivery tasks.
+Detailed reproducibility, immutable captures and limitations are recorded in `.ctx/specs/camera-streaming/support/evidence/t03-backend.md`. Native systemd crash cleanup, actual Serve/browser paths, Pi capacity and sustained playback remain their existing delivery tasks.

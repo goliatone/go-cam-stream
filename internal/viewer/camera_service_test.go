@@ -15,7 +15,6 @@ import (
 	"github.com/goliatone/go-cam-stream/data/api"
 	"github.com/goliatone/go-cam-stream/internal/viewer"
 	cs "github.com/goliatone/go-cam-stream/pkg/camstream"
-	"github.com/goliatone/go-cam-stream/pkg/camstream/strategies/ec70"
 	"github.com/goliatone/go-cam-stream/pkg/camstream/strategies/rtsp"
 	"github.com/goliatone/go-command"
 )
@@ -61,7 +60,7 @@ func (b *testBackend) StreamStatus(ctx context.Context, key cs.SourceKey) (cs.St
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.statusFailure {
-		return cs.StreamState{}, cs.NewError(cs.CodeBackendUnavailable, errors.New("kasa://PRIVATE_PASSWORD@192.0.2.11"))
+		return cs.StreamState{}, cs.NewError(cs.CodeBackendUnavailable, errors.New("rtsp://PRIVATE_PASSWORD@192.0.2.11"))
 	}
 	if !b.sources[key] {
 		return cs.StreamState{}, cs.NewError(cs.CodeNotFound, nil)
@@ -162,12 +161,12 @@ func fixture(t *testing.T) (*viewer.CameraService, *cs.Service, *testBackend, co
 		{Login: "partial", Grants: []config.Grant{grant("room1", false, true, true)}},
 		{Login: "empty", Grants: []config.Grant{}},
 	}
-	catalog, err := config.Prepare(context.Background(), raw, config.EC70Provider())
+	catalog, err := config.Prepare(context.Background(), raw, config.RTSPProvider())
 	if err != nil {
 		t.Fatal(err)
 	}
 	b := newBackend()
-	core, err := cs.NewService(b, cs.ServiceOptions{PollInterval: 10 * time.Millisecond}, ec70.Strategy{})
+	core, err := cs.NewService(b, cs.ServiceOptions{PollInterval: 10 * time.Millisecond}, rtsp.Strategy{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -333,7 +332,7 @@ func TestDiagnoseIsObservationAndSanitized(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, secret := range []string{"PRIVATE_PASSWORD", "192.0.2.11", "env://", "kasa://"} {
+	for _, secret := range []string{"PRIVATE_PASSWORD", "192.0.2.11", "env://", "rtsp://"} {
 		if strings.Contains(string(body), secret) {
 			t.Fatal("diagnostic leaked privileged data")
 		}
@@ -543,7 +542,7 @@ func TestListSummarizesOnlyViewableProfiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := newBackend()
-	core, err := cs.NewService(b, cs.ServiceOptions{PollInterval: 10 * time.Millisecond}, ec70.Strategy{}, rtsp.Strategy{})
+	core, err := cs.NewService(b, cs.ServiceOptions{PollInterval: 10 * time.Millisecond}, rtsp.Strategy{})
 	if err != nil {
 		t.Fatal(err)
 	}

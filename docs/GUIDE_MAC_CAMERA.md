@@ -123,6 +123,5 @@ dynamic. Local artifacts are ad-hoc signed, not Developer ID signed or notarized
 Final release/oldest-OS checks remain separate. No global Gatekeeper change is
 needed. Keep the included sources and notices with distributed runtime assets.
 
-Real Mac webcam validation establishes this bridge only. Concurrent real Kasa,
-remote/private browser playback and hardware compatibility remain generic-rtsp
-T06 and its EC70 prerequisites; synthetic video never substitutes for those checks.
+Real Mac webcam validation establishes this bridge. Concurrent playback on
+other physical cameras needs separate hardware checks.

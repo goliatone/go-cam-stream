@@ -8,11 +8,10 @@ import (
 // Management is startup policy. Disabling it does not disable loading an
 // existing overlay or its independently persisted creator grants.
 type Management struct {
-	ExperimentalKasaOnboarding bool     `koanf:"experimental_kasa_onboarding"`
-	Enabled                    bool     `koanf:"enabled"`
-	StateDir                   string   `koanf:"state_dir"`
-	Principals                 []string `koanf:"principals"`
-	DestinationCIDRs           []string `koanf:"destination_cidrs"`
+	Enabled          bool     `koanf:"enabled"`
+	StateDir         string   `koanf:"state_dir"`
+	Principals       []string `koanf:"principals"`
+	DestinationCIDRs []string `koanf:"destination_cidrs"`
 }
 
 func (m Management) Validate() error {

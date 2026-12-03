@@ -12,7 +12,7 @@ import (
 )
 
 func TestMixedOfflineValidation(t *testing.T) {
-	for _, key := range []string{"T04_KASA_USERNAME", "T04_KASA_PASSWORD", "T04_RTSP_USERNAME", "T04_RTSP_PASSWORD"} {
+	for _, key := range []string{"T04_ROOM_USERNAME", "T04_ROOM_PASSWORD", "T04_RTSP_USERNAME", "T04_RTSP_PASSWORD"} {
 		t.Setenv(key, "")
 	}
 	body, err := os.ReadFile("../../../config/testdata/mixed.yaml")

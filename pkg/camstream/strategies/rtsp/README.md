@@ -58,11 +58,11 @@ is redacted. Sources expose no JSON fields. These values are trusted integration
 objects, not public DTOs; explicit accessors still return private information.
 Validation errors have fixed classified messages without rejected input/causes.
 
-Run `go test ./pkg/camstream/strategies/rtsp ./pkg/camstream/strategies/ec70`.
+Run `go test ./pkg/camstream/strategies/rtsp`.
 Tests cover validation, normalization, identity, defensive copies, cancellation,
 privacy and the public strategy example. They perform no camera/media smoke.
 The [RTSP encoder](../../backends/go2rtc/rtsp/README.md) has passed controlled pinned-backend
-ingestion checks (T03). The default application/CLI register RTSP alongside Kasa. See
+ingestion checks (T03). The default application/CLI register RTSP. See
 [mixed setup](../../../../config/README.md#mixed-setup) and the
 [Pi bridge/IP camera guide](../../../../docs/GUIDE_INSTALLATION.md#add-an-rtsp-camera-or-raspberry-pi-bridge).
 Controlled host/player checks and actual mixed-camera hardware compatibility

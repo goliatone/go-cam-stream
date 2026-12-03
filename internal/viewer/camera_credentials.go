@@ -23,10 +23,9 @@ func (s *CameraManagementService) CredentialDraft(ctx context.Context, r api.Cre
 		record := s.durable.Cameras[i]
 		var cfg playbackAddress
 		endpoint := ""
-		connection := playbackType(record.ConnectionType)
-		if r.Endpoint != "" || r.Host != "" || r.Port != 0 {
+		if r.Endpoint != "" {
 			input, normalized, err := normalizeDraft(api.DraftInput{
-				Name: record.Name, ConnectionType: connection, Endpoint: r.Endpoint, Host: r.Host, Port: r.Port,
+				Name: record.Name, Endpoint: r.Endpoint,
 				Authentication: api.AuthenticationCredentials,
 			})
 			if err != nil {
@@ -44,7 +43,6 @@ func (s *CameraManagementService) CredentialDraft(ctx context.Context, r api.Cre
 		}
 		d.review.CandidateID = r.CameraID
 		d.review.CredentialUpdate = true
-		d.review.ConnectionType = connection
 		d.review.Authentication = api.AuthenticationCredentials
 		d.priorCredential = record.CredentialID
 		d.connectionRevision = record.ConnectionRevision

@@ -26,6 +26,8 @@ export const managementCopy: Partial<Record<ManagementErrorCode, string>> = {
   identity_unverified: "A saved camera’s address couldn’t be confirmed. Try again once its name resolves.",
   cleanup_incomplete: "The preview is still closing. Wait a moment, then try again.",
   save_outcome_unknown: "Your camera may already be saved. Check again before making changes.",
+  viewpoint_not_applied: "The camera inventory shows no viewpoint change. Refresh it before starting a new operation.",
+  viewpoint_outcome_unverified: "Camstream could not verify the viewpoint change. Review the positions on the camera before trying again.",
   storage_unavailable: "The server couldn’t write to camera storage. Try again in a moment.",
   playback_evidence_unavailable: "This browser can’t confirm that the preview plays. Try another browser; saving stays off until then.",
   playback_evidence_insufficient: "The preview hasn’t shown moving video yet.",

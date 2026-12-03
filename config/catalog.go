@@ -1,16 +1,11 @@
 package config
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
-	"net"
-	"strconv"
+	"errors"
+	"slices"
 
 	cs "github.com/goliatone/go-cam-stream/pkg/camstream"
-	"github.com/goliatone/go-cam-stream/pkg/camstream/strategies/ec70"
-	secrets "github.com/goliatone/go-secrets"
-	"github.com/goliatone/go-secrets/providers/environment"
 )
 
 // Provider is a host-injected, I/O-free decoder and its matching strategy.
@@ -40,6 +35,31 @@ type Catalog struct {
 	Access  []Access
 }
 
+// ErrCatalogLayout marks a cross-camera identity or capacity conflict. A host
+// loading persistent removals can defer this decision until it owns the store.
+var ErrCatalogLayout = errors.New("startup camera catalog layout conflict")
+
+func invalidCatalogLayout() error { return cs.NewError(cs.CodeInvalidArgument, ErrCatalogLayout) }
+
+// WithoutCameras removes startup definitions and their grants from a config
+// snapshot. The caller keeps ownership of the original YAML.
+func (c Config) WithoutCameras(ids []cs.CameraID) Config {
+	if len(ids) == 0 {
+		return c
+	}
+	excluded := make(map[cs.CameraID]bool, len(ids))
+	for _, id := range ids {
+		excluded[id] = true
+	}
+	c.Cameras = slices.DeleteFunc(slices.Clone(c.Cameras), func(camera Camera) bool { return excluded[camera.ID] })
+	c.CameraMovement = slices.DeleteFunc(slices.Clone(c.CameraMovement), func(binding CameraMovement) bool { return excluded[binding.CameraID] })
+	c.Access = slices.Clone(c.Access)
+	for i := range c.Access {
+		c.Access[i].Grants = slices.DeleteFunc(slices.Clone(c.Access[i].Grants), func(grant Grant) bool { return excluded[grant.CameraID] })
+	}
+	return c
+}
+
 // Prepare performs offline validation and returns a new startup snapshot. Custom
 // providers must honor context through their Strategy and perform no I/O here.
 func Prepare(ctx context.Context, raw Config, providers ...Provider) (Catalog, error) {
@@ -66,7 +86,7 @@ func Prepare(ctx context.Context, raw Config, providers ...Provider) (Catalog, e
 		if err := ctx.Err(); err != nil {
 			return Catalog{}, err
 		}
-		if ids[camera.ID] || !ValidID(string(camera.ID)) || !ValidID(string(camera.PhysicalID)) || camera.Name == "" {
+		if ids[camera.ID] || !validCatalogCamera(camera) {
 			return Catalog{}, invalid()
 		}
 		ids[camera.ID] = true
@@ -87,13 +107,17 @@ func Prepare(ctx context.Context, raw Config, providers ...Provider) (Catalog, e
 		out.Cameras = append(out.Cameras, item)
 	}
 	if len(sources) > raw.Limits.MaxSources {
-		return Catalog{}, invalid()
+		return Catalog{}, invalidCatalogLayout()
 	}
 	if err := prepareAccess(&out, raw.Access); err != nil {
 		return Catalog{}, err
 	}
 	return out, nil
 }
+func validCatalogCamera(camera Camera) bool {
+	return ValidID(string(camera.ID)) && ValidID(string(camera.PhysicalID)) && camera.Name != ""
+}
+
 func prepareCamera(ctx context.Context, raw Camera, config cs.CameraConfig, strategy cs.Strategy, sources map[cs.SourceKey]cs.StreamSpec) (CatalogCamera, error) {
 	item := CatalogCamera{Camera: cs.Camera{ID: raw.ID, Name: raw.Name, PhysicalID: raw.PhysicalID, Config: config}, Streams: []cs.Stream{}, Sources: map[cs.StreamID]cs.SourceKey{}}
 	profiles, err := strategy.Streams(ctx, item.Camera)
@@ -168,50 +192,6 @@ func prepareAccess(out *Catalog, access []Access) error {
 	return nil
 }
 
-// EC70Provider decodes Kasa configurations. Only env references are
-// enabled in this initial host policy; the reusable strategy/encoder is agnostic.
-func EC70Provider() Provider { return Provider{Strategy: ec70.Strategy{}, Decode: decodeEC70} }
-func decodeEC70(input map[string]any) (Decoded, error) {
-	var wire struct {
-		Host        string `json:"host"`
-		Port        uint16 `json:"port"`
-		UsernameRef string `json:"username_ref"`
-		PasswordRef string `json:"password_ref"`
-	}
-	body, err := json.Marshal(input)
-	if err != nil {
-		return Decoded{}, invalid()
-	}
-	decoder := json.NewDecoder(bytes.NewReader(body))
-	decoder.DisallowUnknownFields()
-	if err = decoder.Decode(&wire); err != nil {
-		return Decoded{}, invalid()
-	}
-	username, err := secrets.ParseReference(wire.UsernameRef)
-	if err != nil {
-		return Decoded{}, invalid()
-	}
-	password, err := secrets.ParseReference(wire.PasswordRef)
-	if err != nil {
-		return Decoded{}, invalid()
-	}
-	validator := environment.New(environment.Config{})
-	if validator.ValidateReference(username) != nil || validator.ValidateReference(password) != nil {
-		return Decoded{}, invalid()
-	}
-	config := ec70.Config{Host: wire.Host, Port: wire.Port, UsernameRef: username, PasswordRef: password}
-	spec, err := (ec70.Strategy{}).Resolve(context.Background(), cs.Camera{ID: "validation", PhysicalID: "validation", Config: config}, ec70.DefaultStream)
-	if err != nil {
-		return Decoded{}, invalid()
-	}
-	source, ok := spec.Source.(ec70.Source)
-	if !ok {
-		return Decoded{}, invalid()
-	}
-	config = source.Config()
-	return Decoded{Config: config, Endpoint: net.JoinHostPort(config.Host, strconv.Itoa(int(config.Port)))}, nil
-}
-
 func registerProviders(providers []Provider) (map[cs.StrategyID]Provider, error) {
 	registered := map[cs.StrategyID]Provider{}
 	for _, provider := range providers {
@@ -237,10 +217,10 @@ func decodeCamera(camera Camera, provider Provider, endpoints map[string]cs.Phys
 	}
 	endpoint := string(camera.Strategy) + "\x00" + decoded.Endpoint
 	if old := endpoints[endpoint]; old != "" && old != camera.PhysicalID {
-		return Decoded{}, invalid()
+		return Decoded{}, invalidCatalogLayout()
 	}
 	if old := devices[camera.PhysicalID]; old != "" && old != endpoint {
-		return Decoded{}, invalid()
+		return Decoded{}, invalidCatalogLayout()
 	}
 	endpoints[endpoint], devices[camera.PhysicalID] = camera.PhysicalID, endpoint
 	return decoded, nil
@@ -251,11 +231,11 @@ func recordSource(spec cs.StreamSpec, physical cs.PhysicalCameraID, capabilities
 		return invalid()
 	}
 	if old, exists := sources[spec.Key]; exists && !sameMetadata(old, spec) {
-		return invalid()
+		return invalidCatalogLayout()
 	}
 	for _, old := range sources {
 		if old.PhysicalCameraID == spec.PhysicalCameraID && old.Constraints != spec.Constraints {
-			return invalid()
+			return invalidCatalogLayout()
 		}
 	}
 	sources[spec.Key] = spec

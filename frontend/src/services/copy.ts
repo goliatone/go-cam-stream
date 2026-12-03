@@ -37,10 +37,6 @@ export const errorCopy: Record<ErrorCode, { title: string; detail: string }> = {
     title: "Can't reach this camera",
     detail: "Check the camera's address and network.",
   },
-  camera_tls_failed: {
-    title: "Secure camera connection failed",
-    detail: "TLS failed before sign-in. Check firmware support for local streaming.",
-  },
   source_credentials_unavailable: {
     title: "Camera credentials are unavailable",
     detail: "Check the server's credential configuration.",

@@ -5,20 +5,14 @@ strict field decoding. URI/expression/environment expansion and input logging
 are disabled. `Prepare(ctx, raw, DefaultProviders()...)` validates options, catalog,
 identities, supported profiles and grants, returning typed provider configs.
 Neither step resolves credentials, creates runtime directories or dials media.
-The example mixes two Kasa cameras, a Pi RTSP bridge and a two-profile IP camera.
+The example includes RTSP room cameras, a Pi bridge and a two-profile IP camera.
 Replace its reserved addresses, origin and exact Serve logins before composing
 an installation. An empty catalog is valid.
 
-The default server and offline CLI share EC70 and RTSP providers. Explicit
-`Prepare`/controller injection still uses only the supplied provider list.
-
-The EC70 decoder accepts only `host`, optional `port`, `username_ref` and
-`password_ref`. Its initial secret policy allows `env://NAME` references only.
-Missing values are detected later by the injected go-secrets environment resolver
-at the Kasa encoder boundary. The reusable EC70 strategy/encoder support other
-resolvers; a host can inject another `Provider` without changing the core. Custom
-decoders must perform no I/O and return immutable typed config and a canonical,
-credential-free device endpoint. Provider strategies must honor context.
+The default server and offline CLI register the RTSP provider. Explicit
+`Prepare`/controller injection uses the supplied provider list. Custom
+decoders perform no I/O and return immutable typed config and a canonical,
+credential-free endpoint. Provider strategies honor context.
 
 The RTSP decoder accepts `host`, optional `port` (default 554), optional paired
 `username_ref`/`password_ref`, and required `profiles`. Each profile has `id`,
@@ -32,7 +26,7 @@ are decoded absolute paths; queries preserve their raw encoding. See the
 Aliases of the same endpoint use the same physical ID. Different endpoints must
 not reuse that ID; normalized endpoint duplicates cannot claim different devices.
 DNS aliases are not resolved. Omitted camera `streams` selects all supported
-profiles (EC70 currently has only `default`). Grants always list explicit profiles;
+profiles. Grants always list explicit profiles;
 view, diagnose and reconnect are separate permissions. Unknown principals/scopes
 are denied, and logins are exact and case-sensitive. There are no wildcard grants.
 
@@ -98,13 +92,12 @@ control sign-in. Check movement again for the new destination.
 Validate the YAML and restart Camstream. Open the camera's live view and use
 the four arrows on the video. If the camera is shared by several viewers,
 its movement affects their framing too. Share links provide playback access.
-EC70 local playback and movement are outside the supported reference path. Both require separate hardware verification before exposure.
 
 ## Mixed setup
 
 Start from [config.example.yaml](config.example.yaml). The smaller
 [deployment example](../deploy/config.example.yaml) keeps the existing two-source,
-four-viewer ceiling with one Kasa and one RTSP camera. Replace all reserved
+four-viewer ceiling with two RTSP cameras. Replace all reserved
 addresses and obtain exact paths/profiles from each device; examples are not
 vendor compatibility claims. Keep H.264 video and `audio: false` initially.
 
@@ -119,7 +112,6 @@ vendor compatibility claims. Keep H.264 video and `audio: false` initially.
    supply a whole RTSP URL, `#` options, exec source or alternate transport.
 3. Omit both references for anonymous RTSP, or configure both environment
    references and supply their values through the service's private environment.
-   `DRIVEWAY_USERNAME`/`DRIVEWAY_PASSWORD` are separate from Kasa credentials.
    Validation checks reference syntax, not values or camera connectivity.
 4. Select profiles with `streams` (omission selects all); grant each exact
    camera/profile to each Serve login. Operator diagnose/reconnect rights are
@@ -158,18 +150,13 @@ deployment example uses `room2/default`.
 | Unauthorized camera/profile | Exact Serve login, configured `streams` and explicit grants. Do not add wildcard grants or bypass identity. |
 
 The controlled fixture establishes RTSP media and host behavior, not support for
-every IP camera, Pi model or real EC70 firmware. Exact-device mixed playback and
+every IP camera or Pi model. Exact-device playback and
 representative Pi capacity remain separate hardware gates.
 
 ## Managed camera state
 
 The `management` startup settings define `enabled` (default false), `principals`,
-optional `destination_cidrs`, an absolute `state_dir`, and
-`experimental_kasa_onboarding` (default false). Enabling that option permits
-new experimental Kasa connections through the dashboard and API when the adapter
-is registered. The option applies only to new drafts. Existing Kasa records
-keep their playback and Settings paths. The tested EC70 rejected local TLS before
-sign-in. Enabled management needs
+optional `destination_cidrs` and an absolute `state_dir`. Enabled management needs
 at least one exact principal. It grants no access to existing cameras. CIDRs extend
 initial-address admission; unspecified, multicast and link-local addresses remain
 forbidden. Stock go2rtc redirects are trusted; these settings are not an egress
@@ -186,6 +173,13 @@ cameras and creator grants. With no `state_dir`, the host uses
 `<backend.runtime_dir>/managed-state`, alongside `workers`. Existing read-only
 installations without state create no store until management is enabled. An
 explicit state directory must be outside `workers`; its parent must exist.
+
+
+Managers with view access can remove YAML cameras from the dashboard.
+The catalog remembers these removals by camera ID in private state, across
+restarts. Startup applies them before checking catalog conflicts and source
+limits. YAML remains under operator control. Re-adding the entry requires a
+new camera ID and matching grant and movement references.
 
 ```yaml
 management:

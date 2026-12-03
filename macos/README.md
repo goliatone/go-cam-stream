@@ -842,7 +842,7 @@ golangci-lint run ./internal/maccamera/... ./internal/cameracli/... ./cmd/camstr
 ```
 
 Native hardware evidence is recorded in the macos-camera ctx spec. The proof
-has no preview or recording and is independent of the mixed Kasa playback gate.
+has no preview or recording.
 
 ## Optional microphone backend (audio feature v1)
 
@@ -924,7 +924,7 @@ audibility, physical sync and signed identity validation remain T04.
 
 To update an existing server, stop capture only to change and save microphone
 settings. Export connection files before or after restarting capture. Use a server build with the `rtsp` provider; older
-EC70-only builds reject this camera. Merge the exported camera and its grant into
+Merge the exported camera and its grant into
 the existing YAML, replacing `REPLACE_WITH_YOUR_SERVE_LOGIN` with the existing
 authorized operator. Supply the exported `MAC_CAMERA_USERNAME` and
 `MAC_CAMERA_PASSWORD` through the service's private environment file. Preserve

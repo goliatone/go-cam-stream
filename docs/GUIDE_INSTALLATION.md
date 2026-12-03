@@ -3,9 +3,7 @@
 Native systemd, real Tailscale Serve/access policy, and Compose deployment checks
 pass with controlled media on a Debian 12 arm64 Lima VM. Native validation preceded
 Compose. See the [T09 evidence](../.ctx/specs/camera-streaming/support/evidence/t09-compose.md).
-VM results do not establish EC70 compatibility, Raspberry Pi capacity or product
-acceptance. EC70 and representative Pi hardware validation (T08/T10) remains
-deferred until the required devices and access are available.
+Representative Raspberry Pi validation remains a separate hardware check (T10).
 
 ## Discover and provision a Raspberry Pi
 
@@ -129,8 +127,8 @@ administrator performs these steps after reviewing the artifact:
    The state filesystem must permit execution of adapter-owned worker copies;
    a `noexec` mount prevents playback startup.
 4. Create root-owned `/etc/camstream/secrets.env` mode 0600 using systemd
-   `EnvironmentFile` syntax, with `KASA_USERNAME`/`KASA_PASSWORD` and, for the mixed deployment example,
-   `DRIVEWAY_USERNAME`/`DRIVEWAY_PASSWORD`. Values are
+   `EnvironmentFile` syntax. Set the credential references used by the YAML, such
+   as `ROOM_USERNAME`/`ROOM_PASSWORD` and `DRIVEWAY_USERNAME`/`DRIVEWAY_PASSWORD`. Values are
    private; do not paste them into commands, diagnostics, source files or logs.
    Do not use shell `source` on this file. Configuration contains references only.
 5. Install `deploy/systemd/camstream.service` as
@@ -254,6 +252,14 @@ passwords and removes newer connection metadata and recovery receipts the older 
 The command is safe to repeat and refuses an installation owned by a running
 controller.
 
+For a rollback from managed catalog schema v2 to the previous v1 build, use
+`camstream managed-state prepare-rollback --config FILE --target-schema v1`.
+This preserves v1 camera IDs, addresses, credentials, grants and recovery receipts.
+The command refuses a catalog containing YAML camera removals or newer control bindings.
+Keep a private, stopped-host backup from before the upgrade. To run v1 with an
+incompatible catalog, restore that backup while the service is stopped. This
+also restores the backup's camera settings and receipts.
+
 Before stopping the host, refresh any older dashboard tabs with an open
 credential confirmation, use **Check status** if prompted, and close the
 confirmation. Current builds keep credential recovery separate from Add Camera
@@ -266,9 +272,48 @@ Missing or malformed installation metadata/unknown files require operator review
 while stopped; there is no automatic adoption or destructive repair. No automatic
 updater, remote installation or release publication is performed by build scripts.
 
-## Add an RTSP camera or Raspberry Pi bridge
+## Add a camera in the dashboard
 
-The default server accepts RTSP and Kasa in the same startup catalog. Follow
+Choose **Add Camera → TP-Link Tapo C260**. Create a local Camera Account in
+the Tapo app under **Device Settings → Advanced Settings → Camera Account**.
+Enter the camera IP address or hostname and the local Camera Account sign-in.
+High quality uses RTSP `/stream1`. Standard quality uses `/stream2`.
+For other RTSP cameras, choose **Network camera (RTSP)** and enter the
+stream address and optional sign-in. [TP-Link setup guide](https://www.tp-link.com/us/support/faq/2680/)
+
+Select **Continue** to check the connection. After the preview advances,
+select **Save camera**. The camera list updates while the server runs.
+**Settings** checks a new address or sign-in before saving it. The server
+stores managed sign-in in [private camera state](../config/README.md#managed-camera-state).
+
+Use **Set up pan and tilt** after saving the C260, or open **Settings → Pan and
+tilt → Open movement setup** later. Use the camera's ONVIF port and sign-in, then
+select **Check pan and tilt** and run an explicit test move. Confirm the result
+and save to enable the directional controls. The C260 uses port 2020 and the
+same local Camera Account as RTSP. [TP-Link's port and Camera Account guide](https://www.tp-link.com/us/support/faq/4465/)
+
+## Remove a camera
+
+Open the camera’s **⋯ → Remove camera…** and confirm. You can do this while
+the camera is offline. If anyone is watching that camera, confirm that their
+playback should stop. Playback on other cameras stays available.
+
+The creating manager can remove a dashboard camera and its saved sign-in.
+An enabled manager with view access can also remove a YAML-configured
+camera. That removal is saved in private camera state and survives restart.
+The YAML file still contains the original entry. To remove that entry from
+the file, also remove its access and movement references. To add a previously
+removed YAML camera again, configure it with a new camera ID and update its
+references.
+
+**Upgrade from experimental Kasa builds.** Remove the old onboarding flag and
+any `strategy: ec70` entries and grants before starting this build. Remove any
+saved Kasa cameras with the previous build before upgrading. The new build
+rejects old Kasa records.
+
+## Configure an RTSP camera or Raspberry Pi bridge at startup
+
+The default server uses RTSP for startup cameras. Follow
 [the mixed configuration steps](../config/README.md#mixed-setup) for fields,
 profiles, grants, limits and troubleshooting. Generic RTSP requires a documented
 local RTSP endpoint over TCP. A cloud-only camera without that endpoint cannot be
@@ -317,4 +362,4 @@ Do not overlap native and Compose owners or skip the empty-boundary check. Test
 local/private remote playback through the existing authenticated Serve origin,
 then verify simultaneous separate pages, profile selection and operator recovery.
 Offline validation never proves playback. Controlled fixtures do not establish
-support for the actual Pi/IP camera, simultaneous real Kasa media or Pi capacity.
+support for the actual Pi/IP camera or establish Raspberry Pi capacity.

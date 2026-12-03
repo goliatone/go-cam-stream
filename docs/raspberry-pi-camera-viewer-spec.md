@@ -1,5 +1,7 @@
 # Camera Streaming Library and Raspberry Pi Viewer
 
+> Historical design proposal. See the [installation guide](GUIDE_INSTALLATION.md) for current RTSP and Tapo C260 support. Camstream removed experimental Kasa support.
+
 Historical planning baseline, retained for provenance. Status, task ordering and
 configuration examples below describe that baseline, not the current application.
 Use [the installation guide](GUIDE_INSTALLATION.md), [configuration reference](../config/README.md)

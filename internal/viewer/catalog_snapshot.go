@@ -8,7 +8,6 @@ import (
 	"github.com/goliatone/go-cam-stream/config"
 	"github.com/goliatone/go-cam-stream/data/api"
 	cs "github.com/goliatone/go-cam-stream/pkg/camstream"
-	"github.com/goliatone/go-cam-stream/pkg/camstream/strategies/ec70"
 	"github.com/goliatone/go-cam-stream/pkg/camstream/strategies/rtsp"
 )
 
@@ -71,6 +70,7 @@ func (s *CameraService) PublishCatalog(catalog config.Catalog, revision api.Cata
 // catalogChange names the one managed camera a publication may alter, and how.
 // Everything else stays add-only: other cameras, grants and order are unchanged.
 type catalogChange struct {
+	initial     bool // load the durable catalog before serving any requests
 	camera      cs.CameraID
 	credentials bool // credential references and sources may change
 	address     bool // host, port, path and query may change too
@@ -136,6 +136,12 @@ func validateCatalogChange(old, next *catalogSnapshot, change catalogChange) err
 	if old.revision.RuntimeEpoch != "" && (revision.RuntimeEpoch != old.revision.RuntimeEpoch || revision.Generation != old.revision.Generation+1) {
 		return api.ManagementFailure(api.CodeCatalogConflict)
 	}
+	if change.initial {
+		if old.revision.RuntimeEpoch != "" || revision.Generation != 1 {
+			return api.ManagementFailure(api.CodeCatalogConflict)
+		}
+		return nil
+	}
 	// Publication preserves existing aliases, grants and selection order; only a
 	// removal takes its camera out, and nothing is added alongside it.
 	order := old.order
@@ -151,7 +157,7 @@ func validateCatalogChange(old, next *catalogSnapshot, change catalogChange) err
 	for id, camera := range old.cameras {
 		candidate, ok := next.cameras[id]
 		if change.remove && id == change.camera {
-			if ok || camera.ManagedOwner == "" {
+			if ok {
 				return invalid()
 			}
 			continue
@@ -231,16 +237,6 @@ func replacePlaybackConfig(current, candidate cs.CameraConfig, address bool) cs.
 		old.UsernameRef, old.PasswordRef = next.UsernameRef, next.PasswordRef
 		if address {
 			old.Host, old.Port, old.Profiles = next.Host, next.Port, next.Profiles
-		}
-		return old
-	case ec70.Config:
-		next, ok := candidate.(ec70.Config)
-		if !ok {
-			return nil
-		}
-		old.UsernameRef, old.PasswordRef = next.UsernameRef, next.PasswordRef
-		if address {
-			old.Host, old.Port = next.Host, next.Port
 		}
 		return old
 	default:

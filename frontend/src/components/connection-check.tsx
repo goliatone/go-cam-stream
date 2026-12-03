@@ -6,7 +6,7 @@ import { ErrorDetails } from "./status";
 const ROWS = ["Reaching the camera", "Receiving video", "Playing in this browser"];
 // Failures that stop the check before the camera is reached, and those in the
 // browser's own playback. Any other failure means no video arrived.
-const REACH: readonly string[] = ["authentication_failed", "camera_unreachable", "camera_tls_failed", "source_credentials_unavailable", "destination_denied", "address_unavailable", "identity_unverified", "duplicate_camera", "capacity_exceeded", "camera_busy", "signaling_failed"];
+const REACH: readonly string[] = ["authentication_failed", "camera_unreachable", "source_credentials_unavailable", "destination_denied", "address_unavailable", "identity_unverified", "duplicate_camera", "capacity_exceeded", "camera_busy", "signaling_failed"];
 const PLAY: readonly string[] = ["media_connection_failed", "playback_evidence_unavailable", "playback_evidence_insufficient"];
 
 /**

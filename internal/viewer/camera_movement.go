@@ -83,6 +83,29 @@ func (s *CameraService) Move(ctx context.Context, id cs.CameraID, direction api.
 }
 
 func (s *CameraService) runMotion(ctx context.Context, id cs.CameraID, device config.ControlDeviceKey, revision api.CatalogRevision, mover CameraMover, binding config.MovementBinding, direction api.MoveDirection, proof config.MovementDevice) error {
+	if binding.InvertPan {
+		switch direction {
+		case api.MoveLeft:
+			direction = api.MoveRight
+		case api.MoveRight:
+			direction = api.MoveLeft
+		}
+	}
+	return s.runControl(ctx, id, device, revision, binding, proof, func(ctx context.Context) (config.MovementDevice, error) {
+		if verifier, ok := mover.(movementVerifier); ok {
+			operated, err := verifier.NudgeVerified(ctx, binding.Connection, direction, proof)
+			return operated, safeError(err)
+		}
+		if proof.Identity != "" {
+			return config.MovementDevice{}, cs.NewError(cs.CodeUnsupported, nil)
+		}
+		return config.MovementDevice{}, safeError(mover.Nudge(ctx, binding.Connection, direction))
+	})
+}
+
+// runControl owns the physical motion slot through the adapter's Stop and
+// observes the same fences for nudges and any other operation on that slot.
+func (s *CameraService) runControl(ctx context.Context, id cs.CameraID, device config.ControlDeviceKey, revision api.CatalogRevision, binding config.MovementBinding, proof config.MovementDevice, run func(context.Context) (config.MovementDevice, error)) error {
 	s.mu.Lock()
 	state := s.catalogState.Load()
 	current := state.deviceKeys[id]
@@ -127,34 +150,24 @@ func (s *CameraService) runMotion(ctx context.Context, id cs.CameraID, device co
 
 	ctx, cancel := context.WithTimeout(ctx, min(s.timeout, 6*time.Second))
 	defer cancel()
-	if binding.InvertPan {
-		switch direction {
-		case api.MoveLeft:
-			direction = api.MoveRight
-		case api.MoveRight:
-			direction = api.MoveLeft
+	operated, result = run(ctx)
+	if operated.Identity != "" && !proof.Accepts(operated) {
+		s.mu.Lock()
+		if binding.Revision != "" {
+			s.staleMovement[id] = binding.Revision
 		}
+		s.mu.Unlock()
+		return api.ManagementFailure(api.CodeRevisionConflict)
 	}
-	if verifier, ok := mover.(movementVerifier); ok {
-		operated, result = verifier.NudgeVerified(ctx, binding.Connection, direction, proof)
-		if operated.Identity != "" && !proof.Accepts(operated) {
-			s.mu.Lock()
-			if binding.Revision != "" {
-				s.staleMovement[id] = binding.Revision
-			}
-			s.mu.Unlock()
-			return api.ManagementFailure(api.CodeRevisionConflict)
-		}
-	} else if proof.Identity != "" {
-		return cs.NewError(cs.CodeUnsupported, nil)
-	} else {
-		result = mover.Nudge(ctx, binding.Connection, direction)
-	}
-	return safeError(result)
+	return result
 }
 
 func (s *CameraService) motionBusy(key config.ControlDeviceKey) bool {
-	return s.controlEdits[key] || s.movement.active[key] || s.uncertainMotion[key] != nil
+	return s.deviceWorkInFlight(key) || s.uncertainMotion[key] != nil
+}
+
+func (s *CameraService) deviceWorkInFlight(key config.ControlDeviceKey) bool {
+	return s.controlEdits[key] || s.movement.active[key]
 }
 
 func (s *CameraService) recoverMotion(ctx context.Context, key config.ControlDeviceKey, binding config.MovementBinding, observed config.MovementDevice, verifier movementVerifier) error {
@@ -169,7 +182,7 @@ func (s *CameraService) recoverMotion(ctx context.Context, key config.ControlDev
 		return cs.NewError(cs.CodeCleanupIncomplete, nil)
 	}
 	for alias, blocked := range s.uncertainMotion {
-		if blocked == previous && (s.controlEdits[alias] || s.movement.active[alias]) {
+		if blocked == previous && s.deviceWorkInFlight(alias) {
 			s.mu.Unlock()
 			return cs.NewError(cs.CodeCleanupIncomplete, nil)
 		}

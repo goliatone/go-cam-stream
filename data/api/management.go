@@ -44,18 +44,10 @@ type CatalogRevision struct {
 	Generation   uint64 `json:"generation"`
 }
 type Capabilities struct {
-	CanManageCameras    bool                     `json:"can_manage_cameras"`
-	RecoveryScope       string                   `json:"recovery_scope"`
-	RuntimeEpoch        string                   `json:"runtime_epoch"`
-	PlaybackConnections []PlaybackConnectionType `json:"playback_connections,omitempty"`
+	CanManageCameras bool   `json:"can_manage_cameras"`
+	RecoveryScope    string `json:"recovery_scope"`
+	RuntimeEpoch     string `json:"runtime_epoch"`
 }
-
-type PlaybackConnectionType string
-
-const (
-	PlaybackRTSP PlaybackConnectionType = "rtsp"
-	PlaybackKasa PlaybackConnectionType = "kasa"
-)
 
 type CameraFeatureState string
 
@@ -88,13 +80,10 @@ func (Credentials) String() string   { return "[credentials redacted]" }
 func (Credentials) GoString() string { return "[credentials redacted]" }
 
 type DraftInput struct {
-	ConnectionType PlaybackConnectionType `json:"connection_type,omitempty"`
-	Name           string                 `json:"name"`
-	Endpoint       string                 `json:"endpoint"`
-	Host           string                 `json:"host,omitempty"`
-	Port           uint16                 `json:"port,omitempty"`
-	Authentication AuthenticationMode     `json:"authentication"`
-	Credentials    *Credentials           `json:"credentials,omitempty"`
+	Name           string             `json:"name"`
+	Endpoint       string             `json:"endpoint"`
+	Authentication AuthenticationMode `json:"authentication"`
+	Credentials    *Credentials       `json:"credentials,omitempty"`
 }
 
 func (DraftInput) String() string   { return "[draft input redacted]" }
@@ -113,8 +102,6 @@ type CredentialDraftRequest struct {
 	CameraID    string      `json:"camera_id"`
 	Credentials Credentials `json:"credentials"`
 	Endpoint    string      `json:"endpoint,omitempty"`
-	Host        string      `json:"host,omitempty"`
-	Port        uint16      `json:"port,omitempty"`
 }
 
 func (CredentialDraftRequest) String() string   { return "[credential draft redacted]" }
@@ -162,22 +149,21 @@ const (
 )
 
 type DraftReview struct {
-	ConnectionType     PlaybackConnectionType `json:"connection_type,omitempty"`
-	ID                 string                 `json:"id"`
-	CandidateID        string                 `json:"candidate_id"`
-	Revision           uint64                 `json:"revision"`
-	RuntimeEpoch       string                 `json:"runtime_epoch"`
-	ExpiresAt          time.Time              `json:"expires_at"`
-	Name               string                 `json:"name"`
-	Endpoint           string                 `json:"endpoint"`
-	Authentication     AuthenticationMode     `json:"authentication"`
-	CredentialsPresent bool                   `json:"credentials_present"`
-	DialAddress        string                 `json:"dial_address,omitempty"`
-	Warnings           []DraftWarning         `json:"warnings"`
-	State              DraftState             `json:"state"`
-	Test               *TestResult            `json:"test,omitempty"`
-	CredentialUpdate   bool                   `json:"credential_update,omitempty"` // a saved camera's connection change
-	Fenced             bool                   `json:"fenced,omitempty"`            // holds the camera's admission fence
+	ID                 string             `json:"id"`
+	CandidateID        string             `json:"candidate_id"`
+	Revision           uint64             `json:"revision"`
+	RuntimeEpoch       string             `json:"runtime_epoch"`
+	ExpiresAt          time.Time          `json:"expires_at"`
+	Name               string             `json:"name"`
+	Endpoint           string             `json:"endpoint"`
+	Authentication     AuthenticationMode `json:"authentication"`
+	CredentialsPresent bool               `json:"credentials_present"`
+	DialAddress        string             `json:"dial_address,omitempty"`
+	Warnings           []DraftWarning     `json:"warnings"`
+	State              DraftState         `json:"state"`
+	Test               *TestResult        `json:"test,omitempty"`
+	CredentialUpdate   bool               `json:"credential_update,omitempty"` // a saved camera's connection change
+	Fenced             bool               `json:"fenced,omitempty"`            // holds the camera's admission fence
 }
 type TestStage string
 
@@ -242,16 +228,17 @@ type SaveCameraResponse struct {
 	CredentialsUpdated bool            `json:"credentials_updated,omitempty"`
 }
 
-// CameraSettings is readable only by the manager who created the camera. The
-// endpoint is the saved address as entered, never with credentials.
+// CameraSettings returns a revision for removal. Saved connection details are
+// only available to the manager who created a dashboard camera.
 type CameraSettings struct {
-	ConnectionType  PlaybackConnectionType `json:"connection_type,omitempty"`
-	CameraID        string                 `json:"camera_id"`
-	Name            string                 `json:"name"`
-	Endpoint        string                 `json:"endpoint"`
-	DialAddress     string                 `json:"dial_address"`
-	Authentication  AuthenticationMode     `json:"authentication"`
-	CatalogRevision CatalogRevision        `json:"catalog_revision"`
+	ActiveViewers    *int               `json:"active_viewers,omitempty"`
+	ConfiguredInYAML bool               `json:"configured_in_yaml,omitempty"`
+	CameraID         string             `json:"camera_id"`
+	Name             string             `json:"name"`
+	Endpoint         string             `json:"endpoint"`
+	DialAddress      string             `json:"dial_address,omitempty"`
+	Authentication   AuthenticationMode `json:"authentication,omitempty"`
+	CatalogRevision  CatalogRevision    `json:"catalog_revision"`
 }
 
 // The route names the camera; bodies carry no camera ID.

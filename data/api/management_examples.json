@@ -831,5 +831,94 @@
         "removed": true
       }
     }
+  },
+  "viewpoint_list": {
+    "type": "ViewpointList",
+    "value": {
+      "viewpoints": [
+        {
+          "id": "7e580cc2da3b45aeb1018467ec6c6f77",
+          "name": "Porch",
+          "managed": true
+        },
+        {
+          "id": "vendor-ref",
+          "name": "Gate",
+          "managed": false
+        }
+      ],
+      "catalog_revision": {
+        "runtime_epoch": "epoch-fixture",
+        "generation": 3
+      },
+      "revision": 1,
+      "capacity": 8,
+      "can_manage": true
+    }
+  },
+  "viewpoint_pending": {
+    "type": "ViewpointList",
+    "value": {
+      "viewpoints": [],
+      "catalog_revision": {
+        "runtime_epoch": "epoch-fixture",
+        "generation": 3
+      },
+      "revision": 1,
+      "capacity": 8,
+      "can_manage": true,
+      "pending": {
+        "runtime_epoch": "epoch-fixture",
+        "operation_key": "0123456789abcdef0123456789abcdef"
+      }
+    }
+  },
+  "viewpoint_save": {
+    "type": "SaveViewpointRequest",
+    "value": {
+      "runtime_epoch": "epoch-fixture",
+      "operation_key": "0123456789abcdef0123456789abcdef",
+      "catalog_revision": {
+        "runtime_epoch": "epoch-fixture",
+        "generation": 3
+      },
+      "expected_revision": 1,
+      "name": "Porch"
+    }
+  },
+  "viewpoint_recall": {
+    "type": "ViewpointAction",
+    "value": {
+      "runtime_epoch": "epoch-fixture",
+      "operation_key": "0123456789abcdef0123456789abcdef",
+      "catalog_revision": {
+        "runtime_epoch": "epoch-fixture",
+        "generation": 3
+      }
+    }
+  },
+  "viewpoint_remove": {
+    "type": "ViewpointMutation",
+    "value": {
+      "runtime_epoch": "epoch-fixture",
+      "operation_key": "0123456789abcdef0123456789abcdef",
+      "catalog_revision": {
+        "runtime_epoch": "epoch-fixture",
+        "generation": 3
+      },
+      "expected_revision": 1
+    }
+  },
+  "viewpoint_removed": {
+    "type": "ViewpointChange",
+    "value": {
+      "viewpoint": {
+        "id": "7e580cc2da3b45aeb1018467ec6c6f77",
+        "name": "Porch",
+        "managed": true
+      },
+      "removed": true,
+      "revision": 2
+    }
   }
 }

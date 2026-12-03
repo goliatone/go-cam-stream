@@ -12,6 +12,7 @@ import (
 	"github.com/goliatone/go-cam-stream/config"
 	"github.com/goliatone/go-cam-stream/data/api"
 	cs "github.com/goliatone/go-cam-stream/pkg/camstream"
+	"github.com/goliatone/go-cam-stream/pkg/camstream/strategies/rtsp"
 )
 
 var _ CameraManagement = (*CameraManagementService)(nil)
@@ -28,8 +29,9 @@ type pendingCameraSave struct {
 	catalog           ManagedCatalog
 	merged            config.Catalog
 	revision          api.CatalogRevision
+	metadataOnly      bool
 	promoted          bool
-	oldSource         cs.SourceKey
+	oldSources        []cs.SourceKey
 	releaseAdmission  func()
 }
 
@@ -58,12 +60,9 @@ func copyManagedCatalog(m ManagedCatalog) ManagedCatalog {
 // Legacy RTSP records keep their original encoding.
 func (d *cameraDraft) playbackRecord() ManagedRecord {
 	id := cs.CameraID(d.review.CandidateID)
-	record := ManagedRecord{ID: id, PhysicalID: cs.PhysicalCameraID(id), Name: d.review.Name,
+	return ManagedRecord{ID: id, PhysicalID: cs.PhysicalCameraID(id), Name: d.review.Name,
 		Binding: d.binding, Path: d.address.Path, Query: d.address.Query}
-	if d.review.ConnectionType != api.PlaybackRTSP {
-		record.ConnectionType = d.review.ConnectionType
-	}
-	return record
+
 }
 
 func (d *cameraDraft) applyPlaybackEdit(record ManagedRecord) (ManagedRecord, error) {
@@ -112,16 +111,22 @@ func (s *CameraManagementService) InitializeManagedState(ctx context.Context, st
 			managed.Destroy()
 		}
 	}()
-	for _, record := range managed.Cameras {
-		if !s.supportsPlayback(record.ConnectionType) {
-			return cs.NewError(cs.CodeUnsupported, nil)
+	if len(managed.Cameras) != 0 && !s.options.Core.SupportsStrategy(rtsp.ID) {
+		return cs.NewError(cs.CodeUnsupported, nil)
+	}
+	base := s.options.Base
+	if prepare := s.options.PrepareBase; prepare != nil {
+		base, err = prepare(ctx, managed.RemovedStartup)
+		if err != nil {
+			return err
 		}
 	}
-	bindings, err := s.resolveBaseBindings(ctx)
-	if err != nil && len(managed.Cameras) > 0 {
+	// Unresolvable YAML cameras still need to be listed so managers can remove them.
+	bindings, err := s.resolveBaseBindings(ctx, managed.startupCatalog(base).Cameras, false)
+	if err != nil {
 		return err
 	}
-	merged, err := MergeManagedCatalog(ctx, s.options.Base, managed, bindings, s.options.MaxSources)
+	merged, err := MergeManagedCatalog(ctx, base, managed, bindings, s.options.MaxSources)
 	if err != nil {
 		return err
 	}
@@ -131,7 +136,7 @@ func (s *CameraManagementService) InitializeManagedState(ctx context.Context, st
 			return err
 		}
 	}
-	if err = s.options.Viewer.PublishCatalog(merged, api.CatalogRevision{RuntimeEpoch: s.epoch, Generation: 1}, s.options.Policy.Managers(), func() error { return s.options.Secrets.Publish(managed.Credentials) }); err != nil {
+	if err = s.options.Viewer.publishCatalog(merged, api.CatalogRevision{RuntimeEpoch: s.epoch, Generation: 1}, s.options.Policy.Managers(), catalogChange{initial: true}, func() error { return s.options.Secrets.Publish(managed.Credentials) }); err != nil {
 		return err
 	}
 	if len(repository) > 0 {
@@ -139,6 +144,7 @@ func (s *CameraManagementService) InitializeManagedState(ctx context.Context, st
 	}
 	s.durable.Destroy()
 	s.durable = managed
+	s.options.Base = base
 	s.stateRevision = state.Revision
 	s.identities = identities
 	keep = true
@@ -216,6 +222,7 @@ func (s *CameraManagementService) SaveCamera(ctx context.Context, r api.SaveCame
 	// against fresh base identities like a new camera.
 	rotation := draft != nil && draft.owner == principal(ctx) && draft.review.CredentialUpdate && !draft.addressChange
 	response, found, replayErr := s.replaySave(ctx, r)
+	startup := s.durable.startupCatalog(s.options.Base).Cameras
 	s.release()
 	if found {
 		return response, replayErr
@@ -231,7 +238,7 @@ func (s *CameraManagementService) SaveCamera(ctx context.Context, r api.SaveCame
 	var err error
 	observed := time.Now()
 	if !known && !rotation {
-		bindings, err = s.resolveBaseBindings(ctx)
+		bindings, err = s.resolveBaseBindings(ctx, startup, true)
 		if err != nil {
 			return api.SaveCameraResponse{}, err
 		}
@@ -346,7 +353,11 @@ func (s *CameraManagementService) SaveCamera(ctx context.Context, r api.SaveCame
 		}
 		pending := &pendingCameraSave{owner: d.owner, key: r.OperationKey, draft: d.review.ID, kind: api.OperationSave, state: ManagedState{Revision: s.stateRevision + 1, CommitID: randomManagementID(), Payload: body}, catalog: next, merged: merged, revision: revision, change: change}
 		if d.review.CredentialUpdate {
-			pending.releaseAdmission, pending.oldSource, e = s.prepareCredentialUpdate(ctx, d, previous)
+			var oldSource cs.SourceKey
+			pending.releaseAdmission, oldSource, e = s.prepareCredentialUpdate(ctx, d, previous)
+			if oldSource != "" {
+				pending.oldSources = []cs.SourceKey{oldSource}
+			}
 			if e != nil {
 				clear(body)
 				return nil, e
@@ -384,6 +395,10 @@ func (s *CameraManagementService) publishSave() error {
 	if p == nil {
 		return nil
 	}
+	if p.metadataOnly {
+		s.publishManagedState(p)
+		return nil
+	}
 	var d *cameraDraft
 	if p.kind == api.OperationSave {
 		if d = s.drafts[p.draft]; d == nil {
@@ -394,13 +409,20 @@ func (s *CameraManagementService) publishSave() error {
 		if err := s.options.Secrets.Publish(p.catalog.Credentials); err != nil {
 			return err
 		}
-		if p.oldSource != "" {
-			if err := s.options.Core.DiscardPreparedSource(p.oldSource); err != nil {
+		for _, source := range p.oldSources {
+			if err := s.options.Core.DiscardPreparedSource(source); err != nil {
 				return err
 			}
 		}
 		if p.change.remove {
-			s.identities.Forget(string(p.change.camera))
+			camera := s.options.Viewer.catalogState.Load().cameras[p.change.camera]
+			if camera.ManagedOwner != "" {
+				s.identities.Forget(string(p.change.camera))
+			} else if physical := camera.Camera.PhysicalID; !slices.ContainsFunc(p.merged.Cameras, func(other config.CatalogCamera) bool {
+				return other.Camera.PhysicalID == physical
+			}) {
+				s.identities.Forget(string(physical))
+			}
 		}
 		if d != nil && !p.promoted && (p.change.camera == "" || p.change.address) {
 			promote := s.identities.Promote
@@ -416,11 +438,7 @@ func (s *CameraManagementService) publishSave() error {
 	}); err != nil {
 		return err
 	}
-	s.durable.Destroy()
-	s.durable = p.catalog
-	s.stateRevision = p.state.Revision
-	clear(p.state.Payload)
-	s.pendingSave = nil
+	s.publishManagedState(p)
 	if p.kind == api.OperationMovementSave {
 		s.discardMovementDraft(p.draft)
 	}
@@ -437,6 +455,14 @@ func (s *CameraManagementService) publishSave() error {
 	}
 	return nil
 }
+func (s *CameraManagementService) publishManagedState(p *pendingCameraSave) {
+	s.durable.Destroy()
+	s.durable = p.catalog
+	s.stateRevision = p.state.Revision
+	clear(p.state.Payload)
+	s.pendingSave = nil
+}
+
 func (s *CameraManagementService) abandonSave() {
 	p := s.pendingSave
 	if p == nil {
@@ -482,6 +508,9 @@ func (s *CameraManagementService) recoverSave(ctx context.Context) error {
 		if err = s.publishSave(); err != nil {
 			return unknownSave()
 		}
+		if p.metadataOnly {
+			return nil
+		}
 		if p.kind == api.OperationSave {
 			record, e := s.savedCamera(WithPrincipal(ctx, p.owner), p.key)
 			if e != nil || record == nil {
@@ -496,6 +525,9 @@ func (s *CameraManagementService) recoverSave(ctx context.Context) error {
 		resultErr = storageFailure()
 	} else {
 		return unknownSave()
+	}
+	if p.metadataOnly {
+		return nil
 	}
 	s.opMu.Lock()
 	if op := s.operations[p.owner+"\x00"+p.key]; op != nil {

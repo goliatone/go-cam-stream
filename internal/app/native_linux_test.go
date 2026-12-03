@@ -210,7 +210,7 @@ func TestT09NativePeers(t *testing.T) {
 			t.Fatal("viewer fault isolation")
 		}
 		t.Log("viewer_fault_isolated")
-		killWorker("comment=ec70-001")
+		killWorker("comment=rtsp-room-001")
 		time.Sleep(12 * time.Second)
 		stopped = peers[2].packets.Load()
 		baseline = peers[1].packets.Load()

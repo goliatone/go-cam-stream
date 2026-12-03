@@ -73,11 +73,11 @@ class DevPortTests(unittest.TestCase):
     def test_local_profile_loads_credentials_at_launch_and_preserves_config(self):
         directory = self.root / ".cache/dev"
         directory.mkdir(parents=True)
-        profile = directory / "ec70.profile.yaml"
+        profile = directory / "rtsp-room.profile.yaml"
         profile.write_text("listen: 127.0.0.1:8081\n")
-        (directory / "ec70.env").write_text("export TEST_PROFILE_SECRET='dummy $& value'\n")
+        (directory / "rtsp-room.env").write_text("export TEST_PROFILE_SECRET='dummy $& value'\n")
 
-        result = self.task("--local-profile", "ec70", "8087", platform="Darwin", trace=True)
+        result = self.task("--local-profile", "rtsp-room", "8087", platform="Darwin", trace=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("PROFILE_ENV:loaded\n", result.stdout)
         self.assertIn("PORT:8087\nMEDIA:auto\n", result.stdout)
@@ -91,13 +91,13 @@ class DevPortTests(unittest.TestCase):
         self.assertNotIn("PROFILE_ENV:loaded", result.stdout)
         self.assertEqual(profile.read_text(), "listen: 127.0.0.1:8081\n")
 
-        result = self.task("--local-profile=ec70", "--reuse-build", platform="Darwin")
+        result = self.task("--local-profile=rtsp-room", "--reuse-build", platform="Darwin")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("BUILD", result.stdout)
         self.assertIn("PROFILE_ENV:loaded\n", result.stdout)
 
         (self.root / "bin/camstream-dev").unlink()
-        result = self.task("--local-profile=ec70", "--reuse-build", platform="Darwin")
+        result = self.task("--local-profile=rtsp-room", "--reuse-build", platform="Darwin")
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("Run ./taskfile dev:build first", result.stderr)
         self.assertNotIn("BUILD", result.stdout)
@@ -116,11 +116,11 @@ class DevPortTests(unittest.TestCase):
     def test_invalid_profile_env_does_not_print_secret_or_start_server(self):
         directory = self.root / ".cache/dev"
         directory.mkdir(parents=True)
-        (directory / "ec70.profile.yaml").touch()
-        (directory / "ec70.env").write_text("export TEST_PROFILE_SECRET=('dummy secret') )\n")
-        result = self.task("--local-profile=ec70", trace=True)
+        (directory / "rtsp-room.profile.yaml").touch()
+        (directory / "rtsp-room.env").write_text("export TEST_PROFILE_SECRET=('dummy secret') )\n")
+        result = self.task("--local-profile=rtsp-room", trace=True)
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn("Could not load .cache/dev/ec70.env", result.stderr)
+        self.assertIn("Could not load .cache/dev/rtsp-room.env", result.stderr)
         self.assertNotIn("dummy secret", result.stderr)
         self.assertNotIn("ARGS:serve", result.stdout)
 

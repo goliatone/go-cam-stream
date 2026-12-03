@@ -30,8 +30,7 @@ are never automatically retried. Results are JSON; errors are sanitized JSON on
 stderr with nonzero exit status. Failed diagnostic checks retain their result on
 stdout and also fail the command. Offline validation reads only startup config.
 
-`camstream serve --config FILE` composes the default EC70 and RTSP strategies,
-their Kasa and RTSP encoders, environment secret resolver, pinned go2rtc backend,
+`camstream serve --config FILE` composes the RTSP strategy and encoder, environment secret resolver, pinned go2rtc backend,
 public coordinator, application policy,
 owned command bus and minimal go-admin operator module. HTTP and admin actions
 share the same service-backed commands. No database, global command dispatcher,
@@ -81,7 +80,7 @@ startup. A process supervisor still owns descendant cleanup on abrupt exit.
 Validation uses real loopback HTTPS, package CSRF, owned commands and a synthetic
 Serve equivalent. Linux tests additionally exercise pinned go2rtc, separate CLI
 processes, worker faults and SIGKILL/restart with an external media peer. They do
-not establish EC70 or Raspberry Pi acceptance. The opt-in `TestT09Tailnet` runs on
+leave Raspberry Pi acceptance open. The opt-in `TestT09Tailnet` runs on
 a separate enrolled client with `CAMSTREAM_T09_ORIGIN=https://HOST.ts.net`; set
 `CAMSTREAM_T09_MEDIA=1`, `CAMSTREAM_T09_PROTOCOL=udp` (or `tcp`),
 `CAMSTREAM_T09_CLIENT_IP` and `CAMSTREAM_T09_SERVER_IP` for four controlled viewers.
@@ -121,7 +120,7 @@ their isolated loopback network is shared. No host ports are published. Producti
 exec inputs stay disabled; only the separate synthetic origins run FFmpeg. The
 smoke checks sharing, profile conflicts, final-close/reopen, source fault latching,
 same-profile operator recovery after upstream repair, unrelated-camera survival,
-authorization and safe responses. Synthetic Kasa checks auth routing/failure only.
+authorization and safe responses.
 This command does not run a desktop browser, native installation, real Serve or
 hardware validation; those evidence boundaries remain separate.
 

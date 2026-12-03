@@ -14,12 +14,44 @@ import (
 type AddressLookup func(context.Context, string) ([]netip.Addr, error)
 
 func resolveBinding(ctx context.Context, p *ManagementPolicy, lookup AddressLookup, host string, port uint16) (AddressBinding, error) {
+	lookupHost := host
+	if strings.EqualFold(strings.TrimSuffix(host, "."), "localhost") {
+		lookupHost = "127.0.0.1"
+	}
+	addresses, err := lookupCameraAddresses(ctx, lookup, lookupHost)
+	if err != nil {
+		return AddressBinding{}, err
+	}
+	if len(addresses) > maxManagedAddresses {
+		return AddressBinding{}, api.ManagementFailure(api.CodeAddressUnavailable)
+	}
+	for _, addr := range addresses {
+		if !p.AllowsAddress(addr) {
+			return AddressBinding{}, api.ManagementFailure(api.CodeDestinationDenied)
+		}
+	}
+	return addressBinding(host, port, addresses), nil
+}
+
+// Startup YAML is trusted configuration. Observe its possible endpoints for
+// identity comparison independently of the policy for new managed cameras.
+func resolveStartupBinding(ctx context.Context, lookup AddressLookup, host string, port uint16) (AddressBinding, error) {
+	addresses, err := lookupCameraAddresses(ctx, lookup, host)
+	if err != nil {
+		return AddressBinding{}, err
+	}
+	addresses = slices.DeleteFunc(addresses, func(addr netip.Addr) bool { return !isCameraAddress(addr) })
+	if len(addresses) == 0 {
+		return AddressBinding{}, api.ManagementFailure(api.CodeAddressUnavailable)
+	}
+	return addressBinding(host, port, addresses), nil
+}
+
+func lookupCameraAddresses(ctx context.Context, lookup AddressLookup, host string) ([]netip.Addr, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	var addresses []netip.Addr
-	if strings.EqualFold(strings.TrimSuffix(host, "."), "localhost") {
-		addresses = []netip.Addr{netip.MustParseAddr("127.0.0.1")}
-	} else if literal, err := netip.ParseAddr(host); err == nil {
+	if literal, err := netip.ParseAddr(host); err == nil {
 		addresses = []netip.Addr{literal}
 	} else {
 		if lookup == nil {
@@ -30,18 +62,21 @@ func resolveBinding(ctx context.Context, p *ManagementPolicy, lookup AddressLook
 		var err error
 		addresses, err = lookup(ctx, host)
 		if err != nil {
-			return AddressBinding{}, api.ManagementFailure(api.CodeAddressUnavailable)
+			return nil, api.ManagementFailure(api.CodeAddressUnavailable)
 		}
 	}
-	if ctx.Err() != nil || len(addresses) == 0 || len(addresses) > 16 {
-		return AddressBinding{}, api.ManagementFailure(api.CodeAddressUnavailable)
+	if ctx.Err() != nil || len(addresses) == 0 {
+		return nil, api.ManagementFailure(api.CodeAddressUnavailable)
 	}
+	// A host-supplied resolver can reuse its result. Own it before normalizing.
+	addresses = slices.Clone(addresses)
 	for j, addr := range addresses {
 		addresses[j] = addr.Unmap()
-		if !p.AllowsAddress(addresses[j]) {
-			return AddressBinding{}, api.ManagementFailure(api.CodeDestinationDenied)
-		}
 	}
+	return addresses, nil
+}
+
+func addressBinding(host string, port uint16, addresses []netip.Addr) AddressBinding {
 	slices.SortFunc(addresses, func(a, b netip.Addr) int {
 		if a.Is4() != b.Is4() {
 			if a.Is4() {
@@ -56,5 +91,5 @@ func resolveBinding(ctx context.Context, p *ManagementPolicy, lookup AddressLook
 	for _, addr := range addresses {
 		out.Addresses = append(out.Addresses, addr.String())
 	}
-	return out, nil
+	return out
 }

@@ -13,12 +13,12 @@ import (
 
 	"github.com/goliatone/go-cam-stream/config"
 	cs "github.com/goliatone/go-cam-stream/pkg/camstream"
-	"github.com/goliatone/go-cam-stream/pkg/camstream/strategies/ec70"
+	"github.com/goliatone/go-cam-stream/pkg/camstream/strategies/rtsp"
 )
 
 func example(t *testing.T) config.Config {
 	t.Helper()
-	raw, err := config.Load(context.Background(), "testdata/ec70.yaml")
+	raw, err := config.Load(context.Background(), "testdata/rtsp-rooms.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,18 +29,18 @@ func TestExampleOfflinePreparationAndNormalizedAliases(t *testing.T) {
 	raw.Backend.RuntimeDir = filepath.Join(t.TempDir(), "not-created")
 	alias := raw.Cameras[0]
 	alias.ID = "room1-alias"
-	alias.Config = map[string]any{"host": "CAMERA.example.", "username_ref": "env://KASA_USERNAME", "password_ref": "env://KASA_PASSWORD"}
+	alias.Config = map[string]any{"host": "CAMERA.example.", "username_ref": "env://ROOM_USERNAME", "password_ref": "env://ROOM_PASSWORD", "profiles": []map[string]any{{"id": "default", "path": "/stream1"}}}
 	raw.Cameras[0].Config["host"] = "camera.example"
 	raw.Cameras = append(raw.Cameras, alias)
-	catalog, err := config.Prepare(context.Background(), raw, config.EC70Provider())
+	catalog, err := config.Prepare(context.Background(), raw, config.RTSPProvider())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(catalog.Cameras) != 6 || catalog.Cameras[0].Sources["default"] != catalog.Cameras[5].Sources["default"] {
 		t.Fatal("catalog or normalized alias identity")
 	}
-	typed, ok := catalog.Cameras[0].Camera.Config.(ec70.Config)
-	if !ok || typed.UsernameRef.URI() != "env://KASA_USERNAME" {
+	typed, ok := catalog.Cameras[0].Camera.Config.(rtsp.Config)
+	if !ok || typed.UsernameRef.URI() != "env://ROOM_USERNAME" {
 		t.Fatal("typed unresolved binding")
 	}
 	if _, err = os.Stat(raw.Backend.RuntimeDir); !os.IsNotExist(err) {
@@ -84,7 +84,7 @@ func TestRejectsInvalidCatalogAndCapacity(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			raw := example(t)
 			change(&raw)
-			_, err := config.Prepare(context.Background(), raw, config.EC70Provider())
+			_, err := config.Prepare(context.Background(), raw, config.RTSPProvider())
 			if cs.DescribeError(err).Code != cs.CodeInvalidArgument {
 				t.Fatal(err)
 			}

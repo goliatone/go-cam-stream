@@ -15,7 +15,6 @@ import (
 	"github.com/goliatone/go-cam-stream/internal/viewer"
 	cs "github.com/goliatone/go-cam-stream/pkg/camstream"
 	"github.com/goliatone/go-cam-stream/pkg/camstream/backends/go2rtc"
-	"github.com/goliatone/go-cam-stream/pkg/camstream/backends/go2rtc/kasa"
 	rtspencoder "github.com/goliatone/go-cam-stream/pkg/camstream/backends/go2rtc/rtsp"
 	rtspstrategy "github.com/goliatone/go-cam-stream/pkg/camstream/strategies/rtsp"
 	"github.com/goliatone/go-secrets/providers/environment"
@@ -59,11 +58,11 @@ func newDevelopmentController(cfg config.Config, logger admin.Logger, opts Devel
 	if opts.FFmpeg != "" {
 		encoder = developmentSourceEncoder{base: encoder, ffmpeg: opts.FFmpeg, webcam: opts.WebcamDevice}
 	}
-	backend, err := go2rtc.New(bc, kasa.NewEncoder(resolver), encoder)
+	backend, err := go2rtc.New(bc, encoder)
 	if err != nil {
 		return nil, safe(err)
 	}
-	return New(cfg, Dependencies{Backend: backend, Runtime: backend, Providers: config.DefaultProviders(), VerifyClean: verify, Logger: logger, Secrets: resolver})
+	return newController(cfg, Dependencies{Backend: backend, Runtime: backend, Providers: config.DefaultProviders(), VerifyClean: verify, Logger: logger, Secrets: resolver}, prepareDevelopmentCatalog)
 }
 
 type developmentSourceEncoder struct {

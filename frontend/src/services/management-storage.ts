@@ -1,6 +1,8 @@
 import type { Capabilities, CatalogRevision, OperationKind, StreamRef } from "./contracts";
 import { ManagementFailure } from "./management-api";
 
+export type SetupPreset = "tapo-c260";
+
 export interface RecoveryRecord {
   scope: string;
   epoch: string;
@@ -14,6 +16,7 @@ export interface RecoveryRecord {
   catalog?: CatalogRevision;
   ref?: StreamRef;
   credentialUpdate?: true;
+  setupPreset?: SetupPreset | undefined;
 }
 export const RECOVERY_STORAGE_KEY = "camstream.camera-operation.v1";
 export const CREDENTIAL_RECOVERY_KEY = RECOVERY_STORAGE_KEY+".credentials";
@@ -24,6 +27,7 @@ export function recoveryRecord(record: RecoveryRecord): RecoveryRecord {
   return {scope:record.scope,epoch:record.epoch,key:record.key,kind:record.kind,expires:record.expires,
     ...(record.draft?{draft:record.draft}:{}),...(record.candidate?{candidate:record.candidate}:{}),...(record.test?{test:record.test}:{}),...(record.revision===undefined?{}:{revision:record.revision}),
     ...(record.catalog?{catalog:{runtime_epoch:record.catalog.runtime_epoch,generation:record.catalog.generation}}:{}),
+    ...(record.setupPreset==="tapo-c260"?{setupPreset:record.setupPreset}:{}),
     ...(record.ref?{ref:{camera_id:record.ref.camera_id,stream_id:record.ref.stream_id}}:{})};
 }
 export class RecoveryStorage {

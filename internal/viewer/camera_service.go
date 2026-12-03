@@ -114,13 +114,22 @@ func (s *CameraService) CreateSession(ctx context.Context, camera cs.CameraID, s
 	return out, nil
 }
 
-// beginSourceChange fences new sessions for one camera while its source is
-// replaced or retired. It fails while a session is being admitted.
 func (s *CameraService) beginSourceChange(camera cs.CameraID) (func(), error) {
+	return s.fenceCameraSource(camera, false)
+}
+
+// Retirement leaves any unconfirmed Stop in place for surviving device aliases.
+func (s *CameraService) beginCameraRetirement(camera cs.CameraID) (func(), error) {
+	return s.fenceCameraSource(camera, true)
+}
+
+// fenceCameraSource serializes playback admission and device work with a source mutation.
+func (s *CameraService) fenceCameraSource(camera cs.CameraID, retiring bool) (func(), error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	device := s.catalogState.Load().deviceKeys[camera]
-	if s.updating[camera] || s.admissions[camera] != 0 || s.motionBusy(device) || s.privacyBlocked[device] {
+	if s.updating[camera] || s.admissions[camera] != 0 || s.deviceWorkInFlight(device) ||
+		s.privacyBlocked[device] || (!retiring && s.uncertainMotion[device] != nil) {
 		return nil, cs.NewError(cs.CodeCameraBusy, nil)
 	}
 	s.updating[camera] = true
@@ -210,7 +219,7 @@ func diagnosticChecks(state cs.StreamState, err error) []api.DiagnosticCheck {
 		body := api.PublicError(err).Error
 		index := 0
 		if slices.Contains([]cs.ErrorCode{cs.CodeSourceUnavailable, cs.CodeAuthenticationFailed, cs.CodeCameraUnreachable,
-			cs.CodeCameraTLSFailed, cs.CodeCredentialsMissing, cs.CodeStreamUnavailable}, body.Code) {
+			cs.CodeCredentialsMissing, cs.CodeStreamUnavailable}, body.Code) {
 			index = 1
 		}
 		if body.Code == cs.CodeMediaFailed || body.Code == cs.CodeSignalingFailed {

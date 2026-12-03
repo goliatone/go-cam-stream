@@ -2,6 +2,7 @@ package viewer_test
 
 import (
 	"context"
+	"net"
 	"net/netip"
 	"path/filepath"
 	"sync"
@@ -40,6 +41,106 @@ func saveFixture(t *testing.T, configure ...func(*viewer.ManagementOptions)) (*v
 func testedDraft(t *testing.T, s *viewer.CameraManagementService, ctx context.Context) (api.DraftReview, api.SaveCameraRequest) {
 	t.Helper()
 	return testedSave(t, s, ctx, draftRequest(1), 2, 1)
+}
+
+func TestStartupObservesYAMLDNSIndependentlyOfManagedPolicy(t *testing.T) {
+	raw, err := config.Load(t.Context(), "../../config/testdata/mixed.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw.Cameras = raw.Cameras[2:]
+	raw.Cameras[0].Config["host"] = "yaml-camera.example"
+	raw.Access = []config.Access{{Login: "manager", Grants: []config.Grant{
+		{CameraID: "ip", Streams: []cs.StreamID{"default"}, View: true},
+	}}}
+	base, err := config.Prepare(t.Context(), raw, config.DefaultProviders()...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, ctx, store := saveFixture(t)
+	input := draftRequest(1)
+	input.Endpoint = "rtsp://192.168.1.21:8554/camera"
+	savedCamera(t, s, ctx, input, 2, 1)
+	state, err := store.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer clear(state.Payload)
+
+	t.Run("known overlap", func(t *testing.T) {
+		fresh, actor, _ := managementFixture(t, func(o *viewer.ManagementOptions) {
+			o.Base = base
+			o.Lookup = func(context.Context, string) ([]netip.Addr, error) {
+				return []netip.Addr{netip.MustParseAddr("192.168.1.21"), netip.MustParseAddr("192.0.2.9")}, nil
+			}
+		})
+		err := fresh.InitializeManagedState(actor, state)
+		if api.ManagementPublicError(err).Error.Code != string(api.CodeDuplicateCamera) {
+			t.Fatal("startup missed the shared address in the mixed DNS response", err)
+		}
+	})
+	t.Run("unresolved YAML remains removable", func(t *testing.T) {
+		var cameras *viewer.CameraService
+		fresh, actor, _ := managementFixture(t, func(o *viewer.ManagementOptions) {
+			cameras = o.Viewer
+			o.Base, o.Repository = base, store
+			o.Lookup = func(context.Context, string) ([]netip.Addr, error) {
+				return nil, &net.DNSError{IsNotFound: true}
+			}
+		})
+		if err := fresh.InitializeManagedState(actor, state); err != nil {
+			t.Fatal(err)
+		}
+		if !listed(t, cameras, actor, "ip") {
+			t.Fatal("the offline YAML camera disappeared before removal")
+		}
+		change, err := fresh.RemoveCamera(actor, "ip", api.RemoveCameraRequest{
+			Mutation: mutation(10), CatalogRevision: cameras.CatalogRevision(),
+		})
+		if err != nil || !change.Removed || listed(t, cameras, actor, "ip") {
+			t.Fatal("the unresolved camera could not be removed", change, err)
+		}
+	})
+}
+
+func TestStartupRequiresRTSPStrategyForManagedCameras(t *testing.T) {
+	source, ctx, store := saveFixture(t)
+	savedCamera(t, source, ctx, draftRequest(1), 2, 1)
+	state, err := store.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer clear(state.Payload)
+	core, err := cs.NewService(probeBackend{newBackend()}, cs.ServiceOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = core.Close(ctx) })
+	cameras, err := viewer.NewCameraService(core, config.Catalog{}, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy, err := viewer.NewManagementPolicy(config.Management{}, "installation")
+	if err != nil {
+		t.Fatal(err)
+	}
+	secrets := viewer.NewManagedSecrets(nil)
+	t.Cleanup(secrets.Close)
+	service, err := viewer.NewCameraManagementService(viewer.ManagementOptions{
+		Core: core, Viewer: cameras, Policy: policy, Secrets: secrets, Epoch: "restart",
+		CleanupTimeout: time.Second, MaxSources: 4,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = service.Close(ctx) })
+	assertCode(t, service.InitializeManagedState(ctx, state), cs.CodeUnsupported)
+	if cameras.CatalogRevision().RuntimeEpoch != "" {
+		t.Fatal("a failed initialization published a catalog")
+	}
+	if err = service.InitializeManagedState(ctx, viewer.ManagedState{}); err != nil {
+		t.Fatal("a host without managed RTSP cameras could not start", err)
+	}
 }
 
 func testedSave(t *testing.T, s *viewer.CameraManagementService, ctx context.Context, create api.CreateDraftRequest, testOperation int, generation uint64) (api.DraftReview, api.SaveCameraRequest) {

@@ -29,19 +29,6 @@ func NewDevelopment(cfg config.Config, logger admin.Logger, options ...Developme
 	cfg.Management.Enabled = true
 	cfg.Management.Principals = []string{developmentLogin}
 	cfg.Access = nil
-	catalog, err := config.Prepare(context.Background(), cfg, config.DefaultProviders()...)
-	if err != nil {
-		return nil, safe(err)
-	}
-	access := config.Access{Login: developmentLogin}
-	for _, camera := range catalog.Cameras {
-		streams := make([]cs.StreamID, 0, len(camera.Streams))
-		for _, stream := range camera.Streams {
-			streams = append(streams, stream.ID)
-		}
-		access.Grants = append(access.Grants, config.Grant{CameraID: camera.Camera.ID, Streams: streams, View: true, Diagnose: true, Reconnect: true})
-	}
-	cfg.Access = []config.Access{access}
 	var opts DevelopmentOptions
 	if len(options) > 0 {
 		opts = options[0]
@@ -68,6 +55,25 @@ func NewDevelopment(cfg config.Config, logger admin.Logger, options ...Developme
 		}
 	}
 	return controller, nil
+}
+
+// Only the development host synthesizes local grants. Do it for the effective
+// startup catalog, so an excluded camera contributes neither profiles nor grants.
+func prepareDevelopmentCatalog(ctx context.Context, cfg config.Config, providers ...config.Provider) (config.Catalog, error) {
+	catalog, err := config.Prepare(ctx, cfg, providers...)
+	if err != nil {
+		return config.Catalog{}, err
+	}
+	access := config.Access{Login: developmentLogin}
+	for _, camera := range catalog.Cameras {
+		streams := make([]cs.StreamID, 0, len(camera.Streams))
+		for _, stream := range camera.Streams {
+			streams = append(streams, stream.ID)
+		}
+		access.Grants = append(access.Grants, config.Grant{CameraID: camera.Camera.ID, Streams: streams, View: true, Diagnose: true, Reconnect: true})
+	}
+	catalog.Access = []config.Access{access}
+	return catalog, nil
 }
 
 // Validate the browser-facing boundary before adapting the request to the

@@ -14,7 +14,7 @@ import (
 	"github.com/goliatone/go-cam-stream/config"
 	"github.com/goliatone/go-cam-stream/data/api"
 	cs "github.com/goliatone/go-cam-stream/pkg/camstream"
-	"github.com/goliatone/go-cam-stream/pkg/camstream/strategies/ec70"
+	"github.com/goliatone/go-cam-stream/pkg/camstream/strategies/rtsp"
 )
 
 type privacyFixtureDriver struct {
@@ -120,7 +120,7 @@ func TestPrivacyFencesAliasPlaybackAndWorkersUntilAuthoritativeReadback(t *testi
 	for _, id := range []cs.CameraID{"room1", "alias", "room2"} {
 		raw.Access[0].Grants = append(raw.Access[0].Grants, config.Grant{CameraID: id, Streams: []cs.StreamID{"default"}, View: true})
 	}
-	catalog, err := config.Prepare(ctx, raw, config.EC70Provider())
+	catalog, err := config.Prepare(ctx, raw, config.RTSPProvider())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +135,7 @@ func TestPrivacyFencesAliasPlaybackAndWorkersUntilAuthoritativeReadback(t *testi
 	}
 	newHost := func(catalog config.Catalog) (*CameraService, *privacyFixtureBackend) {
 		backend := &privacyFixtureBackend{sessions: make(map[cs.SessionID]cs.SessionState)}
-		core, err := cs.NewService(backend, cs.ServiceOptions{}, ec70.Strategy{})
+		core, err := cs.NewService(backend, cs.ServiceOptions{}, rtsp.Strategy{})
 		if err != nil {
 			t.Fatal(err)
 		}

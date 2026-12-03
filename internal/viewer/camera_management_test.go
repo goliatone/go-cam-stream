@@ -14,7 +14,6 @@ import (
 	"github.com/goliatone/go-cam-stream/data/api"
 	"github.com/goliatone/go-cam-stream/internal/viewer"
 	cs "github.com/goliatone/go-cam-stream/pkg/camstream"
-	"github.com/goliatone/go-cam-stream/pkg/camstream/strategies/ec70"
 	"github.com/goliatone/go-cam-stream/pkg/camstream/strategies/rtsp"
 )
 
@@ -37,7 +36,7 @@ func (b probeBackend) RetireTransientSessions(_ context.Context, key cs.SourceKe
 func managementFixture(t *testing.T, configure ...func(*viewer.ManagementOptions)) (*viewer.CameraManagementService, context.Context, *testBackend) {
 	t.Helper()
 	backend := newBackend()
-	core, err := cs.NewService(probeBackend{backend}, cs.ServiceOptions{}, rtsp.Strategy{}, ec70.Strategy{})
+	core, err := cs.NewService(probeBackend{backend}, cs.ServiceOptions{}, rtsp.Strategy{})
 	if err != nil {
 		t.Fatal(err)
 	}

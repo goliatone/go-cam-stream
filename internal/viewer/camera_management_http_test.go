@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -15,9 +16,8 @@ import (
 	"github.com/goliatone/go-cam-stream/internal/viewer"
 )
 
-func TestManagementRegisteredHTTPWorkflow(t *testing.T) {
-	var cameras *viewer.CameraService
-	s, _, _ := saveFixture(t, func(o *viewer.ManagementOptions) { cameras = o.Viewer })
+func registeredManagementHandler(t *testing.T, cameras *viewer.CameraService, s *viewer.CameraManagementService) http.Handler {
+	t.Helper()
 	recovery, err := viewer.NewCameraRecoveryService(cameras, "epoch", func(ctx context.Context, ref api.StreamRef) (api.ReconnectResponse, error) {
 		return (viewer.ReconnectHandler{Service: cameras}).Run(ctx, viewer.Reconnect{CameraID: ref.CameraID, StreamID: ref.StreamID})
 	})
@@ -25,12 +25,12 @@ func TestManagementRegisteredHTTPWorkflow(t *testing.T) {
 		t.Fatal(err)
 	}
 	bus := admin.NewCommandBus(true)
-	defer bus.Close()
+	t.Cleanup(func() { bus.Close() })
 	registration, err := viewer.RegisterManagement(bus, s, recovery)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = registration.Close() }()
+	t.Cleanup(func() { _ = registration.Close() })
 	cfg, err := config.Load(context.Background(), "../../config/config.example.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -41,6 +41,13 @@ func TestManagementRegisteredHTTPWorkflow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return handler
+}
+
+func TestManagementRegisteredHTTPWorkflow(t *testing.T) {
+	var cameras *viewer.CameraService
+	s, _, _ := saveFixture(t, func(o *viewer.ManagementOptions) { cameras = o.Viewer })
+	handler := registeredManagementHandler(t, cameras, s)
 	token := ""
 	login := "manager"
 	request := func(method, path, body string) *httptest.ResponseRecorder {
@@ -234,5 +241,67 @@ func TestManagementRegisteredHTTPWorkflow(t *testing.T) {
 	}
 	if out = request("GET", "/api/cameras/"+saved.CameraID+"/settings", ""); out.Code != 403 {
 		t.Fatal("settings for a removed camera", out.Code, out.Body.String())
+	}
+}
+
+func TestViewpointRegisteredHTTPRecovery(t *testing.T) {
+	var cameras *viewer.CameraService
+	driver := &presetDriver{skipCreate: true}
+	s, _, _, id := viewpointFixture(t, driver, func(o *viewer.ManagementOptions) { cameras = o.Viewer })
+	handler := registeredManagementHandler(t, cameras, s)
+	token := ""
+	request := func(method, path string, body, result any, status int) {
+		t.Helper()
+		payload, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := httptest.NewRequest(method, "https://camera.test"+path, strings.NewReader(string(payload)))
+		r.RemoteAddr = "127.0.0.1:1234"
+		r.Header.Set(api.ServeLoginHeader, "manager")
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set(api.CSRFHeader, token)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, r)
+		if response.Code != status || json.Unmarshal(response.Body.Bytes(), result) != nil {
+			t.Fatalf("%s %s returned %d, expected %d: %s", method, path, response.Code, status, response.Body.String())
+		}
+	}
+	var csrf api.CSRFResponse
+	request("GET", api.CSRFPath, nil, &csrf, 200)
+	token = csrf.Token
+	base := "/api/cameras/" + string(id)
+	var list api.ViewpointList
+	request("GET", base+"/viewpoints", nil, &list, 200)
+	req := api.SaveViewpointRequest{ViewpointMutation: viewpointRequest(list, 30), Name: "Porch"}
+	var failure api.ManagementErrorResponse
+	request("POST", base+"/viewpoints", req, &failure, 503)
+	if failure.Error.Code != string(api.CodeSaveUnknown) || !failure.Error.Retryable {
+		t.Fatal("missing recovery response", failure)
+	}
+	driver.skipCreate, driver.noRead = false, false
+	request("POST", base+"/viewpoint-operations/resolve", req.Mutation, &failure, 409)
+	if failure.Error.Code != string(api.CodeViewpointNotApplied) || failure.Error.Retryable {
+		t.Fatal("expected terminal unapplied response", failure)
+	}
+
+	request("GET", base+"/viewpoints", nil, &list, 200)
+	driver.ackOverride = "different-token"
+	req.ViewpointMutation = viewpointRequest(list, 31)
+	request("POST", base+"/viewpoints", req, &failure, 409)
+	if failure.Error.Code != string(api.CodeViewpointUnverified) || failure.Error.Retryable {
+		t.Fatal("expected terminal unverified response", failure)
+	}
+
+	request("GET", base+"/viewpoints", nil, &list, 200)
+	if list.Pending != nil || len(list.Viewpoints) != 1 || list.Viewpoints[0].Managed {
+		t.Fatal("recovery left a fence or claimed ownership", list)
+	}
+	driver.ackOverride = ""
+	req.ViewpointMutation = viewpointRequest(list, 32)
+	var change api.ViewpointChange
+	request("POST", base+"/viewpoints", req, &change, 200)
+	if !change.Viewpoint.Managed || driver.created != 2 {
+		t.Fatal("an explicitly retried save failed", change)
 	}
 }

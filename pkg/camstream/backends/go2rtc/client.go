@@ -82,7 +82,7 @@ func (b *Backend) observe(ctx context.Context, w *worker) (observation, error) {
 // ingest worker owns its listener. Log text stays inside the adapter.
 func (b *Backend) ingestFailure(ctx context.Context, s *source, started time.Time) camstream.ErrorCode {
 	endpoint, err := url.Parse(s.input.URL)
-	if err != nil || (endpoint.Scheme != "rtsp" && endpoint.Scheme != "kasa") {
+	if err != nil || endpoint.Scheme != "rtsp" {
 		return camstream.CodeSourceUnavailable
 	}
 	logs, err := b.request(ctx, s.ingest, http.MethodGet, "/api/log", nil)
@@ -112,22 +112,8 @@ func classifyIngestFailure(logs []byte, endpoint *url.URL, startedMillis int64) 
 		if !ok {
 			continue
 		}
-		switch endpoint.Scheme {
-		case "rtsp":
-			if detail == "wrong user/pass" || detail == "user/pass not provided" {
-				return camstream.CodeAuthenticationFailed
-			}
-		case "kasa":
-			detail = kasaRequestFailure(detail, endpoint)
-			switch detail {
-			case "remote error: tls: handshake failure",
-				"remote error: tls: protocol version not supported",
-				"tls: first record does not look like a TLS handshake",
-				"net/http: TLS handshake timeout":
-				return camstream.CodeCameraTLSFailed
-			}
-		default:
-			continue
+		if detail == "wrong user/pass" || detail == "user/pass not provided" {
+			return camstream.CodeAuthenticationFailed
 		}
 		reason, matched := strings.CutPrefix(detail, "dial tcp "+endpoint.Host+": connect: ")
 		if matched {
@@ -138,23 +124,4 @@ func classifyIngestFailure(logs []byte, endpoint *url.URL, startedMillis int64) 
 		}
 	}
 	return camstream.CodeSourceUnavailable
-}
-
-// The pinned Kasa client rewrites its stream URL to HTTPS. Go's url.Error
-// includes that request URL, potentially with userinfo. Match its destination
-// and keep the URL and error text inside this adapter.
-func kasaRequestFailure(detail string, endpoint *url.URL) string {
-	request, ok := strings.CutPrefix(detail, `Get "`)
-	if !ok {
-		return ""
-	}
-	rawURL, reason, ok := strings.Cut(request, `": `)
-	if !ok {
-		return ""
-	}
-	target, err := url.Parse(rawURL)
-	if err != nil || target.Scheme != "https" || target.Host != endpoint.Host || target.EscapedPath() != endpoint.EscapedPath() || target.RawQuery != endpoint.RawQuery {
-		return ""
-	}
-	return reason
 }

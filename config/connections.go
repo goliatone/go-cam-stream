@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	cs "github.com/goliatone/go-cam-stream/pkg/camstream"
-	"github.com/goliatone/go-cam-stream/pkg/camstream/strategies/ec70"
 	"github.com/goliatone/go-cam-stream/pkg/camstream/strategies/rtsp"
 )
 
@@ -34,8 +33,6 @@ func ProjectPlayback(source cs.CameraConfig) PlaybackEndpoint {
 	switch cfg := source.(type) {
 	case rtsp.Config:
 		return PlaybackEndpoint{Strategy: rtsp.ID, Host: cfg.Host, Port: cfg.Port}
-	case ec70.Config:
-		return PlaybackEndpoint{Strategy: ec70.ID, Host: cfg.Host, Port: cfg.Port}
 	default:
 		return PlaybackEndpoint{}
 	}

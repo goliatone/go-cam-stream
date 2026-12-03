@@ -28,6 +28,9 @@ func PrepareManagedRollback(ctx context.Context, store ManagedStateRepository, t
 	}
 	defer catalog.Destroy()
 
+	if len(catalog.RemovedStartup) != 0 {
+		return 0, cs.NewError(cs.CodeUnsupported, nil)
+	}
 	for _, camera := range catalog.Cameras {
 		if camera.requiresV2() {
 			return 0, cs.NewError(cs.CodeUnsupported, nil)

@@ -8,5 +8,5 @@ import (
 )
 
 func newDevelopmentController(cfg config.Config, logger admin.Logger, _ DevelopmentOptions) (*Controller, error) {
-	return NewDefault(cfg, logger)
+	return newDefault(cfg, logger, prepareDevelopmentCatalog)
 }

@@ -25,7 +25,7 @@ func mixed(t *testing.T) config.Config {
 
 func TestDefaultProvidersOfflineMixedSnapshot(t *testing.T) {
 	// Empty values would fail either encoder; preparation must not resolve them.
-	for _, key := range []string{"T04_KASA_USERNAME", "T04_KASA_PASSWORD", "T04_RTSP_USERNAME", "T04_RTSP_PASSWORD"} {
+	for _, key := range []string{"T04_ROOM_USERNAME", "T04_ROOM_PASSWORD", "T04_RTSP_USERNAME", "T04_RTSP_PASSWORD"} {
 		t.Setenv(key, "")
 	}
 	raw := mixed(t)
@@ -69,9 +69,9 @@ func TestDefaultProvidersOfflineMixedSnapshot(t *testing.T) {
 		t.Fatal("offline preparation created runtime state")
 	}
 	providers := config.DefaultProviders()
-	providers[0] = config.RTSPProvider()
+	providers[0] = config.Provider{}
 	if _, err = config.Prepare(context.Background(), example(t), config.DefaultProviders()...); err != nil {
-		t.Fatal("EC70 compatibility or shared mutable provider list", err)
+		t.Fatal("shared mutable provider list", err)
 	}
 }
 
@@ -95,7 +95,7 @@ func TestLegacyMovementBecomesPrivateCatalogBinding(t *testing.T) {
 		!camera.Actions.Allows(config.ActionMove, "owner") || camera.Actions.Allows(config.ActionMove, "viewer") {
 		t.Fatal("legacy movement settings did not survive catalog preparation")
 	}
-	if camera.Playback.Host != "192.168.1.20" || camera.Playback.Port != 8554 || catalog.Cameras[0].Playback.Strategy != "ec70" {
+	if camera.Playback.Host != "192.168.1.20" || camera.Playback.Port != 8554 || catalog.Cameras[0].Playback.Strategy != "rtsp" {
 		t.Fatal("normalized playback endpoints")
 	}
 	raw.CameraMovement[0].Address = "192.168.1.21"
@@ -187,7 +187,7 @@ func TestMixedSelectionGrantsIdentityAndCapacity(t *testing.T) {
 	if err != nil || len(catalog.Cameras[1].Streams) != 1 {
 		t.Fatal("valid selection", err)
 	}
-	if _, err = config.Prepare(context.Background(), raw, config.EC70Provider()); err == nil {
+	if _, err = config.Prepare(context.Background(), raw); err == nil {
 		t.Fatal("explicit providers silently gained defaults")
 	}
 }
@@ -207,8 +207,8 @@ func TestShippedMixedExamples(t *testing.T) {
 		for _, camera := range catalog.Cameras {
 			kinds[camera.Camera.Config.StrategyID()] = true
 		}
-		if !kinds["ec70"] || !kinds["rtsp"] {
-			t.Fatal(path, "lost mixed example")
+		if len(kinds) != 1 || !kinds["rtsp"] {
+			t.Fatal(path, "expected RTSP-only example")
 		}
 	}
 }

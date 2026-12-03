@@ -6,13 +6,13 @@ export type State = "unknown" | "idle" | "connecting" | "playing" | "reconnectin
 export type ErrorCode =
   | "invalid_argument" | "not_found" | "conflict" | "authentication_failed"
   | "camera_unreachable" | "stream_unavailable" | "backend_unavailable" | "source_unavailable"
-  | "camera_tls_failed" | "source_credentials_unavailable"
+  | "source_credentials_unavailable"
   | "signaling_failed" | "media_connection_failed" | "unsupported_capability" | "unsupported_browser"
   | "capacity_exceeded" | "camera_busy" | "cleanup_incomplete" | "controller_conflict"
   | "server_unavailable" | "access_denied" | "csrf_invalid" | "canceled" | "deadline_exceeded" | "internal";
 export interface MediaCapabilities { video: boolean; audio: boolean }
 export interface StreamSummary { can_reconnect?: boolean | undefined; recovery_required?: boolean | undefined; id: StreamID; name: string; capabilities: MediaCapabilities }
-export interface CameraSummary { can_update_credentials?: boolean | undefined; can_move?: boolean | undefined; can_configure_movement?: boolean | undefined; id: CameraID; name: string; availability: State; streams: readonly StreamSummary[] }
+export interface CameraSummary { can_update_credentials?: boolean | undefined; can_remove?: boolean | undefined; can_move?: boolean | undefined; can_configure_movement?: boolean | undefined; id: CameraID; name: string; availability: State; streams: readonly StreamSummary[] }
 export type MoveDirection = "up" | "down" | "left" | "right";
 export interface CameraList { revision?: CatalogRevision | undefined; cameras: readonly CameraSummary[] }
 export type CameraDetail = CameraSummary;
@@ -107,21 +107,20 @@ export interface ShareErrorResponse {
 
 // Camera management wire contracts; see data/api/management.go.
 export interface CatalogRevision { runtime_epoch: string; generation: number }
-export type PlaybackConnectionType = "rtsp" | "kasa";
 export type CameraFeatureState = "unconfigured" | "needs_check" | "verified" | "unsupported" | "temporarily_unavailable";
-export interface Capabilities { can_manage_cameras: boolean; recovery_scope: string; runtime_epoch: string; playback_connections?: readonly PlaybackConnectionType[] }
+export interface Capabilities { can_manage_cameras: boolean; recovery_scope: string; runtime_epoch: string }
 export interface Mutation { operation_key: string; runtime_epoch: string }
 export type AuthenticationMode = "anonymous" | "credentials";
 export interface Credentials { username: string; password: string }
-export interface DraftInput { name: string; endpoint: string; connection_type?: PlaybackConnectionType; host?: string; port?: number; authentication: AuthenticationMode; credentials?: Credentials }
+export interface DraftInput { name: string; endpoint: string; authentication: AuthenticationMode; credentials?: Credentials }
 export interface CreateDraftRequest extends Mutation, DraftInput {  }
 export interface ImportDraftRequest extends Mutation { yaml: string; env?: string }
 // An empty username keeps the saved one; an empty password does only with a new endpoint.
-export interface CredentialDraftRequest extends Mutation { camera_id: string; credentials: Credentials; endpoint?: string; host?: string; port?: number }
+export interface CredentialDraftRequest extends Mutation { camera_id: string; credentials: Credentials; endpoint?: string }
 export type PatchDraftRequest = Mutation & { expected_revision: number } & (DraftInput | { credentials: Credentials });
 export type DraftState = "incomplete" | "ready" | "testing" | "cleaning" | "tested" | "saving" | "saved" | "canceled" | "expired" | "cleanup_failed";
 export type DraftWarning = "server_relative_localhost" | "imported_grants_ignored" | "initial_address_only" | "creator_only_access" | "fixed_address";
-export interface DraftReview { credential_update?: boolean; fenced?: boolean; id: string; candidate_id: string; revision: number; runtime_epoch: string; expires_at: string; name: string; endpoint: string; connection_type?: PlaybackConnectionType; authentication: AuthenticationMode; credentials_present: boolean; dial_address?: string; warnings: readonly DraftWarning[]; state: DraftState; test?: TestResult }
+export interface DraftReview { credential_update?: boolean; fenced?: boolean; id: string; candidate_id: string; revision: number; runtime_epoch: string; expires_at: string; name: string; endpoint: string; authentication: AuthenticationMode; credentials_present: boolean; dial_address?: string; warnings: readonly DraftWarning[]; state: DraftState; test?: TestResult }
 export type TestStage = "negotiating" | "source_media" | "browser_playback" | "cleaning" | "passed" | "failed" | "canceled" | "cleanup_failed";
 export type CleanupState = "pending" | "confirmed" | "unknown";
 export interface CreateTestRequest extends Mutation { expected_revision: number; offer: SDPOffer }
@@ -130,17 +129,31 @@ export interface CompleteTestRequest extends Mutation { expected_revision: numbe
 export interface TestResult { id: string; attempt_key: string; draft_revision: number; stage: TestStage; expires_at: string; answer?: SDPAnswer; source_media_observed: boolean; browser_frames_reported: boolean; cleanup: CleanupState; passed_at?: string; error?: ManagementErrorBody }
 export interface SaveCameraRequest extends Mutation { draft_id: string; expected_revision: number; catalog_revision: CatalogRevision }
 export interface SaveCameraResponse { credentials_updated?: boolean; camera_id: string; catalog_revision: CatalogRevision }
-export interface CameraSettings { camera_id: string; name: string; endpoint: string; dial_address: string; connection_type?: PlaybackConnectionType; authentication: AuthenticationMode; catalog_revision: CatalogRevision }
+export interface CameraSettings { configured_in_yaml?: boolean; active_viewers?: number; camera_id: string; name: string; endpoint: string; dial_address?: string; authentication?: AuthenticationMode; catalog_revision: CatalogRevision }
 export interface RenameCameraRequest extends Mutation { name: string; catalog_revision: CatalogRevision }
 export interface RemoveCameraRequest extends Mutation { catalog_revision: CatalogRevision; stop_viewers?: boolean }
 export interface CameraChange { camera_id: string; catalog_revision: CatalogRevision; removed?: boolean; stopped_sessions?: number }
 export interface StopViewersRequest extends Mutation { expected_revision: number }
-export type OperationKind = "create" | "import" | "patch" | "cancel" | "test" | "complete" | "cancel_test" | "save" | "recovery" | "rename" | "remove" | "stop_viewers" | "movement_save";
+export type OperationKind = "create" | "import" | "patch" | "cancel" | "test" | "complete" | "cancel_test" | "save" | "recovery" | "rename" | "remove" | "stop_viewers" | "movement_save" | "viewpoint_recall";
 export type OperationState = "processing" | "outcome_unknown" | "succeeded" | "not_committed" | "expired" | "not_found";
 export interface OperationResult { operation_key: string; kind: OperationKind; state: OperationState; runtime_epoch: string; revision?: number; draft_id?: string; candidate_id?: string; test_id?: string; saved?: SaveCameraResponse; recovery?: ReconnectResponse; change?: CameraChange; error?: ManagementErrorBody }
-export type ManagementErrorCode = ErrorCode | "draft_lost" | "draft_expired" | "test_expired" | "draft_revision_conflict" | "catalog_revision_conflict" | "operation_conflict" | "operation_in_progress" | "save_outcome_unknown" | "storage_unavailable" | "recovery_storage_unavailable" | "receipt_expired" | "recovery_lost" | "destination_denied" | "address_unavailable" | "identity_unverified" | "duplicate_camera" | "credentials_required" | "credentials_changed" | "import_invalid" | "playback_evidence_unavailable" | "playback_evidence_insufficient";
+export type ManagementErrorCode = ErrorCode | "draft_lost" | "draft_expired" | "test_expired" | "draft_revision_conflict" | "catalog_revision_conflict" | "operation_conflict" | "operation_in_progress" | "save_outcome_unknown" | "viewpoint_not_applied" | "viewpoint_outcome_unverified" | "storage_unavailable" | "recovery_storage_unavailable" | "receipt_expired" | "recovery_lost" | "destination_denied" | "address_unavailable" | "identity_unverified" | "duplicate_camera" | "credentials_required" | "credentials_changed" | "import_invalid" | "playback_evidence_unavailable" | "playback_evidence_insufficient";
 export interface ManagementErrorBody { camera_id?: string; code: ManagementErrorCode; message: string; retryable: boolean }
 export interface ManagementErrorResponse { error: ManagementErrorBody }
+
+export interface Viewpoint { id: string; name: string; managed: boolean }
+export interface ViewpointList {
+  viewpoints: Viewpoint[];
+  catalog_revision: CatalogRevision;
+  revision: number;
+  capacity: number;
+  can_manage: boolean;
+  pending?: Mutation;
+}
+export interface ViewpointAction extends Mutation { catalog_revision: CatalogRevision }
+export interface ViewpointMutation extends ViewpointAction { expected_revision: number }
+export interface SaveViewpointRequest extends ViewpointMutation { name: string }
+export interface ViewpointChange { viewpoint: Viewpoint; removed?: boolean; revision: number }
 
 export interface MovementSettings {
   state: CameraFeatureState;

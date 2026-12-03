@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"slices"
 	"syscall"
 	"testing"
 
@@ -27,9 +28,15 @@ func TestManagementHost(t *testing.T) {
 		cfg.Management = config.Management{Enabled: true, Principals: []string{"owner"}}
 		// Leave the authenticated source unconfigured for onboarding. The other
 		// anonymous source remains active throughout Save.
-		cfg.Cameras = cfg.Cameras[1:2]
+		cfg.Cameras = append(cfg.Cameras[1:2:2], config.Camera{
+			ID: "offline-yaml", PhysicalID: "offline-yaml", Name: "Offline YAML camera", Strategy: "rtsp",
+			Config: map[string]any{"host": "127.0.0.1", "port": 34004, "profiles": []any{map[string]any{"id": "default", "path": "/offline"}}},
+		})
 		cfg.Access = []config.Access{
-			{Login: "owner", Grants: []config.Grant{{CameraID: "other", Streams: []cs.StreamID{"main"}, View: true}}},
+			{Login: "owner", Grants: []config.Grant{
+				{CameraID: "other", Streams: []cs.StreamID{"main"}, View: true},
+				{CameraID: "offline-yaml", Streams: []cs.StreamID{"default"}, View: true},
+			}},
 			{Login: "viewer", Grants: []config.Grant{{CameraID: "other", Streams: []cs.StreamID{"main"}, View: true}}},
 		}
 	})
@@ -62,6 +69,12 @@ func TestManagementHost(t *testing.T) {
 	mutation := func() api.Mutation {
 		seq++
 		return api.Mutation{OperationKey: fmt.Sprintf("%032x", seq), RuntimeEpoch: caps.RuntimeEpoch}
+	}
+	var offline api.CameraSettings
+	var removed api.CameraChange
+	if call("GET", "/api/cameras/offline-yaml/settings", nil, &offline) != 200 || !offline.ConfiguredInYAML ||
+		call("DELETE", "/api/cameras/offline-yaml", api.RemoveCameraRequest{Mutation: mutation(), CatalogRevision: offline.CatalogRevision}, &removed) != 200 || !removed.Removed {
+		t.Fatal("offline YAML removal", offline, removed)
 	}
 	var draft api.DraftReview
 	input := api.CreateDraftRequest{Mutation: mutation(), DraftInput: api.DraftInput{Name: "Managed authenticated camera", Endpoint: "rtsp://localhost:34001/t05-main-private", Authentication: api.AuthenticationCredentials, Credentials: &api.Credentials{Username: "t05-user", Password: "t05-fixture-password"}}}
@@ -123,6 +136,13 @@ func TestManagementHost(t *testing.T) {
 		}
 	}
 	cfg.Management.Enabled = false
+	cfg.Limits.MaxSources = 3
+	replacement := cfg.Cameras[1]
+	replacement.ID, replacement.PhysicalID, replacement.Name = "replacement-yaml", "replacement-yaml", "Replacement YAML camera"
+	cfg.Cameras = append(cfg.Cameras, replacement)
+	cfg.Access[0].Grants = append(cfg.Access[0].Grants, config.Grant{
+		CameraID: replacement.ID, Streams: []cs.StreamID{"default"}, View: true,
+	})
 	fresh, err := NewDefault(cfg, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -142,6 +162,11 @@ func TestManagementHost(t *testing.T) {
 	}
 	if call("GET", api.OperationsPath+"/"+request.OperationKey+"?runtime_epoch="+request.RuntimeEpoch, nil, &op) != 200 || op.State != api.OperationSucceeded {
 		t.Fatal("restart save anchor")
+	}
+	if call("GET", "/api/cameras", nil, &catalog) != 200 || len(catalog.Cameras) != 3 ||
+		!slices.ContainsFunc(catalog.Cameras, func(camera api.CameraSummary) bool { return camera.ID == replacement.ID }) ||
+		slices.ContainsFunc(catalog.Cameras, func(camera api.CameraSummary) bool { return camera.ID == "offline-yaml" }) {
+		t.Fatal("restart did not apply the saved YAML exclusion before publishing the replacement")
 	}
 	restored := h.peer(t, saved.CameraID, "default", "owner", 201, "")
 	eventually(t, func() bool { return restored.packets.Load() > 10 })

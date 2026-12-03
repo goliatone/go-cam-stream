@@ -6,9 +6,9 @@ import { openDialog } from "../services/shortcuts";
 import type { ManagementDialogProps } from "./camera-management";
 import { ConnectionCheck } from "./connection-check";
 import { CloseIcon } from "./icon";
-import { KasaAddressFields } from "./kasa-address";
 import { lazyDialog } from "./lazy-management";
 import type { MovementSettingsProps } from "./movement-settings";
+import type { ViewpointSettingsProps } from "./viewpoint-settings";
 import { describeView, mediaLabel } from "./status";
 
 /** What the page knows about the camera the drawer changes. */
@@ -25,6 +25,8 @@ export interface CameraSettingsContext {
   /** Opens Reconnect for the camera's source; set only when the source needs it. */
   reconnect?: (() => void) | undefined;
   movement?: { client: ManagementClient; live: boolean; onSaved(revision: CatalogRevision): Promise<void> } | undefined;
+  catalogRevision?: CatalogRevision | undefined;
+  viewpointScope?: string | undefined;
 }
 
 type Section = "name" | "connection" | "remove";
@@ -34,6 +36,7 @@ const watchers = (n: number, mine?: boolean) =>
   mine && n === 1 ? "You’re watching" : `${people(n)} ${n === 1 ? "is" : "are"} watching`;
 const LOCAL = /^rtsps?:\/\/(localhost|127\.0\.0\.1|\[::1\])([:/]|$)/i;
 const MovementSettings = lazyDialog<MovementSettingsProps>(() => import("./movement-settings"), props => props.onClose());
+const ViewpointSettings = lazyDialog<ViewpointSettingsProps & { onClose(): void }>(() => import("./viewpoint-settings"), props => props.onClose());
 
 // A saved camera's settings, in a drawer beside the video it shows. The manager
 // who added the camera renames it, moves it to another address, changes its
@@ -49,13 +52,12 @@ export function SettingsDrawer({ view, actions, settings = {} }: ManagementDialo
   const asked = useRef<string | undefined>(undefined);
   const { camera, viewers, watching, state, stopWatching, reconnect, movement } = settings;
   const draft = view.draft, saved = view.settings;
-  const kasa = (draft?.connection_type ?? saved?.connection_type) === "kasa";
   // The section whose action ran last shows its progress and refusals.
   const [last, setLast] = useState<Section>("connection");
   // The confirmation on show: stopping everyone's playback, or the removal.
-  const [ask, setAsk] = useState<"stop" | "remove">();
+  const [ask, setAsk] = useState<"stop" | "remove" | undefined>(view.credentialTarget?.remove ? "remove" : undefined);
   const [address, setAddress] = useState<string>();
-  const [movementOpen, showMovement] = useState(false);
+  const [movementOpen, showMovement] = useState(Boolean(view.credentialTarget?.movement));
   const movementButton = useRef<HTMLButtonElement>(null);
   const name = camera?.name ?? draft?.name ?? view.credentialTarget?.name ?? saved?.name;
   const error = !view.storageReady ? "recovery_storage_unavailable" : view.error;
@@ -67,8 +69,12 @@ export function SettingsDrawer({ view, actions, settings = {} }: ManagementDialo
   // before the camera list does.
   const editable = camera ? Boolean(camera.can_update_credentials) : Boolean(draft?.credential_update || view.saved);
   const editing = editable && !stuck && !view.saved;
+  const removable = Boolean(camera?.can_remove || editable);
+  const startup = saved?.configured_in_yaml === true || Boolean(camera?.can_remove && !editable);
+  const removing = removable && !stuck && !view.saved;
   // This page counts among the viewers even before the server's count shows it.
-  const count = viewers === undefined ? undefined : Math.max(viewers, watching ? 1 : 0);
+  const currentViewers = viewers ?? saved?.active_viewers;
+  const count = currentViewers === undefined ? undefined : Math.max(currentViewers, watching ? 1 : 0);
   const fenced = Boolean(draft?.fenced);
   // The address on show: a draft's new one, else the saved one. What is sent
   // is the new address, or empty while the saved one stays.
@@ -98,9 +104,9 @@ export function SettingsDrawer({ view, actions, settings = {} }: ManagementDialo
   // A confirmation replaces the button that opens it, takes focus, and gives
   // it back to that button once it closes.
   useEffect(() => {
-    if (ask) { asked.current = ask; prompt.current?.querySelector("button")?.focus(); }
+    if (ask) { asked.current = ask; prompt.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus(); }
     else if (asked.current) dialog.current?.querySelector<HTMLElement>(`[data-ask="${asked.current}"]`)?.focus();
-  }, [ask]);
+  }, [ask, Boolean(saved)]);
   // At the end, focus moves on to the drawer's next step.
   const end = Boolean(view.saved || view.change?.removed);
   useEffect(() => { if (end) dialog.current?.querySelector<HTMLElement>(".dialog-inner > .dialog-actions button")?.focus(); }, [end]);
@@ -128,8 +134,8 @@ export function SettingsDrawer({ view, actions, settings = {} }: ManagementDialo
     <div class="dialog-inner">
       <div class="dialog-head"><h2 id="settings-title">Settings</h2><button type="button" class="icon-button" aria-label="Close settings" onClick={close}><CloseIcon /></button></div>
       {name && <p id="settings-camera" class="management-intro">{name}</p>}
-      {view.change?.removed ? <p class="callout" data-tone="success" role="status">The camera is removed, with its saved address and sign-in.</p> : <>
-        {camera && !editable && <p class="callout">Only the server’s configuration, or the manager who added this camera, can change it.</p>}
+      {view.change?.removed ? <p class="callout" data-tone="success" role="status">The camera has been removed.</p> : <>
+        {camera && !editable && <p class="callout">{startup ? "The connection settings come from the server’s YAML configuration." : "Only the server’s configuration, or the manager who added this camera, can change it."}</p>}
         {stuck && <>
           <div role="status" aria-live="polite">{status}</div>
           {message && <p class="management-error" role="alert">{message}</p>}
@@ -174,14 +180,12 @@ export function SettingsDrawer({ view, actions, settings = {} }: ManagementDialo
             </div>}
             <form id="settings-form" ref={form} onSubmit={(event) => { event.preventDefault(); if (!count || fenced) run(); }}>
               <fieldset disabled={blocked}>
-                {kasa ? <KasaAddressFields endpoint={shownAddress} disabled={!saved} onChange={setAddress} /> : <>
                 <label>Address <input name="endpoint" maxLength={2048} autoComplete="off" spellcheck={false} defaultValue={shownAddress} disabled={!saved}
                   aria-describedby={LOCAL.test(endpoint) ? "settings-address-hint settings-local-hint" : "settings-address-hint"} onInput={(event) => setAddress(event.currentTarget.value)} /></label>
                 <p id="settings-address-hint" class="hint">An address the server can reach, without a username or password.</p>
                 {LOCAL.test(endpoint) && <p id="settings-local-hint" class="hint">{draftWarnings.server_relative_localhost}</p>}
-                </>}
-                <label>{kasa ? "TP-Link email" : "Username"} <input name="username" inputMode={kasa ? "email" : undefined} autoComplete="off" maxLength={1024} aria-describedby="settings-username-hint" /></label>
-                <p id="settings-username-hint" class="hint">{anonymous ? "This camera connects without a sign-in. Leave both blank to keep it that way." : kasa ? "Leave blank to keep the saved email. Camstream stores your TP-Link sign-in on the server." : "Leave blank to keep the saved username."}</p>
+                <label>Username <input name="username" autoComplete="off" maxLength={1024} aria-describedby="settings-username-hint" /></label>
+                <p id="settings-username-hint" class="hint">{anonymous ? "This camera connects without a sign-in. Leave both blank to keep it that way." : "Leave blank to keep the saved username."}</p>
                 <label>New password <input name="password" type="password" autoComplete="new-password" maxLength={4096} required={!kept && !endpoint} aria-describedby={pass ? "settings-password-hint" : undefined} /></label>
                 {pass && <p id="settings-password-hint" class="hint">{pass}</p>}
               </fieldset>
@@ -196,7 +200,7 @@ export function SettingsDrawer({ view, actions, settings = {} }: ManagementDialo
           </>}
           {editable && !view.saved && <ConnectionCheck test={view.test} active={testing} video={video} hidden={!testing && !view.test} />}
         </section>
-        {camera && movement && !kasa && (camera.can_configure_movement || saved && editable) &&
+        {camera && movement && (camera.can_configure_movement || saved && editable) &&
           <section class="drawer-section" aria-labelledby="settings-movement">
             <h3 id="settings-movement">Pan and tilt</h3>
             {movementOpen ? <MovementSettings key={camera.id} camera={camera.id} client={movement.client} disabled={blocked} live={movement.live}
@@ -205,6 +209,9 @@ export function SettingsDrawer({ view, actions, settings = {} }: ManagementDialo
                 requestAnimationFrame(() => movementButton.current?.focus());
               }} /> : <button ref={movementButton} type="button" class="secondary-button" disabled={blocked} onClick={() => showMovement(true)}>Open movement setup</button>}
           </section>}
+        {camera?.can_move && editable && movement &&
+          <ViewpointSettings key={`${camera.id}:${settings.viewpointScope ?? ""}`} camera={camera.id}
+            client={movement.client} revision={settings.catalogRevision} scope={settings.viewpointScope} disabled={blocked} onClose={close} />}
         {camera && <section class="drawer-section" aria-labelledby="settings-about">
           <h3 id="settings-about">About</h3>
           <dl class="drawer-facts">
@@ -212,12 +219,12 @@ export function SettingsDrawer({ view, actions, settings = {} }: ManagementDialo
             <div><dt>Media</dt><dd>{[...new Set(camera.streams.map(item => mediaLabel(item.capabilities)))].join(", ")}</dd></div>
           </dl>
         </section>}
-        {editing && <section class="drawer-section" aria-labelledby="settings-remove">
+        {removing && <section class="drawer-section" aria-labelledby="settings-remove">
           <h3 id="settings-remove">Remove camera</h3>
           {ask === "remove" ? <div ref={prompt} class="callout" data-tone="warning" role="group" aria-labelledby="settings-remove-ask">
-            <p id="settings-remove-ask">{`Remove ${name}? It leaves every camera list, and its saved address and sign-in are deleted.${count ? ` ${watchers(count, watching)} it${watching && count > 1 ? ", including you" : ""}, and removing it stops that playback.` : ""}`}</p>
+            <p id="settings-remove-ask">{`Remove ${name}? ${startup ? "It leaves every camera list, including after a restart. Its YAML entry stays in the server configuration." : "It leaves every camera list, and its saved address and sign-in are deleted."}${count ? ` ${watchers(count, watching)} it${watching && count > 1 ? ", including you" : ""}, and removing it stops that playback.` : ""}`}</p>
             <div class="drawer-row">
-              <button type="button" class="danger-button" disabled={blocked} onClick={() => { setLast("remove"); setAsk(undefined); actions.remove?.(Boolean(count)); }}>{count ? "Stop playback and remove" : "Remove camera"}</button>
+              <button type="button" class="danger-button" disabled={blocked || !saved} onClick={() => { setLast("remove"); setAsk(undefined); actions.remove?.(Boolean(count)); }}>{count ? "Stop playback and remove" : "Remove camera"}</button>
               <button type="button" class="secondary-button" onClick={() => setAsk(undefined)}>Cancel</button>
             </div>
           </div> : <button type="button" class="danger-button" data-ask="remove" disabled={blocked || !saved} onClick={() => setAsk("remove")}>Remove camera…</button>}

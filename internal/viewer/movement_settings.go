@@ -58,7 +58,7 @@ func (s *CameraManagementService) MovementSettings(ctx context.Context, id cs.Ca
 		}
 	}
 	if record, err := s.settingsTarget(ctx, id); err == nil {
-		result.CanReuseSignIn = playbackType(record.ConnectionType) == api.PlaybackRTSP && record.CredentialID != ""
+		result.CanReuseSignIn = record.CredentialID != ""
 		if binding := record.Movement; binding != nil && binding.NeedsCheck {
 			result.Driver, result.Port, result.InvertPan = binding.Driver, binding.Endpoint.Port(), binding.InvertPan
 			result.State, result.Enabled = api.FeatureNeedsCheck, false
@@ -141,7 +141,7 @@ func (s *CameraManagementService) configureMovementDraft(ctx context.Context, id
 	}
 	var idForSignIn string
 	if request.UseCameraSignIn {
-		if request.Credentials != nil || driver != config.MovementONVIF || playbackType(record.ConnectionType) != api.PlaybackRTSP || record.CredentialID == "" {
+		if request.Credentials != nil || driver != config.MovementONVIF || record.CredentialID == "" {
 			return invalid()
 		}
 		idForSignIn = record.CredentialID

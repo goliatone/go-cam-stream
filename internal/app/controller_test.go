@@ -63,7 +63,7 @@ func (b *testBackend) StreamStatus(ctx context.Context, key cs.SourceKey) (cs.St
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.statusFailure {
-		return cs.StreamState{}, cs.NewError(cs.CodeBackendUnavailable, errors.New("kasa://PRIVATE_PASSWORD@192.0.2.11"))
+		return cs.StreamState{}, cs.NewError(cs.CodeBackendUnavailable, errors.New("rtsp://PRIVATE_PASSWORD@192.0.2.11"))
 	}
 	if !b.sources[key] {
 		return cs.StreamState{}, cs.NewError(cs.CodeNotFound, nil)
@@ -208,7 +208,7 @@ func startFixture(t *testing.T) (*Controller, *testBackend, *httptest.Server) {
 	}))
 	cfg.Origin = server.URL
 	backend := newBackend()
-	controller, err := New(cfg, Dependencies{Backend: backend, Runtime: backend, Providers: []config.Provider{config.EC70Provider()}, VerifyClean: func(context.Context) error { return nil }})
+	controller, err := New(cfg, Dependencies{Backend: backend, Runtime: backend, Providers: []config.Provider{config.RTSPProvider()}, VerifyClean: func(context.Context) error { return nil }})
 	if err != nil {
 		server.Close()
 		t.Fatalf("host construction: %v; cause: %#v", err, errors.Unwrap(err))
@@ -414,7 +414,7 @@ func TestFailedStartupKeepsDiagnosticsAndPreservesFiles(t *testing.T) {
 	if err := os.WriteFile(unknown, []byte("preserve"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	c, err := New(cfg, Dependencies{Backend: backend, Runtime: backend, Providers: []config.Provider{config.EC70Provider()}, VerifyClean: func(context.Context) error { return nil }})
+	c, err := New(cfg, Dependencies{Backend: backend, Runtime: backend, Providers: []config.Provider{config.RTSPProvider()}, VerifyClean: func(context.Context) error { return nil }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -457,7 +457,7 @@ func TestFailedStartupKeepsDiagnosticsAndPreservesFiles(t *testing.T) {
 func TestUnconfirmedShutdownRetainsInstallationLock(t *testing.T) {
 	cfg := testConfig(t)
 	backend := newBackend()
-	c, err := New(cfg, Dependencies{Backend: backend, Runtime: backend, Providers: []config.Provider{config.EC70Provider()}, VerifyClean: func(context.Context) error { return nil }})
+	c, err := New(cfg, Dependencies{Backend: backend, Runtime: backend, Providers: []config.Provider{config.RTSPProvider()}, VerifyClean: func(context.Context) error { return nil }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -580,7 +580,7 @@ func TestReplacementControllerDeniesPreviousSession(t *testing.T) {
 		t.Fatal("create", created.Code)
 	}
 	backend := newBackend()
-	replacement, err := New(original.cfg, Dependencies{Backend: backend, Runtime: backend, Providers: []config.Provider{config.EC70Provider()}, VerifyClean: func(context.Context) error { return nil }})
+	replacement, err := New(original.cfg, Dependencies{Backend: backend, Runtime: backend, Providers: []config.Provider{config.RTSPProvider()}, VerifyClean: func(context.Context) error { return nil }})
 	if err != nil {
 		t.Fatal(err)
 	}

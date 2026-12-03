@@ -295,9 +295,14 @@ Connection Files → Show Files in Finder** while capture runs. Import both file
 localhost also requires credentials. With the `.yaml` file alone, enter the
 username and password next. Sharing settings in the files are not imported.
 
-New Kasa onboarding is experimental. When the installation enables
-`management.experimental_kasa_onboarding`, **Add Camera** offers **TP-Link
-Kasa (experimental)**. Existing Kasa cameras retain their Settings access.
+Choose **TP-Link Tapo C260** for guided setup with its hostname or IP
+address, stream quality and local Camera Account. After saving, **Set up pan
+and tilt** opens the ONVIF check and short movement test. Reloading during
+setup keeps the guided form and restores the movement shortcut if Save succeeded.
+
+Open **⋯ → Remove camera…** from a camera’s list entry. A manager can remove
+an offline camera without a connection check. For YAML cameras, the manager
+needs view access and the removal persists in private state across restarts.
 
 **Continue** starts the check: reaching the camera, receiving video and playing
 in this browser, above a muted preview. An import stops at **Check connection**

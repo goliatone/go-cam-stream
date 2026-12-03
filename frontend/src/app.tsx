@@ -24,7 +24,7 @@ import {
   SettingsIcon,
   SidebarIcon,
 } from "./components/icon";
-import { Player, type PlayerPresentation } from "./components/player";
+import { Player, type PlayerPresentation, type PlayerViewpoints } from "./components/player";
 import {
   describeView,
   duration,
@@ -56,13 +56,14 @@ export interface AppProps {
   initialSelection?: Partial<StreamRef>;
   onReload?: () => void;
   onAddCamera?: ((mode?: ManagementMode) => void) | undefined;
-  cameraSettings?: ((camera: CameraSummary) => (() => void) | undefined) | undefined;
+  cameraSettings?: ((camera: CameraSummary, remove?: boolean) => (() => void) | undefined) | undefined;
   watchSelection?: StreamRef | undefined;
   /** Asks to reset the source of a stream, after its own confirmation. */
   onReconnect?: ((ref: StreamRef) => void) | undefined;
   /** A reset whose outcome is not known yet keeps Reconnect on offer. */
   recoveryPending?: StreamRef | undefined;
   management?: ManagementDialogProps | undefined;
+  viewpointPicker?: PlayerViewpoints | undefined;
   catalogStale?: boolean | undefined;
   /** Asks for the camera list again; it rejects when the list stays stale. */
   refreshCatalog?: (() => Promise<unknown>) | undefined;
@@ -98,7 +99,7 @@ export function App({
   initialSelection,
   onSelect,
   onReload,
-  onAddCamera, cameraSettings, watchSelection, onReconnect, recoveryPending, management, catalogStale,
+  onAddCamera, cameraSettings, watchSelection, onReconnect, recoveryPending, management, viewpointPicker, catalogStale,
   refreshCatalog,
   previewFor = NO_PREVIEW,
 }: AppProps) {
@@ -251,10 +252,12 @@ export function App({
   const menu = (item: CameraSummary): CameraAction[] => {
     const ref = onReconnect && needsReconnect(item);
     const settings = cameraSettings?.(item);
+    const remove = item.can_remove && cameraSettings?.(item, true);
     return [
       ...(settings ? [["Settings", settings] as const] : []),
       ...(ref ? [["Reconnect", () => onReconnect(ref)] as const] : []),
       ["Copy link", () => copyLink(item)],
+      ...(remove ? [["Remove camera…", () => { hideCameras(); remove(); }] as const] : []),
     ];
   };
   // Reconnect and Settings end the details in fixed slots, so nothing else
@@ -406,22 +409,12 @@ export function App({
             {onAddCamera ? (
               <>
                 <h2>Add your first camera</h2>
-                <p>
-                  Connect a network camera by its RTSP address, or import the
-                  files the Camstream Mac app exports.
-                </p>
-                <div class="catalog-actions">
-                  <button type="button" class="secondary-button" onClick={() => onAddCamera("manual")}>Network camera (RTSP)</button>
-                  <button type="button" class="secondary-button" onClick={() => onAddCamera("import")}>Camstream Mac app</button>
-                </div>
+                <button type="button" class="primary-button" onClick={() => onAddCamera()}>Add Camera</button>
               </>
             ) : (
               <>
                 <h2>No cameras yet</h2>
-                <p>
-                  No cameras are set up for you. Ask the person who runs
-                  camstream to add cameras or give you access.
-                </p>
+                <p>Ask your Camstream administrator for camera access.</p>
               </>
             )}
             {catalogStale && <StaleNotice refresh={refreshCatalog} />}
@@ -439,6 +432,8 @@ export function App({
             cameraName={camera.name}
             stream={stream}
             presentation={presentation}
+            viewpoints={stream.capabilities.video && viewpointPicker
+              ? { ...viewpointPicker, camera: camera.id, revision: catalog.revision } : undefined}
             reloadHref={linkFor(camera, stream.id)}
             onCameras={showCameras}
             {...(others ? { onChooseCamera: showCameras } : {})}
@@ -564,6 +559,7 @@ export function App({
               selected={selected}
               view={view}
               onSelect={choose}
+              actions={menu}
             />
           )}
         </div>

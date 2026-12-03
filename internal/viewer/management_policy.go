@@ -16,18 +16,17 @@ import (
 )
 
 type ManagementPolicy struct {
-	enabled                    bool
-	experimentalKasaOnboarding bool
-	principals                 map[string]bool
-	ranges                     []netip.Prefix
-	installation               string
+	enabled      bool
+	principals   map[string]bool
+	ranges       []netip.Prefix
+	installation string
 }
 
 func NewManagementPolicy(cfg config.Management, installation string) (*ManagementPolicy, error) {
 	if cfg.Validate() != nil || !config.ValidID(installation) {
 		return nil, invalid()
 	}
-	p := &ManagementPolicy{enabled: cfg.Enabled, experimentalKasaOnboarding: cfg.ExperimentalKasaOnboarding, principals: map[string]bool{}, installation: installation}
+	p := &ManagementPolicy{enabled: cfg.Enabled, principals: map[string]bool{}, installation: installation}
 	for _, login := range cfg.Principals {
 		p.principals[login] = true
 	}
@@ -59,9 +58,15 @@ func (p *ManagementPolicy) RecoveryScope(ctx context.Context) string {
 
 var tailscaleRange = netip.MustParsePrefix("100.64.0.0/10")
 
+func isCameraAddress(addr netip.Addr) bool {
+	return addr.IsValid() && addr.Zone() == "" && !addr.IsUnspecified() && !addr.IsMulticast() && !addr.IsLinkLocalUnicast()
+}
+
+const maxManagedAddresses = 16
+
 func (p *ManagementPolicy) AllowsAddress(addr netip.Addr) bool {
 	addr = addr.Unmap()
-	if !addr.IsValid() || addr.Zone() != "" || addr.IsUnspecified() || addr.IsMulticast() || addr.IsLinkLocalUnicast() || addr.IsLinkLocalMulticast() {
+	if !isCameraAddress(addr) {
 		return false
 	}
 	if addr.IsLoopback() || addr.IsPrivate() || tailscaleRange.Contains(addr) {
@@ -87,7 +92,7 @@ type AddressBinding struct {
 func (AddressBinding) String() string   { return "[address binding]" }
 func (AddressBinding) GoString() string { return "[address binding]" }
 func (b AddressBinding) IdentityKeys() ([]string, error) {
-	if b.Host == "" || b.Port == 0 || len(b.Addresses) == 0 || len(b.Addresses) > 16 {
+	if b.Host == "" || b.Port == 0 || len(b.Addresses) == 0 {
 		return nil, invalid()
 	}
 	if _, err := (rtsp.Config{Host: b.Host, Port: b.Port, Profiles: []rtsp.Profile{{ID: "default", Path: "/"}}}).Normalize(); err != nil {
@@ -97,7 +102,7 @@ func (b AddressBinding) IdentityKeys() ([]string, error) {
 	selected := false
 	for _, raw := range b.Addresses {
 		addr, err := netip.ParseAddr(raw)
-		if err != nil || addr.Zone() != "" || addr.String() != raw || addr.Is4In6() || addr.IsUnspecified() || addr.IsMulticast() || addr.IsLinkLocalUnicast() {
+		if err != nil || !isCameraAddress(addr) || addr.String() != raw || addr.Is4In6() {
 			return nil, invalid()
 		}
 		if raw == b.Selected {
@@ -133,6 +138,9 @@ func BindingOverlap(a, b AddressBinding) bool {
 	return false
 }
 func validateBinding(b AddressBinding) error {
+	if len(b.Addresses) > maxManagedAddresses {
+		return invalid()
+	}
 	if _, err := b.IdentityKeys(); err != nil {
 		return err
 	}

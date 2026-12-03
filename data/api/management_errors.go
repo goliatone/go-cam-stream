@@ -16,6 +16,8 @@ const (
 	CodeOperationConflict          ManagementErrorCode = "operation_conflict"
 	CodeOperationInProgress        ManagementErrorCode = "operation_in_progress"
 	CodeSaveUnknown                ManagementErrorCode = "save_outcome_unknown"
+	CodeViewpointNotApplied        ManagementErrorCode = "viewpoint_not_applied"
+	CodeViewpointUnverified        ManagementErrorCode = "viewpoint_outcome_unverified"
 	CodeStorageUnavailable         ManagementErrorCode = "storage_unavailable"
 	CodeRecoveryStorageUnavailable ManagementErrorCode = "recovery_storage_unavailable"
 	CodeReceiptExpired             ManagementErrorCode = "receipt_expired"
@@ -86,6 +88,10 @@ func managementErrorBody(code ManagementErrorCode) ManagementErrorBody {
 		return ManagementErrorBody{Code: string(code), Message: "Wait for the current operation to finish.", Retryable: true}
 	case CodeSaveUnknown:
 		return ManagementErrorBody{Code: string(code), Message: "The save outcome is unknown. Look up the original operation.", Retryable: true}
+	case CodeViewpointNotApplied:
+		return ManagementErrorBody{Code: string(code), Message: "The camera inventory shows no viewpoint change. Refresh it before starting a new operation."}
+	case CodeViewpointUnverified:
+		return ManagementErrorBody{Code: string(code), Message: "Camstream could not verify the viewpoint change. Review the positions on the camera before trying again."}
 	case CodeStorageUnavailable:
 		return ManagementErrorBody{Code: string(code), Message: "Private camera storage is unavailable.", Retryable: true}
 	case CodeRecoveryStorageUnavailable:
@@ -146,6 +152,8 @@ func ManagementErrorStatus(code string) int {
 		return 409
 	case CodeSaveUnknown:
 		return 503
+	case CodeViewpointNotApplied, CodeViewpointUnverified:
+		return 409
 	case CodeStorageUnavailable:
 		return 503
 	case CodeRecoveryStorageUnavailable:

@@ -76,6 +76,7 @@ function catalog(value: unknown): CameraList {
       cameraIDs.add(camera.id);
       const streamIDs = new Set<string>();
       return {
+        can_remove: camera.can_remove === true || undefined,
         can_update_credentials: camera.can_update_credentials === true || undefined,
         can_move: camera.can_move === true || undefined,
         can_configure_movement: camera.can_configure_movement === true || undefined,

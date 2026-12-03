@@ -11,6 +11,11 @@ import (
 // Implementations serialize transitions, own secrets and verify cleanup before
 // reporting a pass. A canceled context does not prove resource absence.
 type CameraManagement interface {
+	Viewpoints(context.Context, cs.CameraID) (api.ViewpointList, error)
+	SaveViewpoint(context.Context, cs.CameraID, api.SaveViewpointRequest) (api.ViewpointChange, error)
+	RecallViewpoint(context.Context, cs.CameraID, string, api.ViewpointAction) (api.Viewpoint, error)
+	RemoveViewpoint(context.Context, cs.CameraID, string, api.ViewpointMutation) (api.ViewpointChange, error)
+	ResolveViewpoint(context.Context, cs.CameraID, api.Mutation) (api.ViewpointChange, error)
 	MovementSettings(context.Context, cs.CameraID) (api.MovementSettings, error)
 	CreateMovementDraft(context.Context, cs.CameraID, api.CreateMovementDraftRequest) (api.MovementDraft, error)
 	CheckMovementDraft(context.Context, cs.CameraID, string, api.MovementDraftAction) (api.MovementDraft, error)

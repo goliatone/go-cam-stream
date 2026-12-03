@@ -15,30 +15,30 @@ backend:
 cameras:
   - id: room1
     name: Room 1
-    physical_id: ec70-001
-    strategy: ec70
-    config: {host: 192.0.2.11, username_ref: 'env://KASA_USERNAME', password_ref: 'env://KASA_PASSWORD'}
+    physical_id: rtsp-room-001
+    strategy: rtsp
+    config: {host: 192.0.2.11, username_ref: 'env://ROOM_USERNAME', password_ref: 'env://ROOM_PASSWORD', profiles: [{id: default, path: /stream1}]}
     streams: [default]
   - id: room2
     name: Room 2
-    physical_id: ec70-002
-    strategy: ec70
-    config: {host: 192.0.2.12, username_ref: 'env://KASA_USERNAME', password_ref: 'env://KASA_PASSWORD'}
+    physical_id: rtsp-room-002
+    strategy: rtsp
+    config: {host: 192.0.2.12, username_ref: 'env://ROOM_USERNAME', password_ref: 'env://ROOM_PASSWORD', profiles: [{id: default, path: /stream1}]}
   - id: livingroom
     name: Living Room
-    physical_id: ec70-003
-    strategy: ec70
-    config: {host: 192.0.2.13, username_ref: 'env://KASA_USERNAME', password_ref: 'env://KASA_PASSWORD'}
+    physical_id: rtsp-room-003
+    strategy: rtsp
+    config: {host: 192.0.2.13, username_ref: 'env://ROOM_USERNAME', password_ref: 'env://ROOM_PASSWORD', profiles: [{id: default, path: /stream1}]}
   - id: hall
     name: Hall
-    physical_id: ec70-004
-    strategy: ec70
-    config: {host: 192.0.2.14, username_ref: 'env://KASA_USERNAME', password_ref: 'env://KASA_PASSWORD'}
+    physical_id: rtsp-room-004
+    strategy: rtsp
+    config: {host: 192.0.2.14, username_ref: 'env://ROOM_USERNAME', password_ref: 'env://ROOM_PASSWORD', profiles: [{id: default, path: /stream1}]}
   - id: front-porch
     name: Front Porch
-    physical_id: ec70-005
-    strategy: ec70
-    config: {host: 192.0.2.15, username_ref: 'env://KASA_USERNAME', password_ref: 'env://KASA_PASSWORD'}
+    physical_id: rtsp-room-005
+    strategy: rtsp
+    config: {host: 192.0.2.15, username_ref: 'env://ROOM_USERNAME', password_ref: 'env://ROOM_PASSWORD', profiles: [{id: default, path: /stream1}]}
 access:
   - login: operator@example.test
     grants:

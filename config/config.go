@@ -120,15 +120,8 @@ func (c Config) Validate() error {
 	if err := validateCameraMovement(c.CameraMovement); err != nil {
 		return err
 	}
-	if err := c.Management.Validate(); err != nil {
+	if err := c.validateManagement(); err != nil {
 		return err
-	}
-	if c.Management.StateDir != "" {
-		workerRoot := filepath.Join(c.Backend.RuntimeDir, "workers")
-		rel, err := filepath.Rel(workerRoot, c.Management.StateDir)
-		if err != nil || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))) {
-			return invalid()
-		}
 	}
 	if !ValidID(c.InstallationID) || c.OperationTimeout <= 0 {
 		return invalid()
@@ -152,6 +145,19 @@ func (c Config) Validate() error {
 		return invalid()
 	}
 	return c.validateCapacity(p)
+}
+func (c Config) validateManagement() error {
+	if err := c.Management.Validate(); err != nil {
+		return err
+	}
+	if c.Management.StateDir != "" {
+		workerRoot := filepath.Join(c.Backend.RuntimeDir, "workers")
+		rel, err := filepath.Rel(workerRoot, c.Management.StateDir)
+		if err != nil || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))) {
+			return invalid()
+		}
+	}
+	return nil
 }
 func (c Config) validateLimits() error {
 	l := c.Limits

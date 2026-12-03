@@ -22,7 +22,6 @@ import (
 	"github.com/goliatone/go-cam-stream/internal/viewer/onvif"
 	cs "github.com/goliatone/go-cam-stream/pkg/camstream"
 	"github.com/goliatone/go-cam-stream/pkg/camstream/backends/go2rtc"
-	"github.com/goliatone/go-cam-stream/pkg/camstream/backends/go2rtc/kasa"
 	rtspencoder "github.com/goliatone/go-cam-stream/pkg/camstream/backends/go2rtc/rtsp"
 	"github.com/goliatone/go-command"
 	"github.com/goliatone/go-secrets/providers/environment"
@@ -61,22 +60,34 @@ type Controller struct {
 	onListen func(error)
 }
 
+type startupCatalogPreparer func(context.Context, config.Config, ...config.Provider) (config.Catalog, error)
+
 func NewDefault(cfg config.Config, logger admin.Logger) (*Controller, error) {
+	return newDefault(cfg, logger, config.Prepare)
+}
+
+func newDefault(cfg config.Config, logger admin.Logger, prepare startupCatalogPreparer) (*Controller, error) {
 	backendConfig := cfg.BackendConfig(verifyCleanDeployment)
 	backendConfig.RuntimeDir = filepath.Join(cfg.Backend.RuntimeDir, "workers")
 	resolver := viewer.NewManagedSecrets(environment.New(environment.Config{}))
-	backend, err := go2rtc.New(backendConfig, kasa.NewEncoder(resolver), rtspencoder.NewEncoder(resolver))
+	backend, err := go2rtc.New(backendConfig, rtspencoder.NewEncoder(resolver))
 	if err != nil {
 		return nil, safe(err)
 	}
-	return New(cfg, Dependencies{Backend: backend, Runtime: backend, Providers: config.DefaultProviders(), VerifyClean: verifyCleanDeployment, Logger: logger, Secrets: resolver})
+	return newController(cfg, Dependencies{Backend: backend, Runtime: backend, Providers: config.DefaultProviders(), VerifyClean: verifyCleanDeployment, Logger: logger, Secrets: resolver}, prepare)
 }
 func New(cfg config.Config, deps Dependencies) (*Controller, error) {
+	return newController(cfg, deps, config.Prepare)
+}
+
+func newController(cfg config.Config, deps Dependencies, prepare startupCatalogPreparer) (*Controller, error) {
 	if deps.Backend == nil || deps.Runtime == nil || deps.VerifyClean == nil {
 		return nil, cs.NewError(cs.CodeInvalidArgument, nil)
 	}
-	catalog, err := config.Prepare(context.Background(), cfg, deps.Providers...)
-	if err != nil {
+	// This snapshot supports offline construction. Run builds the definitive
+	// catalog after it has loaded removals under the installation and state locks.
+	catalog, err := prepare(context.Background(), cfg, deps.Providers...)
+	if err != nil && !errors.Is(err, config.ErrCatalogLayout) {
 		return nil, safe(err)
 	}
 	strategies := make([]cs.Strategy, 0, len(deps.Providers))
@@ -97,7 +108,10 @@ func New(cfg config.Config, deps Dependencies) (*Controller, error) {
 		c.bus.Close()
 		return nil, safe(err)
 	}
-	if err = c.configureManagement(service, catalog); err != nil {
+	prepareBase := func(ctx context.Context, removed []cs.CameraID) (config.Catalog, error) {
+		return prepare(ctx, cfg.WithoutCameras(removed), deps.Providers...)
+	}
+	if err = c.configureManagement(service, catalog, prepareBase); err != nil {
 		closeErr := c.commands.Close()
 		c.bus.Close()
 		c.secrets.Close()
@@ -326,14 +340,14 @@ func (c *Controller) failStartup(err error) error {
 	return errors.Join(err, c.Close(cleanup))
 }
 
-func (c *Controller) configureManagement(service *viewer.CameraService, catalog config.Catalog) error {
+func (c *Controller) configureManagement(service *viewer.CameraService, catalog config.Catalog, prepareBase func(context.Context, []cs.CameraID) (config.Catalog, error)) error {
 	c.secrets = c.deps.Secrets
 	if c.secrets == nil {
 		c.secrets = viewer.NewManagedSecrets(environment.New(environment.Config{}))
 	}
 	policy, err := viewer.NewManagementPolicy(c.cfg.Management, c.cfg.InstallationID)
 	if err == nil {
-		c.management, err = viewer.NewCameraManagementService(viewer.ManagementOptions{Core: c.core, Viewer: service, Policy: policy, Secrets: c.secrets, Base: catalog, CleanupTimeout: c.cfg.Limits.CleanupTimeout, MaxSources: c.cfg.Limits.MaxSources})
+		c.management, err = viewer.NewCameraManagementService(viewer.ManagementOptions{Core: c.core, Viewer: service, Policy: policy, Secrets: c.secrets, Base: catalog, PrepareBase: prepareBase, CleanupTimeout: c.cfg.Limits.CleanupTimeout, MaxSources: c.cfg.Limits.MaxSources})
 	}
 	var recovery *viewer.CameraRecoveryService
 	if err == nil {

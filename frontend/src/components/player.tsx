@@ -1,4 +1,4 @@
-import type { ComponentChildren, Ref } from "preact";
+import type { ComponentChildren, ComponentType, Ref } from "preact";
 import { createElement } from "preact";
 import {
   useCallback,
@@ -36,6 +36,7 @@ import {
   StatusBadge,
   useTick,
 } from "./status";
+import type { ViewpointPickerProps } from "./viewpoint-picker";
 
 export type Control = { enabled: true } | { enabled: false; reason: string };
 export interface PlayerControls {
@@ -71,6 +72,10 @@ export interface PlayerPresentation {
   actions?: PlayerActions;
   videoRef?: Ref<HTMLVideoElement>;
 }
+export interface PlayerViewpoints {
+  client: ViewpointPickerProps["client"];
+  Picker: ComponentType<ViewpointPickerProps>;
+}
 
 const unavailable = {
   enabled: false,
@@ -98,7 +103,6 @@ const cameraFaults = new Set<ErrorCode>([
   "not_found",
   "authentication_failed",
   "camera_unreachable",
-  "camera_tls_failed",
   "source_credentials_unavailable",
   "stream_unavailable",
   "source_unavailable",
@@ -112,7 +116,7 @@ const HINT_MS = 4000;
 type Timer = ReturnType<typeof setTimeout>;
 
 const isControl = (target: EventTarget | null) =>
-  target instanceof Element && Boolean(target.closest("button, a, select, summary"));
+  target instanceof Element && Boolean(target.closest("button, a, select, summary, form"));
 /** Keyboard focus, not a mouse click, rests on a control inside `node`. */
 function keyboardFocusIn(node: HTMLElement | null) {
   const active = document.activeElement;
@@ -132,6 +136,7 @@ export function Player({
   reloadHref,
   onCameras,
   onChooseCamera,
+  viewpoints,
 }: {
   cameraName: string;
   stream: StreamSummary;
@@ -142,6 +147,7 @@ export function Player({
   onCameras?: () => void;
   /** Offered where this camera fails; set only when another camera can play. */
   onChooseCamera?: () => void;
+  viewpoints?: (PlayerViewpoints & Pick<ViewpointPickerProps, "camera" | "revision">) | undefined;
 }) {
   const {
     state,
@@ -172,6 +178,8 @@ export function Player({
   const lastFocus = useRef<Element | null>(null);
   const overToolbar = useRef(false);
   const [movement, setMovement] = useState<typeof import("./camera-movement")>();
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const Picker = viewpoints?.Picker;
   const onMove = actions.onMove;
   const cameraControls = Boolean(onMove || videoRef);
   useEffect(() => {
@@ -367,7 +375,7 @@ export function Player({
   // Controls hide while video plays; pointer movement, a tap or focus brings
   // them back. They stay while anything else needs the viewer's attention.
   const watching =
-    playing && stream.capabilities.video && !hint && !pending && !message;
+    playing && stream.capabilities.video && !hint && !pending && !message && !pickerOpen;
   const wake = useCallback(() => {
     setIdle(false);
     clearTimeout(idleTimer.current);
@@ -501,7 +509,8 @@ export function Player({
               <StatusBadge view={view} />
             </div>
           )}
-          {onMove && playing && movement?.renderDirections(createElement, !!pending, run, onMove)}
+          {onMove && playing && movement?.renderDirections(createElement, !!pending, run, onMove,
+            viewpoints && Picker && <Picker {...viewpoints} busy={!!pending} run={run} say={say} onOpen={setPickerOpen} />)}
           {onCameras && (
             <button type="button" class="overlay-cameras" onClick={onCameras}>
               <CameraIcon />

@@ -1,9 +1,8 @@
 import type { ManagementView } from "../components/camera-management";
 import type { CameraChange, CameraSettings, Capabilities, CatalogRevision, Credentials, DraftInput, DraftReview, Mutation, OperationKind, OperationResult, SaveCameraResponse } from "./contracts";
 import { duplicateCameraID, ManagementFailure, managementCode, type ManagementAPI } from "./management-api";
-import { splitKasaAddress } from "./kasa-address";
 import { BrowserPreview, type Preview } from "./management-preview";
-import { operationKey, RecoveryStorage, type RecoveryRecord } from "./management-storage";
+import { operationKey, RecoveryStorage, type RecoveryRecord, type SetupPreset } from "./management-storage";
 
 const delay = (ms:number) => new Promise<void>(resolve => setTimeout(resolve,ms));
 export class ManagementController {
@@ -39,7 +38,7 @@ export class ManagementController {
       }
     }
     this.#show({error:code,duplicateCamera: error instanceof ManagementFailure ? duplicateCameraID(code,error.cameraID) : undefined,
-      busy:false,...(code==="recovery_storage_unavailable"?{storageReady:false}:{}),...(code==="access_denied"?{unresolved:false}:{})});
+      busy:false,...(code==="recovery_storage_unavailable"?{storageReady:false}:{}),...(code==="access_denied"?{unresolved:false,setupPreset:undefined}:{})});
   }
   #begin(kind:OperationKind,extra:Partial<RecoveryRecord>={}):Mutation {
     if(!this.capabilities?.can_manage_cameras)throw new ManagementFailure("access_denied");
@@ -47,10 +46,11 @@ export class ManagementController {
     if(this.view.unresolved||this.#mutating)throw new ManagementFailure("operation_in_progress");
     const d=this.view.draft;
     const record:RecoveryRecord={scope:this.capabilities.recovery_scope,epoch:this.capabilities.runtime_epoch,key:operationKey(),kind,expires:Date.now()+20*60*1000,
-      ...(d?{draft:d.id,candidate:d.candidate_id,revision:d.revision}:{}),...(d?.credential_update?{credentialUpdate:true}:{}),...extra};
+      ...(d?{draft:d.id,candidate:d.candidate_id,revision:d.revision,setupPreset:this.#record?.setupPreset}:{}),
+      ...(d?.credential_update?{credentialUpdate:true}:{}),...extra};
     const previous=this.#record;
     this.#remember(record);this.#previous=previous;this.#rejected=false;this.#mutating=true;
-    this.#show({busy:true,unresolved:true,error:undefined,duplicateCamera:undefined,canAbandon:false,canRetrySave:false,change:undefined});
+    this.#show({setupPreset:record.setupPreset,busy:true,unresolved:true,error:undefined,duplicateCamera:undefined,canAbandon:false,canRetrySave:false,change:undefined});
     return {operation_key:record.key,runtime_epoch:record.epoch};
   }
   #rememberDraft(draft:DraftReview) {
@@ -65,10 +65,10 @@ export class ManagementController {
     // Every lost/error reply resolves by reading the original key, never POSTing again.
     if(this.#record&&this.view.storageReady&&managementCode(error)!=="access_denied")await this.recover();
   }
-  async submit(input:DraftInput) {
+  async submit(input:DraftInput, setupPreset?:SetupPreset) {
     if(this.view.busy||this.view.unresolved||this.#mutating)return;
     try {
-      const d=this.view.draft,m=this.#begin(d?"patch":"create");
+      const d=this.view.draft,m=this.#begin(d?"patch":"create",{setupPreset});
       const result=d?await this.api.patch(d.id,{...m,...input,expected_revision:d.revision}):await this.api.create({...m,...input});
       this.#rememberDraft(result);
     } catch(error){await this.#failed(error)} finally{this.#mutating=false}
@@ -106,7 +106,7 @@ export class ManagementController {
     }
     try {
       const mutation = this.#begin(draft ? "patch" : "create", {credentialUpdate:true});
-      const address = endpoint ? this.view.settings?.connection_type === "kasa" ? splitKasaAddress(endpoint) : {endpoint} : {};
+      const address = endpoint ? {endpoint} : {};
       const result = draft
         ? await this.api.patch(draft.id, { ...mutation, expected_revision: draft.revision, credentials })
         : await this.api.credentialDraft({ ...mutation, camera_id: cameraID, credentials, ...address });
@@ -196,13 +196,13 @@ export class ManagementController {
     try{await this.refresh(saved.catalog_revision)}catch{this.#show({error:"server_unavailable"})}
   }
   async #lostDraft() {
-    this.capabilities=await this.api.capabilities();this.storage.clear();this.#record=undefined;this.#show({draft:undefined,test:undefined,unresolved:false,phase:"editing"});
+    this.capabilities=await this.api.capabilities();this.storage.clear();this.#record=undefined;this.#show({draft:undefined,test:undefined,setupPreset:undefined,unresolved:false,phase:"editing"});
   }
   async recover() {
     if(this.#mutating||this.view.busy)return;
     const r=this.#record;if(!r)return;
     // A rename or removal names its camera and no draft; the drawer shows it.
-    this.#show({phase:"recovering",busy:true,unresolved:true,canAbandon:false,canRetrySave:false,checkingSave:r.kind==="save",
+    this.#show({phase:"recovering",setupPreset:r.setupPreset,busy:true,unresolved:true,canAbandon:false,canRetrySave:false,checkingSave:r.kind==="save",
       credentialTarget:this.view.credentialTarget??(r.candidate&&!r.draft?{id:r.candidate}:undefined)});
     try {
       const until=Date.now()+20000;
@@ -240,14 +240,14 @@ export class ManagementController {
         const previous=this.#previous;
         if(previous){this.#remember(previous);if(previous.draft)this.#rememberDraft(await this.api.draft(previous.draft));}
         else{this.storage.clear();this.#record=undefined;}
-        this.#show({busy:false,unresolved:false,phase:this.view.draft?"review":"editing"});return;
+        this.#show({setupPreset:previous?.setupPreset,busy:false,unresolved:false,phase:this.view.draft?"review":"editing"});return;
       }
       // An expired save, rename or removal cannot be told apart from one that
       // never happened; the camera list shows which.
       if ((r.kind === "save" || r.candidate && !r.draft) && (op.state === "expired" || op.state === "not_found" && Date.now() >= r.expires)) {
         this.storage.clear();
         this.#record = undefined;
-        this.#show({ phase: "canceled", draft: undefined, test: undefined, busy: false, unresolved: false,
+        this.#show({ phase: "canceled", draft: undefined, test: undefined, setupPreset: undefined, busy: false, unresolved: false,
           error: "receipt_expired", canRetrySave: false, canAbandon: false });
         return;
       }
@@ -314,8 +314,8 @@ export class ManagementController {
     if(this.view.unresolved||this.#mutating||(this.view.busy&&this.view.phase==="saving"))return false;
     ++this.#generation;this.#preview?.close();
     const d=this.view.draft;
-    if(!d){try{this.storage.clear();this.#record=undefined;this.#show({phase:"canceled"})}catch(error){this.#error(error)}return this.view.phase==="canceled";}
-    try{const m=this.#begin("cancel");this.#rememberDraft(await this.api.cancel(d.id,m));this.storage.clear();this.#record=undefined}
+    if(!d){try{this.storage.clear();this.#record=undefined;this.#show({phase:"canceled",setupPreset:undefined})}catch(error){this.#error(error)}return this.view.phase==="canceled";}
+    try{const m=this.#begin("cancel");this.#rememberDraft(await this.api.cancel(d.id,m));this.storage.clear();this.#record=undefined;this.#show({setupPreset:undefined})}
     catch(error){await this.#failed(error)}finally{this.#mutating=false}
     return this.view.phase==="canceled";
   }
@@ -326,11 +326,11 @@ export class ManagementController {
   }
   abandon() {
     if(!this.view.canAbandon||this.#record?.kind==="save")return;
-    try{this.storage.clear();this.#record=undefined;this.#show({phase:"editing",draft:undefined,test:undefined,saved:undefined,error:undefined,unresolved:false,canAbandon:false})}catch(error){this.#error(error)}
+    try{this.storage.clear();this.#record=undefined;this.#show({phase:"editing",draft:undefined,test:undefined,saved:undefined,setupPreset:undefined,error:undefined,unresolved:false,canAbandon:false})}catch(error){this.#error(error)}
   }
   reset() {
     if(!this.view.unresolved&&!this.#mutating&&(this.view.saved||this.view.phase==="canceled")) {
-      try{this.storage.clear();this.#record=undefined;this.#show({phase:"editing",draft:undefined,test:undefined,saved:undefined,credentialTarget:undefined,error:undefined,duplicateCamera:undefined,canAbandon:false})}catch(error){this.#error(error)}
+      try{this.storage.clear();this.#record=undefined;this.#show({phase:"editing",draft:undefined,test:undefined,saved:undefined,setupPreset:undefined,credentialTarget:undefined,error:undefined,duplicateCamera:undefined,canAbandon:false})}catch(error){this.#error(error)}
     }
   }
   async watch() {if(this.view.saved)await this.refresh(this.view.saved.catalog_revision);}

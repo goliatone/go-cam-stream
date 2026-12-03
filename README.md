@@ -1,8 +1,9 @@
 # go-cam-stream
 
 Camera-agnostic Go streaming library and a private multi-camera CLI/server viewer.
-The reference application uses EC70 strategies, isolated stock-go2rtc workers,
-Tailscale Serve identity and an embedded Preact player.
+The reference application supports RTSP cameras with isolated stock-go2rtc
+workers, Tailscale Serve identity and an embedded Preact player. It also ships
+guided setup for the TP-Link Tapo C260.
 
 - [Installation, native-first validation and rollback](docs/GUIDE_INSTALLATION.md)
 - [Raspberry Pi setup](docs/GUIDE_INSTALLATION.md#discover-and-provision-a-raspberry-pi) covers finding Pis on your LAN with `find-pis` and installing Camstream as a systemd service over SSH with `provision-camstream`.
@@ -15,8 +16,8 @@ Tailscale Serve identity and an embedded Preact player.
 - [Public library](pkg/camstream/README.md)
 
 Native systemd, real Serve/access policy and Compose validation pass with
-controlled media on a Debian 12 arm64 VM. EC70 compatibility and Raspberry Pi
-capacity remain unverified; no hardware or product acceptance is claimed. Build browser assets with `./scripts/build-web.sh`, then prepare the Linux
+controlled media on a Debian 12 arm64 VM. Raspberry Pi capacity still requires
+hardware validation. Build browser assets with `./scripts/build-web.sh`, then prepare the Linux
 arm64 release with `./scripts/package.sh VERSION /absolute/pinned-go2rtc` on a
 compatible Linux build host. Runtime requires no Node or source tree.
 
@@ -143,7 +144,7 @@ enables anonymous access in those builds.
 macOS dev playback runs its own media worker groups. Stop releases the page's
 session; Ctrl-C stops the server and helpers. An owner-lifetime pipe also stops
 helpers after an abrupt server exit, and inherited locks block unsafe restart
-cleanup. Configs selected with `--config` use their actual RTSP/Kasa sources and
+cleanup. Configs selected with `--config` use their actual RTSP sources and
 default to loopback media candidates. Production playback still requires its
 supported Linux boundary; see [controller requirements](internal/app/README.md). For frontend
 hot reload or the presentation-only preview/prototype, use the separate
@@ -209,9 +210,13 @@ preview cleanup. Additions belong to their creator, and existing playback
 continues through Save.
 
 The server also loads an operator-managed camera catalog from its startup YAML.
-That catalog supports providers such as Kasa EC70 and options such as multiple
-stream profiles and explicit viewer grants. Use that path for EC70 and restart
-the server to apply YAML changes. [Startup configuration](config/README.md).
+Use startup configuration for multiple stream profiles and explicit viewer
+grants. The guided Tapo C260 setup uses the camera’s local
+Camera Account. The separate ONVIF check enables pan and tilt after a confirmed test.
+
+To remove an offline camera, use **Remove camera…** from its camera-list menu.
+The action also removes YAML-configured cameras from the running catalog and
+keeps them out after a restart. See the [installation guide](docs/GUIDE_INSTALLATION.md#remove-a-camera).
 
 The Mac companion requires credentials even for `rtsp://localhost:18556/macbook`.
 Open **Settings → Server → Export Connection Files → Show Files in Finder**

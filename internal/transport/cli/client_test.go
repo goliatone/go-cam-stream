@@ -41,7 +41,7 @@ func TestClientRejectsRedirectAndMissingServer(t *testing.T) {
 }
 func TestOfflineValidationAndNoIdentityFlag(t *testing.T) {
 	var output, diagnostics bytes.Buffer
-	if code := cli.Run(context.Background(), []string{"config", "validate", "--config", "../../../config/testdata/ec70.yaml"}, &output, &diagnostics, nil); code != 0 {
+	if code := cli.Run(context.Background(), []string{"config", "validate", "--config", "../../../config/testdata/rtsp-rooms.yaml"}, &output, &diagnostics, nil); code != 0 {
 		t.Fatal(code, diagnostics.String())
 	}
 	if output.String() != "{\"valid\":true}\n" {

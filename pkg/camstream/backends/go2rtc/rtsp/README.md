@@ -2,7 +2,7 @@
 
 This adapter connects the [generic RTSP strategy](../../../strategies/rtsp/README.md)
 to stock go2rtc v1.9.15. It performs no dialing or process creation. Construct it
-with `NewEncoder(resolver)` and inject it alongside the Kasa encoder into
+with `NewEncoder(resolver)` and inject it into
 `go2rtc.New(backendConfig, encoders...)`. A go-secrets environment provider satisfies
 the resolver interface. `NewEncoder(nil)` supports anonymous sources only.
 The [executable example](example_test.go) resolves and encodes an anonymous profile.
@@ -42,7 +42,7 @@ restart the controller cleanly. ResetSource alone is not credential rotation.
 ## Validation
 
 ```sh
-go test -race ./pkg/camstream/backends/go2rtc/rtsp ./pkg/camstream/backends/go2rtc/kasa
+go test -race ./pkg/camstream/backends/go2rtc/rtsp
 GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go test -c -o /tmp/rtsp.test ./pkg/camstream/backends/go2rtc/rtsp
 ```
 
@@ -70,8 +70,8 @@ must reject access without media or credential leakage. Fixtures clean up their
 owned processes/connections, and `--rm` removes the container.
 
 These checks establish controlled ingestion, not actual camera compatibility or
-browser playback. The default server/CLI now register this encoder alongside Kasa;
+browser playback. The default server/CLI register this encoder;
 see [mixed setup](../../../../../config/README.md#mixed-setup). Mixed-catalog
 host/player results are recorded separately in
 [T05 evidence](../../../../../.ctx/specs/generic-rtsp/support/evidence/controlled-rtsp.md).
-Actual RTSP/Kasa devices remain T06 and the existing hardware gates.
+Actual RTSP devices remain T06 and the existing hardware gates.

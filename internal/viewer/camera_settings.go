@@ -8,13 +8,13 @@ import (
 	"slices"
 	"time"
 
+	"github.com/goliatone/go-cam-stream/config"
 	"github.com/goliatone/go-cam-stream/data/api"
 	cs "github.com/goliatone/go-cam-stream/pkg/camstream"
 )
 
-// CameraSettings answers only the manager who created a dashboard-added camera.
-// It returns the saved address as entered and never credentials; ordinary
-// catalog and status reads stay address-free.
+// CameraSettings returns the current revision and, for a dashboard camera,
+// its owner-only saved playback address.
 func (s *CameraManagementService) CameraSettings(ctx context.Context, id string) (api.CameraSettings, error) {
 	if err := s.options.Policy.Require(ctx); err != nil {
 		return api.CameraSettings{}, err
@@ -23,7 +23,12 @@ func (s *CameraManagementService) CameraSettings(ctx context.Context, id string)
 		return api.CameraSettings{}, err
 	}
 	defer s.release()
-	record, err := s.settingsTarget(ctx, cs.CameraID(id))
+	cameraID := cs.CameraID(id)
+	if item := s.options.Viewer.catalogState.Load().cameras[cameraID]; item.ManagedOwner == "" && s.options.Viewer.canRemoveCamera(ctx, cameraID) {
+		viewers := len(s.options.Core.ActiveCameraSessions(cameraID))
+		return api.CameraSettings{CameraID: id, Name: item.Camera.Name, ConfiguredInYAML: true, ActiveViewers: &viewers, CatalogRevision: s.options.Viewer.CatalogRevision()}, nil
+	}
+	record, err := s.settingsTarget(ctx, cameraID)
 	if err != nil {
 		return api.CameraSettings{}, err
 	}
@@ -32,9 +37,8 @@ func (s *CameraManagementService) CameraSettings(ctx context.Context, id string)
 		authentication = api.AuthenticationCredentials
 	}
 	return api.CameraSettings{CameraID: string(record.ID), Name: record.Name,
-		Endpoint:       record.displayEndpoint(),
-		ConnectionType: record.ConnectionType,
-		DialAddress:    record.Binding.Selected, Authentication: authentication,
+		Endpoint:    record.displayEndpoint(),
+		DialAddress: record.Binding.Selected, Authentication: authentication,
 		CatalogRevision: s.options.Viewer.CatalogRevision()}, nil
 }
 
@@ -163,11 +167,18 @@ func (s *CameraManagementService) prepareChange(ctx context.Context, next Manage
 // commitChange makes a prepared change durable and publishes it. A commit that
 // did not happen is abandoned; an uncertain one stays pending for recovery.
 func (s *CameraManagementService) commitChange(ctx context.Context, p *pendingCameraSave) (api.CameraChange, error) {
+	if err := s.commitPrepared(ctx, p); err != nil {
+		return api.CameraChange{}, err
+	}
+	return s.changeResponse(p.change.camera, p.change.remove, p.stopped), nil
+}
+
+func (s *CameraManagementService) commitPrepared(ctx context.Context, p *pendingCameraSave) error {
 	s.pendingSave = p
 	body, err := json.Marshal(p.catalog)
 	if err != nil {
 		s.abandonSave()
-		return api.CameraChange{}, storageFailure()
+		return storageFailure()
 	}
 	p.state = ManagedState{Revision: s.stateRevision + 1, CommitID: randomManagementID(), Payload: body}
 	commitCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
@@ -178,15 +189,15 @@ func (s *CameraManagementService) commitChange(ctx context.Context, p *pendingCa
 		if err == nil {
 			err = storageFailure()
 		}
-		return api.CameraChange{}, err
+		return err
 	}
 	if outcome != CommitDurable || err != nil {
-		return api.CameraChange{}, unknownSave()
+		return unknownSave()
 	}
 	if err = s.publishSave(); err != nil {
-		return api.CameraChange{}, unknownSave()
+		return unknownSave()
 	}
-	return s.changeResponse(p.change.camera, p.change.remove, p.stopped), nil
+	return nil
 }
 
 // RemoveCamera retires a saved camera, its source, sign-in and identity. A
@@ -204,36 +215,32 @@ func (s *CameraManagementService) RemoveCamera(ctx context.Context, id string, r
 		if s.options.Repository == nil {
 			return nil, storageFailure()
 		}
-		record, err := s.settingsTarget(ctx, camera)
-		if err != nil {
-			return nil, err
+		state := s.options.Viewer.catalogState.Load()
+		item := state.cameras[camera]
+		if !s.options.Viewer.canRemoveCamera(ctx, camera) {
+			return nil, denied()
 		}
 		if r.CatalogRevision != s.options.Viewer.CatalogRevision() {
 			return nil, api.ManagementFailure(api.CodeCatalogConflict)
 		}
 		next := copyManagedCatalog(s.durable)
-		if err = pruneReceipts(&next); err != nil {
+		if err := pruneReceipts(&next); err != nil {
 			next.Destroy()
 			return nil, err
 		}
-		next.Cameras = slices.DeleteFunc(next.Cameras, func(c ManagedRecord) bool { return c.ID == camera })
-		next.Credentials = slices.DeleteFunc(next.Credentials, func(c ManagedCredential) bool {
-			if c.ID != record.CredentialID && (record.Movement == nil || c.ID != record.Movement.CredentialID) {
-				return false
-			}
-			clear(c.Username)
-			clear(c.Password)
-			return true
-		})
-		next.Receipts = slices.DeleteFunc(next.Receipts, func(receipt ManagedReceipt) bool { return receipt.CandidateID == camera })
 		now := time.Now()
-		next.Removed = append(next.Removed, ManagedTombstone{ID: camera, Creator: record.Creator, CreationKey: record.CreationKey, RemovedAt: now})
+		if item.ManagedOwner == "" {
+			next.Schema = 2
+			next.RemovedStartup = append(next.RemovedStartup, camera)
+		} else {
+			removeManagedRecord(&next, camera, now)
+		}
 		next.Receipts = append(next.Receipts, ManagedReceipt{OperationKey: r.OperationKey, Owner: principal(ctx), CandidateID: camera, Kind: api.OperationRemove, Fingerprint: fingerprint, ExpiresAt: now.Add(api.SaveReceiptLifetime)})
 		pending, err := s.prepareChange(ctx, next, api.OperationRemove, r.OperationKey, catalogChange{camera: camera, remove: true})
 		if err != nil {
 			return nil, err
 		}
-		pending.releaseAdmission, pending.oldSource, pending.stopped, err = s.retireSource(ctx, record, r.StopViewers)
+		pending.releaseAdmission, pending.oldSources, pending.stopped, err = s.retireCamera(ctx, state, item, r.StopViewers)
 		if err != nil {
 			pending.catalog.Destroy()
 			return nil, err
@@ -247,31 +254,64 @@ func (s *CameraManagementService) RemoveCamera(ctx context.Context, id string, r
 	return value.(api.CameraChange), nil
 }
 
-// retireSource fences new sessions and parks the camera's source. With stop it
-// first closes every live session and reports how many; without it a watched
-// camera is busy. The caller releases the fence once the change is resolved.
-func (s *CameraManagementService) retireSource(ctx context.Context, record ManagedRecord, stop bool) (func(), cs.SourceKey, int, error) {
-	camera, err := compileManaged(ctx, record)
-	if err != nil {
-		return nil, "", 0, err
-	}
-	release, err := s.options.Viewer.beginSourceChange(record.ID)
-	if err != nil {
-		return nil, "", 0, err
-	}
-	key := camera.Sources["default"]
-	stopped := 0
-	if stop {
-		ids, e := s.options.Core.ResetSource(ctx, key)
-		if e != nil && cs.DescribeError(e).Code != cs.CodeNotFound {
-			release()
-			return nil, "", 0, safeError(e)
+func removeManagedRecord(next *ManagedCatalog, camera cs.CameraID, now time.Time) {
+	i := slices.IndexFunc(next.Cameras, func(record ManagedRecord) bool { return record.ID == camera })
+	record := next.Cameras[i]
+	next.Cameras = slices.Delete(next.Cameras, i, i+1)
+	next.Credentials = slices.DeleteFunc(next.Credentials, func(c ManagedCredential) bool {
+		if c.ID != record.CredentialID && (record.Movement == nil || c.ID != record.Movement.CredentialID) {
+			return false
 		}
-		stopped = len(ids)
+		clear(c.Username)
+		clear(c.Password)
+		return true
+	})
+	next.Receipts = slices.DeleteFunc(next.Receipts, func(receipt ManagedReceipt) bool { return receipt.CandidateID == camera })
+	next.Removed = append(next.Removed, ManagedTombstone{ID: camera, Creator: record.Creator, CreationKey: record.CreationKey, RemovedAt: now})
+}
+
+// retireCamera fences playback, closes only this camera's sessions, and parks
+// sources unique to the removed camera. An alias keeps using its shared source.
+func (s *CameraManagementService) retireCamera(ctx context.Context, state *catalogSnapshot, item config.CatalogCamera, stop bool) (func(), []cs.SourceKey, int, error) {
+	id := item.Camera.ID
+	release, err := s.options.Viewer.beginCameraRetirement(id)
+	if err != nil {
+		return nil, nil, 0, err
 	}
-	if err = s.options.Core.PrepareInactiveSource(ctx, camera.Camera, "default"); err != nil {
-		release()
-		return nil, "", 0, err
+	prepared := false
+	defer func() {
+		if !prepared {
+			release()
+		}
+	}()
+	sessions := s.options.Core.ActiveCameraSessions(id)
+	if len(sessions) != 0 && !stop {
+		return nil, nil, 0, cs.NewError(cs.CodeCameraBusy, nil)
 	}
-	return release, key, stopped, nil
+	var sources []cs.SourceKey
+	for _, stream := range item.Streams {
+		key := item.Sources[stream.ID]
+		shared := slices.ContainsFunc(state.aliases[key], func(ref api.StreamRef) bool { return ref.CameraID != id })
+		if shared || slices.Contains(sources, key) {
+			continue
+		}
+		if stop {
+			if _, err = s.options.Core.ResetSource(ctx, key); err != nil && cs.DescribeError(err).Code != cs.CodeNotFound {
+				return nil, nil, 0, safeError(err)
+			}
+		}
+		if err = s.options.Core.PrepareInactiveSource(ctx, item.Camera, stream.ID); err != nil {
+			return nil, nil, 0, err
+		}
+		sources = append(sources, key)
+	}
+	// Exclusive sources are already parked. Any remaining sessions are on
+	// shared sources, where resetting would also stop the surviving aliases.
+	for _, session := range s.options.Core.ActiveCameraSessions(id) {
+		if err = s.options.Core.CloseSession(ctx, session); err != nil && cs.DescribeError(err).Code != cs.CodeNotFound {
+			return nil, nil, 0, safeError(err)
+		}
+	}
+	prepared = true
+	return release, sources, len(sessions), nil
 }

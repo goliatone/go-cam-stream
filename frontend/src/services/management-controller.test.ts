@@ -107,6 +107,38 @@ it("recovers a durable Save after reload even with a different epoch and no mana
  f.setCaps({...caps,runtime_epoch:"restarted",can_manage_cameras:false});
  const reloaded=f.build();await reloaded.init();expect(reloaded.view.saved?.camera_id).toBe("candidate");expect(f.api.save).toHaveBeenCalledOnce();expect(reloaded.capabilities?.runtime_epoch).toBe("restarted");
 });
+it("carries the chosen setup through draft and Save recovery without recording connection details", async () => {
+ const f=fixture(), original=f.build();
+ await original.init();
+ await original.submit(input, "tapo-c260");
+ expect(f.api.create).toHaveBeenCalledOnce();
+ expect(vi.mocked(f.api.create).mock.calls[0]![0]).not.toHaveProperty("setupPreset");
+ expect(f.storage.read(caps)?.setupPreset).toBe("tapo-c260");
+ original.dispose();
+
+ const draft=f.build();
+ await draft.init();
+ expect(draft.view.draft?.id).toBe("draft");
+ expect(draft.view.setupPreset).toBe("tapo-c260");
+ await draft.submit(input, "tapo-c260");
+ await draft.test(document.createElement("video"));
+ await draft.save();
+ expect(f.storage.read(caps)).toMatchObject({kind:"save",setupPreset:"tapo-c260"});
+ for(const detail of [input.name,input.endpoint,input.credentials.username,input.credentials.password]) {
+  expect(sessionStorage.getItem(RECOVERY_STORAGE_KEY)).not.toContain(detail);
+ }
+ draft.dispose();
+
+ const recovered=f.build();
+ await recovered.init();
+ expect(recovered.view.saved?.camera_id).toBe("candidate");
+ expect(recovered.view.setupPreset).toBe("tapo-c260");
+ expect(f.api.save).toHaveBeenCalledOnce();
+ recovered.reset();
+ await recovered.submit(input);
+ expect(recovered.view.setupPreset).toBeUndefined();
+ expect(f.storage.read(caps)?.setupPreset).toBeUndefined();
+});
 it.each(["current", "legacy"])("recovers a %s credential save and keeps it invisible to the older dashboard", async source => {
  const f = fixture();
  if(source==="legacy") {

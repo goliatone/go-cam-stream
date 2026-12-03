@@ -120,6 +120,7 @@ func (h Routes) registerManagement(r admin.AdminRouter) {
 	}
 	service := h.Management.Service
 	h.registerMovementSettings(r)
+	h.registerViewpoints(r)
 	r.Get(api.CapabilitiesPath, func(c router.Context) error {
 		v, e := service.Capabilities(c.Context())
 		return managementResult(c, v, e)

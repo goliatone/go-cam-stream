@@ -1,4 +1,4 @@
-import type { createElement } from "preact";
+import type { ComponentChildren, createElement } from "preact";
 import type { MoveDirection } from "../services/contracts";
 import { downloadCameraSnapshot } from "../services/camera-snapshot";
 
@@ -11,6 +11,7 @@ export function renderDirections(
   busy: boolean,
   run: (label: string, action: () => Promise<void>) => Promise<void>,
   move: (direction: MoveDirection) => Promise<void>,
+  viewpoints?: ComponentChildren,
 ) {
   return render("div", { class: "camera-movement", role: "group", "aria-label": "Pan and tilt" },
     directions.map((direction, index) => render("button", {
@@ -20,7 +21,7 @@ export function renderDirections(
       "aria-label": `Move camera ${direction}`,
       "aria-disabled": busy,
       onClick: () => void run("Camera movement", () => move(direction)),
-    }, "←↑↓→"[index])));
+    }, "←↑↓→"[index])), viewpoints);
 }
 
 export function snapshot(

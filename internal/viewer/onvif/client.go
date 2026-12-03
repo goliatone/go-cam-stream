@@ -105,6 +105,7 @@ func (c *Client) VerifyMovement(ctx context.Context, connection config.MovementC
 type movementTarget struct {
 	ptz, profile string
 	device       config.MovementDevice
+	info         deviceInformation
 }
 
 func (conn endpoint) movementTarget(ctx context.Context) (movementTarget, error) {
@@ -112,31 +113,47 @@ func (conn endpoint) movementTarget(ctx context.Context) (movementTarget, error)
 	if err != nil {
 		return movementTarget{}, err
 	}
-	device, err := conn.identify(ctx)
+	info, err := conn.deviceInfo(ctx)
 	if err != nil {
 		return movementTarget{}, err
 	}
+	device := info.movementDevice()
 	device.Target = string(config.VerifiedControlKey("onvif-target\x00" + ptz + "\x00" + profile))
-	return movementTarget{ptz: ptz, profile: profile, device: device}, nil
+	return movementTarget{ptz: ptz, profile: profile, device: device, info: info}, nil
 }
 
-func (conn endpoint) identify(ctx context.Context) (config.MovementDevice, error) {
-	var info struct {
-		Manufacturer    string
-		Model           string
-		SerialNumber    string
-		FirmwareVersion string
-	}
+type deviceInformation struct {
+	Manufacturer    string
+	Model           string
+	HardwareId      string
+	SerialNumber    string
+	FirmwareVersion string
+}
+
+func (conn endpoint) deviceInfo(ctx context.Context) (deviceInformation, error) {
+	var info deviceInformation
 	if err := conn.call(ctx, devicePath, deviceNS, "GetDeviceInformation", "", &info); err != nil {
-		return config.MovementDevice{}, err
+		return deviceInformation{}, err
 	}
 	if strings.TrimSpace(info.SerialNumber) == "" {
-		return config.MovementDevice{}, cs.NewError(cs.CodeUnsupported, nil)
+		return deviceInformation{}, cs.NewError(cs.CodeUnsupported, nil)
 	}
+	return info, nil
+}
+
+func (info deviceInformation) movementDevice() config.MovementDevice {
 	return config.MovementDevice{
 		Identity: config.VerifiedControlKey(strings.Join([]string{"onvif", info.Manufacturer, info.Model, info.SerialNumber}, "\x00")),
 		Firmware: info.FirmwareVersion,
-	}, nil
+	}
+}
+
+func (conn endpoint) identify(ctx context.Context) (config.MovementDevice, error) {
+	info, err := conn.deviceInfo(ctx)
+	if err != nil {
+		return config.MovementDevice{}, err
+	}
+	return info.movementDevice(), nil
 }
 
 // StopMovement allows an authorized check to recover a previously uncertain Stop.

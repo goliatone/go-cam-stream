@@ -12,7 +12,7 @@ import (
 
 // DefaultProviders returns the startup providers shared by the server and CLI.
 // Explicit composition through Prepare or app.New retains caller-owned providers.
-func DefaultProviders() []Provider { return []Provider{EC70Provider(), RTSPProvider()} }
+func DefaultProviders() []Provider { return []Provider{RTSPProvider()} }
 
 // RTSPProvider decodes explicit profiles without resolving credentials or dialing.
 // The host enables environment references only; the reusable strategy is agnostic.

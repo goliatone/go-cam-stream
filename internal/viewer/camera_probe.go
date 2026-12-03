@@ -4,38 +4,43 @@ import (
 	"context"
 	"time"
 
+	"github.com/goliatone/go-cam-stream/config"
 	"github.com/goliatone/go-cam-stream/data/api"
 	cs "github.com/goliatone/go-cam-stream/pkg/camstream"
 )
 
-func (s *CameraManagementService) resolveBaseBindings(ctx context.Context) ([]AddressBinding, error) {
+func (s *CameraManagementService) resolveBaseBindings(ctx context.Context, cameras []config.CatalogCamera, requireAll bool) ([]AddressBinding, error) {
 	bindings := []AddressBinding{}
 	seen := map[cs.PhysicalCameraID]bool{}
-	for _, item := range s.options.Base.Cameras {
+	for _, item := range cameras {
 		if seen[item.Camera.PhysicalID] {
 			continue
 		}
 		seen[item.Camera.PhysicalID] = true
 		endpoint := item.PlaybackAddress()
-		if endpoint.Host == "" {
-			return nil, api.ManagementFailure(api.CodeIdentityUnverified)
-		}
-		binding, err := resolveBinding(ctx, s.options.Policy, s.options.Lookup, endpoint.Host, endpoint.Port)
+		binding, err := resolveStartupBinding(ctx, s.options.Lookup, endpoint.Host, endpoint.Port)
 		if err != nil {
-			return nil, api.ManagementFailure(api.CodeIdentityUnverified)
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			if requireAll {
+				return nil, api.ManagementFailure(api.CodeIdentityUnverified)
+			}
+			continue
 		}
 		bindings = append(bindings, binding)
 	}
 	return bindings, nil
 }
 func (s *CameraManagementService) observeBaseIdentities(ctx context.Context) error {
-	bindings, err := s.resolveBaseBindings(ctx)
+	cameras := s.durable.startupCatalog(s.options.Base).Cameras
+	bindings, err := s.resolveBaseBindings(ctx, cameras, true)
 	if err != nil {
 		return err
 	}
 	seen := map[cs.PhysicalCameraID]bool{}
 	i := 0
-	for _, item := range s.options.Base.Cameras {
+	for _, item := range cameras {
 		if seen[item.Camera.PhysicalID] {
 			continue
 		}

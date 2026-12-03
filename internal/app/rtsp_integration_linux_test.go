@@ -4,7 +4,6 @@ package app
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
@@ -17,10 +16,8 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -35,10 +32,9 @@ import (
 // 34001/34003. The application uses NewDefault with exec disabled and its real
 // container verifier. Only the test HTTPS ingress replaces Serve identity.
 type rtspHost struct {
-	c            *Controller
-	proxy        *httptest.Server
-	kasaRequests atomic.Uint64
-	stop         func()
+	c     *Controller
+	proxy *httptest.Server
+	stop  func()
 }
 
 func startRTSPHost(t *testing.T, browser bool, configure ...func(*config.Config)) *rtspHost {
@@ -46,24 +42,6 @@ func startRTSPHost(t *testing.T, browser bool, configure ...func(*config.Config)
 	h := new(rtspHost)
 	t.Setenv("T05_RTSP_USER", "t05-user")
 	t.Setenv("T05_RTSP_PASSWORD", "t05-fixture-password")
-	t.Setenv("T05_KASA_USER", "t05-kasa-user")
-	t.Setenv("T05_KASA_PASSWORD", "t05-kasa-password")
-	kasa := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		user, password, ok := r.BasicAuth()
-		if r.Method == http.MethodGet && r.URL.Path == "/https/stream/mixed" && ok && user == "t05-kasa-user" && password == base64.StdEncoding.EncodeToString([]byte("t05-kasa-password")) {
-			h.kasaRequests.Add(1)
-		}
-		w.WriteHeader(http.StatusServiceUnavailable) // auth route proof; no Kasa media claim
-	}))
-	t.Cleanup(kasa.Close)
-	kasaURL, err := url.Parse(kasa.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	kasaPort, err := strconv.Atoi(kasaURL.Port())
-	if err != nil {
-		t.Fatal(err)
-	}
 	cfg := testConfig(t)
 	cfg.Backend.MediaAddress, cfg.Backend.CandidateAddress = "127.0.0.1", "127.0.0.1"
 	cfg.Backend.MediaPorts = config.Ports{First: 35110, Last: 35115}
@@ -76,8 +54,6 @@ func startRTSPHost(t *testing.T, browser bool, configure ...func(*config.Config)
 			"profiles": []any{map[string]any{"id": "main", "name": "Main", "path": "/t05-main-private"}, map[string]any{"id": "sub", "name": "Substream", "path": "/t05-sub-private"}, map[string]any{"id": "broken", "name": "Unavailable", "path": "/t05-missing-private"}}}},
 		{ID: "other", Name: "RTSP Other", PhysicalID: "rtsp-other", Strategy: "rtsp", Config: map[string]any{
 			"host": "127.0.0.1", "port": 34003, "profiles": []any{map[string]any{"id": "main", "name": "Main", "path": "/t05-other-private"}}}},
-		{ID: "kasa", Name: "Synthetic Kasa (no media)", PhysicalID: "kasa-synthetic", Strategy: "ec70", Config: map[string]any{
-			"host": "127.0.0.1", "port": kasaPort, "username_ref": "env://T05_KASA_USER", "password_ref": "env://T05_KASA_PASSWORD"}},
 	}
 	alias := cfg.Cameras[0]
 	alias.ID, alias.Name, alias.Streams = "alias", "RTSP Primary alias", []cs.StreamID{"main"}
@@ -86,8 +62,7 @@ func startRTSPHost(t *testing.T, browser bool, configure ...func(*config.Config)
 		{Login: "owner", Grants: []config.Grant{
 			{CameraID: "primary", Streams: []cs.StreamID{"main", "sub", "broken"}, View: true, Diagnose: true, Reconnect: true},
 			{CameraID: "alias", Streams: []cs.StreamID{"main"}, View: true, Diagnose: true, Reconnect: true},
-			{CameraID: "other", Streams: []cs.StreamID{"main"}, View: true, Diagnose: true, Reconnect: true},
-			{CameraID: "kasa", Streams: []cs.StreamID{"default"}, View: true, Diagnose: true, Reconnect: true}}},
+			{CameraID: "other", Streams: []cs.StreamID{"main"}, View: true, Diagnose: true, Reconnect: true}}},
 		{Login: "viewer", Grants: []config.Grant{{CameraID: "primary", Streams: []cs.StreamID{"main"}, View: true}}},
 	}
 	for _, option := range configure {
@@ -193,7 +168,7 @@ func (h *rtspHost) request(t *testing.T, actor, method, path, body string) (int,
 	if err = response.Body.Close(); err != nil {
 		t.Fatal(err)
 	}
-	for _, private := range []string{"t05-main-private", "t05-sub-private", "t05-other-private", "t05-missing-private", "t05-user", "t05-fixture-password", "t05-kasa-user", "t05-kasa-password", "env://", "rtsp://", "kasa://"} {
+	for _, private := range []string{"t05-main-private", "t05-sub-private", "t05-other-private", "t05-missing-private", "t05-user", "t05-fixture-password", "env://", "rtsp://"} {
 		if strings.HasPrefix(path, api.DraftsPath) && (strings.HasPrefix(private, "t05-") && strings.HasSuffix(private, "-private") || private == "rtsp://") {
 			continue
 		} // owner-only review intentionally echoes the submitted endpoint
@@ -381,21 +356,7 @@ func TestT05ProductionRTSP(t *testing.T) {
 	recovered := h.peer(t, "primary", "broken", "owner", 201, "")
 	t.Log("repaired same profile stays latched until operator reset, then receives media")
 	eventually(t, func() bool { return other.packets.Load() > before+10 })
-	h.peer(t, "kasa", "default", "owner", 503, cs.CodeSourceUnavailable)
-	if h.kasaRequests.Load() == 0 {
-		t.Fatal("default Kasa encoder did not reach synthetic auth fixture")
-	}
-	time.Sleep(3 * time.Second)
-	count := h.kasaRequests.Load()
-	time.Sleep(3 * time.Second)
-	if h.kasaRequests.Load() != count {
-		t.Fatal("Kasa retries outlived source fault")
-	}
-	h.peer(t, "kasa", "default", "owner", 503, cs.CodeSourceUnavailable)
-	if h.kasaRequests.Load() != count {
-		t.Fatal("viewer retry reopened latched Kasa source")
-	}
-	for _, id := range []string{"primary", "other", "kasa"} {
+	for _, id := range []string{"primary", "other"} {
 		status, _ = h.request(t, "owner", "POST", "/api/cameras/"+id+"/diagnose", "{}")
 		if status != 200 {
 			t.Fatal("diagnostic transport", status)
@@ -409,15 +370,11 @@ func TestT05ProductionRTSP(t *testing.T) {
 	eventually(t, func() bool {
 		return originConsumers(t, 34000, "t05-main-private") == 0 && originConsumers(t, 34002, "t05-other-private") == 0
 	})
-	// Explicit operator reset also confirms cleanup of the failed synthetic source.
-	if status, _ = h.request(t, "owner", "POST", "/api/cameras/kasa/streams/default/reconnect", ""); status != 200 {
-		t.Fatal("Kasa reset")
-	}
 	workers, err := filepath.Glob(filepath.Join(h.c.cfg.Backend.RuntimeDir, "workers/generation-*/worker-*"))
 	if err != nil || len(workers) != 0 {
 		t.Fatal("retained workers after final release", len(workers), err)
 	}
-	t.Logf("failure isolation, bounded latching, operator recovery, grants and safe diagnostics passed; Kasa auth requests=%d (no Kasa media)", count)
+	t.Log("failure isolation, bounded latching, operator recovery, grants and safe diagnostics passed")
 }
 
 func TestT05RTSPBrowser(t *testing.T) {

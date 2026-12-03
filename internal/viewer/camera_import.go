@@ -10,40 +10,19 @@ import (
 	"unicode/utf8"
 
 	"github.com/goliatone/go-cam-stream/data/api"
-	cs "github.com/goliatone/go-cam-stream/pkg/camstream"
-	"github.com/goliatone/go-cam-stream/pkg/camstream/strategies/ec70"
 	"github.com/goliatone/go-cam-stream/pkg/camstream/strategies/rtsp"
 	"gopkg.in/yaml.v3"
 )
 
-type playbackSetupAdapter struct {
-	strategy  cs.Strategy
-	normalize func(api.DraftInput) (api.DraftInput, playbackAddress, error)
-	compile   func(ManagedRecord) (cs.CameraConfig, error)
-}
-
-var playbackSetupAdapters = map[api.PlaybackConnectionType]playbackSetupAdapter{
-	api.PlaybackRTSP: {strategy: rtsp.Strategy{}, normalize: normalizeRTSPDraft, compile: compileRTSP},
-	api.PlaybackKasa: {strategy: ec70.Strategy{}, normalize: normalizeKasaDraft, compile: compileKasa},
-}
-
 type playbackAddress struct {
 	Host  string
 	Port  uint16
-	Path  string // RTSP only
-	Query string // RTSP only
-}
-
-func playbackType(connection api.PlaybackConnectionType) api.PlaybackConnectionType {
-	if connection == "" {
-		return api.PlaybackRTSP
-	}
-	return connection
+	Path  string
+	Query string
 }
 
 func normalizeDraft(input api.DraftInput) (api.DraftInput, playbackAddress, error) {
-	adapter, supported := playbackSetupAdapters[playbackType(input.ConnectionType)]
-	if !supported || !validCameraName(input.Name) ||
+	if !validCameraName(input.Name) ||
 		(input.Authentication != api.AuthenticationAnonymous && input.Authentication != api.AuthenticationCredentials) ||
 		(input.Authentication == api.AuthenticationAnonymous && input.Credentials != nil) {
 		return input, playbackAddress{}, invalid()
@@ -51,11 +30,7 @@ func normalizeDraft(input api.DraftInput) (api.DraftInput, playbackAddress, erro
 	if input.Credentials != nil && !validManagedCredential(ManagedCredential{Username: []byte(input.Credentials.Username), Password: []byte(input.Credentials.Password)}) {
 		return input, playbackAddress{}, api.ManagementFailure(api.CodeCredentialsRequired)
 	}
-	return adapter.normalize(input)
-}
-
-func normalizeRTSPDraft(input api.DraftInput) (api.DraftInput, playbackAddress, error) {
-	if input.Host != "" || input.Port != 0 || len(input.Endpoint) > 8192 {
+	if len(input.Endpoint) > 8192 {
 		return input, playbackAddress{}, invalid()
 	}
 	u, err := url.Parse(input.Endpoint)
@@ -74,20 +49,7 @@ func normalizeRTSPDraft(input api.DraftInput) (api.DraftInput, playbackAddress, 
 		return input, playbackAddress{}, invalid()
 	}
 	address := playbackAddress{Host: cfg.Host, Port: cfg.Port, Path: cfg.Profiles[0].Path, Query: cfg.Profiles[0].Query}
-	input.Endpoint = address.display(api.PlaybackRTSP)
-	return input, address, nil
-}
-
-func normalizeKasaDraft(input api.DraftInput) (api.DraftInput, playbackAddress, error) {
-	if input.Endpoint != "" || input.Authentication != api.AuthenticationCredentials {
-		return input, playbackAddress{}, invalid()
-	}
-	host, port, err := ec70.NormalizeEndpoint(input.Host, input.Port)
-	if err != nil {
-		return input, playbackAddress{}, invalid()
-	}
-	address := playbackAddress{Host: host, Port: port}
-	input.Endpoint = address.display(api.PlaybackKasa)
+	input.Endpoint = address.display()
 	return input, address, nil
 }
 
@@ -97,11 +59,8 @@ func validCameraName(name string) bool {
 }
 
 // display is the normalized address form reviews and settings return.
-func (a playbackAddress) display(connection api.PlaybackConnectionType) string {
+func (a playbackAddress) display() string {
 	host := net.JoinHostPort(a.Host, strconv.Itoa(int(a.Port)))
-	if connection == api.PlaybackKasa {
-		return host
-	}
 	u := url.URL{Scheme: "rtsp", Host: host, Path: a.Path, RawQuery: a.Query}
 	return u.String()
 }

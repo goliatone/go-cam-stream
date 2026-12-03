@@ -32,6 +32,20 @@ func (s *Service) SessionBinding(id SessionID) (CameraID, StreamID, error) {
 	return v.camera, v.stream, nil
 }
 
+// ActiveCameraSessions lists the live sessions for exactly one camera ID.
+// A host retiring a camera must hold its admission fence while closing them.
+func (s *Service) ActiveCameraSessions(camera CameraID) []SessionID {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var ids []SessionID
+	for id, session := range s.sessions {
+		if session.camera == camera && session.reserved {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
 func (s *Service) SessionStatus(ctx context.Context, id SessionID) (SessionState, error) {
 	v, err := s.lookupSession(id)
 	if err != nil {

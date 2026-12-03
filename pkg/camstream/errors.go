@@ -15,7 +15,6 @@ const (
 	CodeConflict             ErrorCode = "conflict"
 	CodeAuthenticationFailed ErrorCode = "authentication_failed"
 	CodeCameraUnreachable    ErrorCode = "camera_unreachable"
-	CodeCameraTLSFailed      ErrorCode = "camera_tls_failed"
 	CodeCredentialsMissing   ErrorCode = "source_credentials_unavailable"
 	CodeStreamUnavailable    ErrorCode = "stream_unavailable"
 	CodeBackendUnavailable   ErrorCode = "backend_unavailable"
@@ -53,7 +52,6 @@ var errorCatalog = map[ErrorCode]ErrorInfo{
 	CodeConflict:             {CodeConflict, "Request conflicts with existing state.", false, gerrors.CategoryConflict},
 	CodeAuthenticationFailed: {CodeAuthenticationFailed, "Source authentication failed; operator action is required.", false, gerrors.CategoryExternal},
 	CodeCameraUnreachable:    {CodeCameraUnreachable, "Camera is unreachable.", false, gerrors.CategoryExternal},
-	CodeCameraTLSFailed:      {CodeCameraTLSFailed, "The camera's TLS handshake failed.", false, gerrors.CategoryExternal},
 	CodeCredentialsMissing:   {CodeCredentialsMissing, "Camera credentials are unavailable to the server.", false, gerrors.CategoryExternal},
 	CodeStreamUnavailable:    {CodeStreamUnavailable, "Stream is unavailable.", false, gerrors.CategoryExternal},
 	CodeBackendUnavailable:   {CodeBackendUnavailable, "Streaming backend is unavailable.", true, gerrors.CategoryExternal},
