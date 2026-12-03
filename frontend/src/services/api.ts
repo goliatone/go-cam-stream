@@ -56,6 +56,15 @@ function publicError(value: unknown): ErrorBody {
     return fail();
   return errorBody(value.code, value.retryable);
 }
+function permissions<K extends string>(item: Record<string, unknown>, keys: readonly K[]): Partial<Record<K, boolean | undefined>> {
+  const flags: Partial<Record<K, boolean | undefined>> = {};
+  for (const key of keys) {
+    const value = item[key];
+    if (value !== undefined && typeof value !== "boolean") return fail();
+    flags[key] = value === true || undefined;
+  }
+  return flags;
+}
 function catalog(value: unknown): CameraList {
   if (!object(value) || !Array.isArray(value.cameras)) return fail();
   const cameraIDs = new Set<string>();
@@ -67,7 +76,6 @@ function catalog(value: unknown): CameraList {
         !object(camera) ||
         !id(camera.id) ||
         cameraIDs.has(camera.id) ||
-        (camera.can_update_credentials !== undefined && typeof camera.can_update_credentials !== "boolean") ||
         typeof camera.name !== "string" ||
         !state(camera.availability) ||
         !Array.isArray(camera.streams)
@@ -76,10 +84,7 @@ function catalog(value: unknown): CameraList {
       cameraIDs.add(camera.id);
       const streamIDs = new Set<string>();
       return {
-        can_remove: camera.can_remove === true || undefined,
-        can_update_credentials: camera.can_update_credentials === true || undefined,
-        can_move: camera.can_move === true || undefined,
-        can_configure_movement: camera.can_configure_movement === true || undefined,
+        ...permissions(camera, ["can_remove", "can_update_credentials", "can_move", "can_configure_movement"]),
         id: camera.id,
         name: camera.name,
         availability: camera.availability,
@@ -94,11 +99,9 @@ function catalog(value: unknown): CameraList {
             typeof stream.capabilities.audio !== "boolean"
           )
             return fail();
-          for (const key of ["can_reconnect", "recovery_required"]) if (stream[key] !== undefined && typeof stream[key] !== "boolean") return fail();
           streamIDs.add(stream.id);
           return {
-            can_reconnect: stream.can_reconnect as boolean | undefined,
-            recovery_required: stream.recovery_required as boolean | undefined,
+            ...permissions(stream, ["can_reconnect", "recovery_required", "can_capture_clips", "can_replay_clips"]),
             id: stream.id,
             name: stream.name,
             capabilities: {

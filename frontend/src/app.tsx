@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type {
   CameraList,
@@ -7,10 +8,9 @@ import type {
   StreamStatus,
   StreamSummary,
 } from "./services/contracts";
-import { LazyManagement, LazyShortcuts } from "./components/lazy-management";
+import { LazyManagement, LazyShortcuts, useOptional } from "./components/lazy-management";
 import type { ManagementDialogProps, ManagementMode } from "./components/camera-management";
 import { CameraLinks, type CameraAction } from "./components/camera-selector";
-import { CameraGrid } from "./components/camera-grid";
 import type { PreviewSource } from "./components/tile-preview";
 import appIcon from "./components/app-icon.svg?no-inline";
 import {
@@ -64,6 +64,7 @@ export interface AppProps {
   recoveryPending?: StreamRef | undefined;
   management?: ManagementDialogProps | undefined;
   viewpointPicker?: PlayerViewpoints | undefined;
+  clipTools?: ((camera: CameraSummary, stream: StreamSummary, epoch: string | undefined, live: boolean) => ComponentChildren) | undefined;
   catalogStale?: boolean | undefined;
   /** Asks for the camera list again; it rejects when the list stays stale. */
   refreshCatalog?: (() => Promise<unknown>) | undefined;
@@ -82,6 +83,7 @@ const narrow = () =>
   typeof matchMedia === "function" && matchMedia("(max-width: 1023px)").matches;
 const RAIL_KEY = "camstream.rail";
 const NO_PREVIEW = (): PreviewSource => ({ kind: "none" });
+const loadGrid = () => import("./components/camera-grid");
 function initialRail() {
   try {
     const saved = localStorage.getItem(RAIL_KEY);
@@ -99,7 +101,7 @@ export function App({
   initialSelection,
   onSelect,
   onReload,
-  onAddCamera, cameraSettings, watchSelection, onReconnect, recoveryPending, management, viewpointPicker, catalogStale,
+  onAddCamera, cameraSettings, watchSelection, onReconnect, recoveryPending, management, viewpointPicker, clipTools, catalogStale,
   refreshCatalog,
   previewFor = NO_PREVIEW,
 }: AppProps) {
@@ -121,6 +123,7 @@ export function App({
     (item) => item.id === selected?.stream_id,
   );
   const grid = gridChosen && cameras.length > 1;
+  const tiles = useOptional(loadGrid, grid);
   // The grid plays nothing, so it holds no viewer slot.
   const playing = grid ? undefined : selected;
   const current =
@@ -420,12 +423,8 @@ export function App({
             {catalogStale && <StaleNotice refresh={refreshCatalog} />}
           </div>
         ) : grid ? (
-          <CameraGrid
-            cameras={cameras}
-            selected={selected}
-            previewFor={previewFor}
-            onSelect={choose}
-          />
+          tiles.Content ? <tiles.Content cameras={cameras} selected={selected} previewFor={previewFor} onSelect={choose} />
+            : <p role="status">{tiles.failed ? "Couldn’t load this view. Switch back to one camera to try again." : "Loading camera grid…"}</p>
         ) : camera && stream ? (
           <Player
             key={JSON.stringify([camera.id, stream.id])}
@@ -437,7 +436,10 @@ export function App({
             reloadHref={linkFor(camera, stream.id)}
             onCameras={showCameras}
             {...(others ? { onChooseCamera: showCameras } : {})}
-          />
+          >
+            {clipTools?.(camera, stream, catalog.revision?.runtime_epoch,
+              status?.state === "playing" && presentation.state === "playing" && !presentation.paused)}
+          </Player>
         ) : (
           <div class="catalog-message" role="status">
             <h2>No supported streams</h2>

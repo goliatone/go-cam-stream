@@ -141,7 +141,7 @@ export default function ViewpointSettings({ camera, client: transport, revision,
             aria-label={`Remove ${item.name}`} onClick={event => {
               removeButton.current = event.currentTarget;
               setConfirm(item.id);
-            }}>Remove…</button> : <span class="hint">On camera</span>}
+            }}>Remove…</button> : <span class="small">On camera</span>}
         </li>)}
       </ul> : <p>No saved viewpoints.</p>}
       {candidate && <div class="callout" data-tone="warning" role="group" aria-labelledby="viewpoint-remove-confirmation">
@@ -165,12 +165,14 @@ export default function ViewpointSettings({ camera, client: transport, revision,
           catalog_revision: list.catalog_revision, expected_revision: list.revision, name: trimmed };
         void run(request, "Saving viewpoint…", () => client.saveViewpoint(camera, request));
       }}>
-        <label>Viewpoint name
-          <input value={name} onInput={event => setName(event.currentTarget.value)} autoComplete="off"
-            disabled={!writable || atCapacity || !!candidate} required maxLength={80} />
-        </label>
-        {trimmed && !validName && <p class="hint">Enter a shorter name without control characters.</p>}
-        <div class="drawer-row"><button type="submit" class="primary-button" disabled={!writable || !validName || atCapacity || !!candidate}>Save current view</button></div>
+        <fieldset>
+          <label>Viewpoint name
+            <input value={name} onInput={event => setName(event.currentTarget.value)} autoComplete="off"
+              disabled={!writable || atCapacity || !!candidate} required maxLength={80} />
+          </label>
+          {trimmed && !validName && <p class="hint">Enter a shorter name without control characters.</p>}
+          <button type="submit" class="primary-button" disabled={!writable || !validName || atCapacity || !!candidate}>Save current view</button>
+        </fieldset>
       </form>
       {atCapacity && <p class="hint">Remove a saved position to make room.</p>}
     </>}

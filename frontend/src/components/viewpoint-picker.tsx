@@ -98,9 +98,12 @@ export default function ViewpointPicker({ camera, client: transport, revision, b
       }}>Viewpoints</button>
     {open && <div class="callout viewpoint-options" id="player-viewpoints">
       {loading && <p role="status">Loading viewpoints…</p>}
-      {error && <><p role="alert">{managementMessage(error)}</p>
-        <button type="button" class="secondary-button" onClick={() => { setFailure(""); void refresh(); }}>Try again</button></>}
-      {list && (list.viewpoints.length ? <form onSubmit={event => { event.preventDefault(); recall(); }}>
+      {(failure || error) && <>
+        <p role="alert">{failure || (error && managementMessage(error))}</p>
+        <button type="button" class="secondary-button" disabled={loading}
+          onClick={() => { setFailure(""); void refresh(); }}>Check viewpoints</button>
+      </>}
+      {!failure && list && (list.viewpoints.length ? <form onSubmit={event => { event.preventDefault(); recall(); }}>
         <label>Saved viewpoint
           <select ref={select} value={choice?.id ?? ""} onChange={event => setSelected(event.currentTarget.value)}>
             <option value="" disabled>Choose a viewpoint</option>
@@ -109,7 +112,6 @@ export default function ViewpointPicker({ camera, client: transport, revision, b
         </label>
         <button type="submit" class="primary-button" disabled={!choice || busy || loading}>Recall viewpoint</button>
       </form> : !loading && <p>No saved viewpoints.</p>)}
-      {failure && <p role="alert">{failure}</p>}
     </div>}
   </div>;
 }

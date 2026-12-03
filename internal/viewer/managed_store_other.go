@@ -2,6 +2,8 @@
 
 package viewer
 
+import "os"
+
 type managedFiles struct{}
 
 func openManagedFiles(string) (*managedFiles, error)    { return nil, storageFailure() }
@@ -14,3 +16,7 @@ func (*managedFiles) remove(string) error               { return storageFailure(
 func (*managedFiles) close() error                      { return nil }
 
 func (*managedFiles) bind(string) error { return storageFailure() }
+
+func (*managedFiles) openClip(string, bool) (*os.File, error) { return nil, storageFailure() }
+func (*managedFiles) renameClip(string, string) error         { return storageFailure() }
+func (*managedFiles) clipNames() ([]string, error)            { return nil, storageFailure() }

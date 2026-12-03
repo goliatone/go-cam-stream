@@ -49,6 +49,7 @@ type Controller struct {
 	secrets            *viewer.ManagedSecrets
 	store              *viewer.PrivateStateStore
 	recovery           *viewer.CameraRecoveryService
+	clips              *viewer.ClipService
 	server             *http.Server
 	runner             *lifecycle.Runner
 	lock               *installationLock
@@ -103,6 +104,10 @@ func newController(cfg config.Config, deps Dependencies, prepare startupCatalogP
 		return nil, safe(err)
 	}
 	c := &Controller{cfg: cfg, deps: deps, core: core, bus: admin.NewCommandBus(true)}
+	if err = c.configureClips(service); err != nil {
+		c.bus.Close()
+		return nil, err
+	}
 	c.commands, err = viewer.Register(c.bus, service)
 	if err != nil {
 		c.bus.Close()
@@ -120,7 +125,7 @@ func newController(cfg config.Config, deps Dependencies, prepare startupCatalogP
 	service.RegisterMovementAdapters(map[string]viewer.CameraMover{
 		config.MovementONVIF: onvif.New(c.secrets),
 	})
-	handler, err := httptransport.New(context.Background(), cfg, service, c.bus, c.ready.Load, deps.Logger, httptransport.ManagementRoutes{Service: c.management, Recovery: c.recovery})
+	handler, err := httptransport.New(context.Background(), cfg, service, c.bus, c.ready.Load, deps.Logger, httptransport.ManagementRoutes{Service: c.management, Recovery: c.recovery, Clips: c.clips})
 	if err != nil {
 		closeErr := errors.Join(c.commands.Close(), c.managementCommands.Close())
 		c.bus.Close()
@@ -159,6 +164,7 @@ func (c *Controller) Run(ctx context.Context) error {
 	if err = c.loadManagement(runtimeCtx); err != nil {
 		return c.failStartup(err)
 	}
+	c.openClipStorage(runtimeCtx)
 	listener, err := new(net.ListenConfig).Listen(runtimeCtx, "tcp", c.cfg.Listen)
 	if c.onListen != nil {
 		c.onListen(err)
@@ -188,6 +194,34 @@ func (c *Controller) Run(ctx context.Context) error {
 	return safe(err)
 }
 
+func (c *Controller) configureClips(service *viewer.CameraService) error {
+	recorder, ok := c.deps.Backend.(cs.ClipSource)
+	if !c.cfg.ClipsEnabled || !ok {
+		return nil
+	}
+	grants, err := config.ClipGrantMap(c.cfg.ClipAccess)
+	if err != nil {
+		return err
+	}
+	c.clips = viewer.NewClipService(service, recorder, grants)
+	service.RegisterClips(c.clips)
+	return nil
+}
+
+func (c *Controller) openClipStorage(ctx context.Context) {
+	if c.clips == nil {
+		return
+	}
+	root, err := filepath.EvalSymlinks(c.cfg.Backend.RuntimeDir)
+	if err == nil {
+		err = c.clips.Open(ctx, filepath.Join(root, "clips"), c.cfg.InstallationID)
+	}
+	// A recording storage failure must leave live playback available.
+	if err != nil && c.deps.Logger != nil {
+		c.deps.Logger.Warn("Camstream clip storage is unavailable")
+	}
+}
+
 // Close retries cleanup after Run returns an error. Cancel the Run context to
 // stop a running controller; do not call Close concurrently with startup.
 // Unconfirmed cleanup retains the installation lock and command resources.
@@ -201,6 +235,11 @@ func (c *Controller) Close(ctx context.Context) error {
 	}
 	if err := c.server.Shutdown(ctx); err != nil {
 		return cs.NewError(cs.CodeCleanupIncomplete, nil)
+	}
+	if c.clips != nil {
+		if err := c.clips.Close(ctx); err != nil {
+			return err
+		}
 	}
 	if err := c.management.Close(ctx); err != nil {
 		return err
@@ -364,7 +403,7 @@ func (c *Controller) configureManagement(service *viewer.CameraService, catalog 
 		})
 	}
 	if err == nil {
-		c.managementCommands, err = viewer.RegisterManagement(c.bus, c.management, recovery)
+		c.managementCommands, err = viewer.RegisterManagement(c.bus, c.management, recovery, c.clips)
 	}
 
 	c.recovery = recovery

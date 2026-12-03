@@ -42,6 +42,7 @@ type source struct {
 	received     uint64
 	observed     time.Time
 	unknown      bool
+	clipWorker   *worker
 	removed      bool
 }
 

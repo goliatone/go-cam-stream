@@ -11,7 +11,7 @@ export type ErrorCode =
   | "capacity_exceeded" | "camera_busy" | "cleanup_incomplete" | "controller_conflict"
   | "server_unavailable" | "access_denied" | "csrf_invalid" | "canceled" | "deadline_exceeded" | "internal";
 export interface MediaCapabilities { video: boolean; audio: boolean }
-export interface StreamSummary { can_reconnect?: boolean | undefined; recovery_required?: boolean | undefined; id: StreamID; name: string; capabilities: MediaCapabilities }
+export interface StreamSummary { can_capture_clips?: boolean | undefined; can_replay_clips?: boolean | undefined; can_reconnect?: boolean | undefined; recovery_required?: boolean | undefined; id: StreamID; name: string; capabilities: MediaCapabilities }
 export interface CameraSummary { can_update_credentials?: boolean | undefined; can_remove?: boolean | undefined; can_move?: boolean | undefined; can_configure_movement?: boolean | undefined; id: CameraID; name: string; availability: State; streams: readonly StreamSummary[] }
 export type MoveDirection = "up" | "down" | "left" | "right";
 export interface CameraList { revision?: CatalogRevision | undefined; cameras: readonly CameraSummary[] }
@@ -134,7 +134,7 @@ export interface RenameCameraRequest extends Mutation { name: string; catalog_re
 export interface RemoveCameraRequest extends Mutation { catalog_revision: CatalogRevision; stop_viewers?: boolean }
 export interface CameraChange { camera_id: string; catalog_revision: CatalogRevision; removed?: boolean; stopped_sessions?: number }
 export interface StopViewersRequest extends Mutation { expected_revision: number }
-export type OperationKind = "create" | "import" | "patch" | "cancel" | "test" | "complete" | "cancel_test" | "save" | "recovery" | "rename" | "remove" | "stop_viewers" | "movement_save" | "viewpoint_recall";
+export type OperationKind = "create" | "import" | "patch" | "cancel" | "test" | "complete" | "cancel_test" | "save" | "recovery" | "rename" | "remove" | "stop_viewers" | "movement_save" | "viewpoint_recall" | "patrol_run" | "patrol_stop";
 export type OperationState = "processing" | "outcome_unknown" | "succeeded" | "not_committed" | "expired" | "not_found";
 export interface OperationResult { operation_key: string; kind: OperationKind; state: OperationState; runtime_epoch: string; revision?: number; draft_id?: string; candidate_id?: string; test_id?: string; saved?: SaveCameraResponse; recovery?: ReconnectResponse; change?: CameraChange; error?: ManagementErrorBody }
 export type ManagementErrorCode = ErrorCode | "draft_lost" | "draft_expired" | "test_expired" | "draft_revision_conflict" | "catalog_revision_conflict" | "operation_conflict" | "operation_in_progress" | "save_outcome_unknown" | "viewpoint_not_applied" | "viewpoint_outcome_unverified" | "storage_unavailable" | "recovery_storage_unavailable" | "receipt_expired" | "recovery_lost" | "destination_denied" | "address_unavailable" | "identity_unverified" | "duplicate_camera" | "credentials_required" | "credentials_changed" | "import_invalid" | "playback_evidence_unavailable" | "playback_evidence_insufficient";
@@ -154,6 +154,22 @@ export interface ViewpointAction extends Mutation { catalog_revision: CatalogRev
 export interface ViewpointMutation extends ViewpointAction { expected_revision: number }
 export interface SaveViewpointRequest extends ViewpointMutation { name: string }
 export interface ViewpointChange { viewpoint: Viewpoint; removed?: boolean; revision: number }
+
+export interface PatrolStep { viewpoint_id: string; dwell_seconds: number }
+export interface PatrolSchedule { enabled: boolean; time_zone: string; start_at: string; steps: PatrolStep[] }
+export type PatrolReason = "manual_override" | "stopped" | "privacy" | "access_revoked" | "binding_changed" | "viewpoint_missing" | "cleanup_incomplete" | "movement_failed" | "step_missed";
+export interface PatrolStatus {
+  catalog_revision: CatalogRevision;
+  revision: number;
+  can_manage: boolean;
+  schedule?: PatrolSchedule;
+  next_run?: string;
+  active: boolean;
+  step?: number;
+  reason?: PatrolReason;
+}
+export interface PatrolAction extends Mutation { catalog_revision: CatalogRevision; expected_revision: number }
+export interface SavePatrolRequest extends PatrolAction { schedule: PatrolSchedule }
 
 export interface MovementSettings {
   state: CameraFeatureState;
@@ -186,3 +202,15 @@ export interface MovementDraft {
 export interface MovementDraftAction extends Mutation { expected_revision: number }
 export interface TestMovementDraftRequest extends MovementDraftAction { direction: MoveDirection }
 export interface SaveMovementDraftRequest extends MovementDraftAction { confirmed: boolean; enabled: boolean }
+
+export interface StartClipRequest extends Mutation { seconds: number }
+export interface Clip {
+  id: string; origin: "camstream"; camera_id: CameraID; stream_id: StreamID;
+  started_at: string; expires_at: string; bytes: number;
+}
+export interface ClipList { clips: readonly Clip[] }
+export interface ClipCapture {
+  id: string; camera_id: CameraID; stream_id: StreamID;
+  state: "recording" | "stopping" | "saved" | "failed";
+  started_at: string; deadline: string; clip_id?: string; error_code?: ManagementErrorCode;
+}

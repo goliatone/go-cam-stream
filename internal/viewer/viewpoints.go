@@ -42,7 +42,7 @@ func (s *CameraManagementService) viewpointTarget(ctx context.Context, id cs.Cam
 }
 
 func (t viewpointTarget) run(ctx context.Context, v *CameraService, run func(context.Context) (config.MovementDevice, error)) error {
-	return v.runControl(ctx, t.id, t.key, t.revision, t.binding, t.binding.Device, run)
+	return v.runControl(ctx, t.id, t.key, t.revision, t.binding, t.binding.Device, false, run)
 }
 
 func (s *CameraManagementService) viewpointsFor(id cs.CameraID) *managedViewpoints {
@@ -54,30 +54,9 @@ func (s *CameraManagementService) viewpointsFor(id cs.CameraID) *managedViewpoin
 	return nil
 }
 
-// Viewpoint records are immutable after publication. The gate protects reads
-// and catalog commits. The physical-device slot serializes adapter calls.
-func (s *CameraManagementService) withViewpointState(ctx context.Context, commit bool, fn func() error) error {
-	if err := s.acquire(ctx); err != nil {
-		return err
-	}
-	defer s.release()
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if s.stopped.Load() {
-		return cs.NewError(cs.CodeServerUnavailable, nil)
-	}
-	if s.pendingSave != nil && (commit || s.pendingSave.metadataOnly) {
-		if err := s.recoverSave(ctx); err != nil {
-			return err
-		}
-	}
-	return fn()
-}
-
 func (s *CameraManagementService) readViewpointState(ctx context.Context, id cs.CameraID) (*managedViewpoints, error) {
 	var stored *managedViewpoints
-	err := s.withViewpointState(ctx, false, func() error {
+	err := s.withControlState(ctx, false, func() error {
 		stored = s.viewpointsFor(id)
 		return nil
 	})
@@ -172,34 +151,46 @@ func (s *CameraManagementService) RecallViewpoint(ctx context.Context, id cs.Cam
 		if request.CatalogRevision != target.revision {
 			return nil, api.ManagementFailure(api.CodeCatalogConflict)
 		}
-		var result api.Viewpoint
-		err = target.run(ctx, s.options.Viewer, func(ctx context.Context) (config.MovementDevice, error) {
-			stored, err := s.readViewpointState(ctx, id)
-			if err != nil {
-				return config.MovementDevice{}, err
-			}
-			inventory, err := target.inventory(ctx)
-			if err != nil {
-				return inventory.Device, safeError(err)
-			}
-			items := listViewpoints(id, stored, inventory)
-			i := slices.IndexFunc(items, func(v listedViewpoint) bool { return v.item.ID == ref })
-			if i == -1 {
-				return inventory.Device, cs.NewError(cs.CodeNotFound, nil)
-			}
-			if err := ctx.Err(); err != nil {
-				return inventory.Device, err
-			}
-			result = items[i].item
-			device, err := target.adapter.RecallPreset(ctx, target.boundTo(inventory.Device), items[i].remote)
-			return device, safeError(err)
-		})
-		return result, err
+		if err = s.options.Viewer.interruptPatrol(ctx, target.key, api.PatrolManualOverride); err != nil {
+			return nil, err
+		}
+		return s.recallVerifiedViewpoint(ctx, target, ref, nil)
 	})
 	if err != nil {
 		return api.Viewpoint{}, err
 	}
 	return value.(api.Viewpoint), nil
+}
+
+func (s *CameraManagementService) recallVerifiedViewpoint(ctx context.Context, target viewpointTarget, ref string, before func(context.Context) error) (api.Viewpoint, error) {
+	var result api.Viewpoint
+	err := s.options.Viewer.runControl(ctx, target.id, target.key, target.revision, target.binding, target.binding.Device, true, func(ctx context.Context) (config.MovementDevice, error) {
+		stored, err := s.readViewpointState(ctx, target.id)
+		if err != nil {
+			return config.MovementDevice{}, err
+		}
+		inventory, err := target.inventory(ctx)
+		if err != nil {
+			return inventory.Device, safeError(err)
+		}
+		items := listViewpoints(target.id, stored, inventory)
+		i := slices.IndexFunc(items, func(v listedViewpoint) bool { return v.item.ID == ref })
+		if i == -1 {
+			return inventory.Device, cs.NewError(cs.CodeNotFound, nil)
+		}
+		if before != nil {
+			if err = before(ctx); err != nil {
+				return inventory.Device, err
+			}
+		}
+		if err = ctx.Err(); err != nil {
+			return inventory.Device, err
+		}
+		result = items[i].item
+		device, err := target.adapter.RecallPreset(ctx, target.boundTo(inventory.Device), items[i].remote)
+		return device, safeError(err)
+	})
+	return result, err
 }
 
 func (t viewpointTarget) inventory(ctx context.Context) (config.PresetInventory, error) {
@@ -296,7 +287,7 @@ func (s *CameraManagementService) writeViewpoint(ctx context.Context, camera cs.
 			result, err = s.finishViewpoint(ctx, target, *old, inventory)
 		} else {
 			var change viewpointWrite
-			err = s.withViewpointState(ctx, true, func() error {
+			err = s.withControlState(ctx, true, func() error {
 				stored := s.viewpointsFor(camera)
 				prepared, err := s.prepareViewpointWrite(ctx, target, request.Mutation, fingerprint, name, ref, inventory, stored)
 				change = prepared
@@ -313,7 +304,7 @@ func (s *CameraManagementService) writeViewpoint(ctx context.Context, camera cs.
 
 func (s *CameraManagementService) lookupViewpointWrite(ctx context.Context, target viewpointTarget, request api.ViewpointMutation, fingerprint string, resolve bool) (*viewpointWrite, error) {
 	var old *viewpointWrite
-	err := s.withViewpointState(ctx, true, func() error {
+	err := s.withControlState(ctx, true, func() error {
 		current, err := s.viewpointTarget(ctx, target.id)
 		if err != nil {
 			return err
@@ -508,7 +499,7 @@ func definitePresetRefusal(code cs.ErrorCode) bool {
 }
 
 func (s *CameraManagementService) commitViewpointWrite(ctx context.Context, id cs.CameraID, change viewpointWrite) error {
-	return s.withViewpointState(ctx, true, func() error {
+	return s.withControlState(ctx, true, func() error {
 		return s.storeViewpoints(ctx, id, func(next *managedViewpoints) error {
 			old := next.write(change.Operation)
 			if old == nil || old.Done {

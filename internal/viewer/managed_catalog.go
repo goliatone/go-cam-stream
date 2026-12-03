@@ -34,6 +34,7 @@ type ManagedRecord struct {
 	Movement           *ManagedMovement          `json:"movement,omitempty"`
 	Actions            config.ActionGrants       `json:"actions,omitempty"`
 	Viewpoints         *managedViewpoints        `json:"viewpoints,omitempty"`
+	Patrol             *managedPatrol            `json:"patrol,omitempty"`
 	Privacy            *ManagedPrivacy           `json:"privacy,omitempty"`
 }
 
@@ -42,7 +43,7 @@ func (r ManagedRecord) displayEndpoint() string {
 }
 
 func (r ManagedRecord) requiresV2() bool {
-	return r.Association != nil || r.Movement != nil || r.Privacy != nil || r.Viewpoints != nil || len(r.Actions) != 0
+	return r.Association != nil || r.Movement != nil || r.Privacy != nil || r.Viewpoints != nil || r.Patrol != nil || len(r.Actions) != 0
 }
 
 type ManagedPrivacy struct {
@@ -146,6 +147,7 @@ func (m ManagedCatalog) Validate() error {
 	anchors := map[string]bool{}
 	credentials := map[string]bool{}
 	used := map[string]bool{}
+	patrols := map[config.ControlDeviceKey]bool{}
 	for _, c := range m.Credentials {
 		if !config.ValidID(c.ID) || credentials[c.ID] || !validManagedCredential(c) {
 			return storageFailure()
@@ -181,6 +183,12 @@ func (m ManagedCatalog) Validate() error {
 		}
 		if err := c.validateControls(); err != nil {
 			return err
+		}
+		if c.Patrol != nil && c.Patrol.Schedule.Enabled {
+			if patrols[c.Patrol.Key] {
+				return storageFailure()
+			}
+			patrols[c.Patrol.Key] = true
 		}
 		if validateBinding(c.Binding) != nil {
 			return storageFailure()
@@ -275,6 +283,9 @@ func (r ManagedRecord) validateControls() error {
 		}
 	}
 	if r.Viewpoints != nil && !r.Viewpoints.valid() {
+		return storageFailure()
+	}
+	if r.Patrol != nil && !r.Patrol.valid(r.Creator) {
 		return storageFailure()
 	}
 	for action, logins := range r.Actions {

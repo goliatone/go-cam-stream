@@ -100,7 +100,7 @@ func (f *presetDriver) RemovePreset(_ context.Context, _ config.MovementBinding,
 	return nil
 }
 
-func viewpointFixture(t *testing.T, driver *presetDriver, setup ...func(*viewer.ManagementOptions)) (*viewer.CameraManagementService, context.Context, *viewer.PrivateStateStore, cs.CameraID) {
+func viewpointFixture(t *testing.T, driver viewer.CameraMover, setup ...func(*viewer.ManagementOptions)) (*viewer.CameraManagementService, context.Context, *viewer.PrivateStateStore, cs.CameraID) {
 	t.Helper()
 	s, ctx, store := saveFixture(t, append(setup, func(o *viewer.ManagementOptions) {
 		o.Viewer.RegisterMovementAdapters(map[string]viewer.CameraMover{config.MovementONVIF: driver})
@@ -141,7 +141,7 @@ func configureViewpointMovement(t *testing.T, s *viewer.CameraManagementService,
 	}
 }
 
-func reloadViewpoints(t *testing.T, store *viewer.PrivateStateStore, driver *presetDriver) (*viewer.CameraManagementService, context.Context) {
+func reloadViewpoints(t *testing.T, store *viewer.PrivateStateStore, driver viewer.CameraMover) (*viewer.CameraManagementService, context.Context) {
 	t.Helper()
 	next, ctx, _ := managementFixture(t, func(o *viewer.ManagementOptions) {
 		o.Repository, o.Epoch = store, "restarted"

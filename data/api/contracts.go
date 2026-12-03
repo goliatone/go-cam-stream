@@ -25,6 +25,8 @@ type MediaCapabilities struct {
 }
 
 type StreamSummary struct {
+	CanCaptureClips  bool               `json:"can_capture_clips,omitempty"`
+	CanReplayClips   bool               `json:"can_replay_clips,omitempty"`
 	CanReconnect     bool               `json:"can_reconnect,omitempty"`
 	RecoveryRequired bool               `json:"recovery_required,omitempty"`
 	ID               camstream.StreamID `json:"id"`

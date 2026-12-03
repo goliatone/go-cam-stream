@@ -17,6 +17,7 @@ import (
 // coordinator. It owns principal bindings, not another media lifecycle engine.
 type CameraService struct {
 	core                 *cs.Service
+	clips                *ClipService
 	timeout              time.Duration
 	catalogState         atomic.Pointer[catalogSnapshot]
 	publication          sync.Mutex
@@ -279,3 +280,6 @@ func safeError(err error) error {
 	}
 	return cs.NewError(cs.DescribeError(err).Code, cause)
 }
+
+// RegisterClips is called by the host before request admission.
+func (s *CameraService) RegisterClips(clips *ClipService) { s.clips = clips }

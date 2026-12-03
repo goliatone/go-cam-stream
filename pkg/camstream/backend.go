@@ -2,6 +2,7 @@ package camstream
 
 import (
 	"context"
+	"io"
 	"time"
 )
 
@@ -68,4 +69,10 @@ type StreamState struct {
 // these IDs were generated for an exclusively transient source and never reused.
 type TransientRetirer interface {
 	RetireTransientSessions(context.Context, SourceKey, []SessionID) error
+}
+
+// ClipSource is an optional private media consumer. It borrows an already
+// playing source and returns only after detaching or reporting uncertain cleanup.
+type ClipSource interface {
+	WriteClip(context.Context, SourceKey, time.Duration, io.Writer) error
 }

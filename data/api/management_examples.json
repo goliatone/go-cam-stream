@@ -920,5 +920,76 @@
       "removed": true,
       "revision": 2
     }
-  }
+  },
+  "patrol_save": {
+    "type": "SavePatrolRequest",
+    "value": {
+      "operation_key": "0123456789abcdef0123456789abcdef",
+      "runtime_epoch": "epoch-fixture",
+      "catalog_revision": {"runtime_epoch": "epoch-fixture", "generation": 3},
+      "expected_revision": 0,
+      "schedule": {
+        "enabled": true,
+        "time_zone": "America/Los_Angeles",
+        "start_at": "09:30",
+        "steps": [
+          {"viewpoint_id": "porch", "dwell_seconds": 10},
+          {"viewpoint_id": "gate", "dwell_seconds": 15}
+        ]
+      }
+    }
+  },
+  "patrol_action": {
+    "type": "PatrolAction",
+    "value": {
+      "operation_key": "0123456789abcdef0123456789abcdef",
+      "runtime_epoch": "epoch-fixture",
+      "catalog_revision": {"runtime_epoch": "epoch-fixture", "generation": 3},
+      "expected_revision": 1
+    }
+  },
+  "patrol_active": {
+    "type": "PatrolStatus",
+    "value": {
+      "catalog_revision": {"runtime_epoch": "epoch-fixture", "generation": 3},
+      "revision": 1,
+      "can_manage": true,
+      "active": true,
+      "step": 2,
+      "next_run": "2026-12-04T17:30:00Z",
+      "schedule": {
+        "enabled": true,
+        "time_zone": "America/Los_Angeles",
+        "start_at": "09:30",
+        "steps": [
+          {"viewpoint_id": "porch", "dwell_seconds": 10},
+          {"viewpoint_id": "gate", "dwell_seconds": 15}
+        ]
+      }
+    }
+  },
+  "patrol_suspended": {
+    "type": "PatrolStatus",
+    "value": {
+      "catalog_revision": {"runtime_epoch": "epoch-fixture", "generation": 3},
+      "revision": 1,
+      "can_manage": true,
+      "active": false,
+      "reason": "viewpoint_missing",
+      "schedule": {
+        "enabled": true,
+        "time_zone": "America/Los_Angeles",
+        "start_at": "09:30",
+        "steps": [
+          {"viewpoint_id": "porch", "dwell_seconds": 10},
+          {"viewpoint_id": "gate", "dwell_seconds": 15}
+        ]
+      }
+    }
+  },
+  "start_clip": {"type":"StartClipRequest","value":{"runtime_epoch":"epoch","operation_key":"77777777777777777777777777777777","seconds":15}},
+  "active_clip": {"type":"ClipCapture","value":{"id":"88888888888888888888888888888888","camera_id":"entry","stream_id":"default","state":"recording","started_at":"2026-12-03T20:10:00Z","deadline":"2026-12-03T20:10:15Z"}},
+  "saved_clip_capture": {"type":"ClipCapture","value":{"id":"88888888888888888888888888888888","camera_id":"entry","stream_id":"default","state":"saved","started_at":"2026-12-03T20:10:00Z","deadline":"2026-12-03T20:10:15Z","clip_id":"88888888888888888888888888888888"}},
+  "failed_clip_capture": {"type":"ClipCapture","value":{"id":"99999999999999999999999999999999","camera_id":"entry","stream_id":"default","state":"failed","started_at":"2026-12-03T20:10:00Z","deadline":"2026-12-03T20:10:15Z","error_code":"stream_unavailable"}},
+  "camstream_clips": {"type":"ClipList","value":{"clips":[{"id":"88888888888888888888888888888888","origin":"camstream","camera_id":"entry","stream_id":"default","started_at":"2026-12-03T20:10:00Z","expires_at":"2026-12-10T20:10:00Z","bytes":85790}]}}
 }

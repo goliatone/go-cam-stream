@@ -20,6 +20,8 @@ import (
 )
 
 type Config struct {
+	ClipsEnabled     bool             `koanf:"clips_enabled"`
+	ClipAccess       []ClipAccess     `koanf:"clip_access"`
 	Management       Management       `koanf:"management"`
 	CameraMovement   []CameraMovement `koanf:"camera_movement"`
 	InstallationID   string           `koanf:"installation_id"`
@@ -117,6 +119,9 @@ func ValidLogin(value string) bool {
 }
 
 func (c Config) Validate() error {
+	if _, err := ClipGrantMap(c.ClipAccess); err != nil {
+		return err
+	}
 	if err := validateCameraMovement(c.CameraMovement); err != nil {
 		return err
 	}

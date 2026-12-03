@@ -73,6 +73,32 @@ it.each(["unsupported_capability", "access_denied"])("hides discovery refused as
   expect(screen.queryByRole("button", { name: "Viewpoints" })).toBeNull();
 });
 
+it("keeps recall available but hides Settings writes when the inventory grants only recall", async () => {
+  const f = fixture();
+  f.inventory.can_manage = false;
+  render(<>{f.picker().component}{f.settings()}</>);
+  await screen.findByRole("button", { name: "Viewpoints" });
+  expect(screen.queryByRole("region", { name: "Viewpoints" })).toBeNull();
+  expect(f.mutations()).toHaveLength(0);
+});
+
+it("reports an unconfirmed Stop without replaying recall", async () => {
+  const f = fixture();
+  const fallback = f.fetcher.getMockImplementation()!;
+  f.fetcher.mockImplementation((path, init) => path.endsWith("/recall")
+    ? Promise.resolve(refusal("cleanup_incomplete", 503)) : fallback(path, init));
+  const { component, say } = f.picker();
+  render(component);
+  fireEvent.click(await screen.findByRole("button", { name: "Viewpoints" }));
+  fireEvent.change(await screen.findByLabelText("Saved viewpoint"), { target: { value: vendor.id } });
+  const recall = screen.getByRole("button", { name: "Recall viewpoint" });
+  await waitFor(() => expect(recall).toHaveProperty("disabled", false));
+  fireEvent.click(recall);
+  expect((await screen.findByRole("alert")).textContent).toContain("couldn’t confirm that the camera stopped");
+  expect(say).not.toHaveBeenCalled();
+  expect(f.mutations()).toHaveLength(1);
+});
+
 it("saves a label and confirms removal only for Camstream-owned positions", async () => {
   const f = fixture();
   render(f.settings());

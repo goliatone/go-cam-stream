@@ -116,7 +116,7 @@ const HINT_MS = 4000;
 type Timer = ReturnType<typeof setTimeout>;
 
 const isControl = (target: EventTarget | null) =>
-  target instanceof Element && Boolean(target.closest("button, a, select, summary, form"));
+  target instanceof Element && Boolean(target.closest("button, a, select, summary"));
 /** Keyboard focus, not a mouse click, rests on a control inside `node`. */
 function keyboardFocusIn(node: HTMLElement | null) {
   const active = document.activeElement;
@@ -137,6 +137,7 @@ export function Player({
   onCameras,
   onChooseCamera,
   viewpoints,
+  children,
 }: {
   cameraName: string;
   stream: StreamSummary;
@@ -148,6 +149,7 @@ export function Player({
   /** Offered where this camera fails; set only when another camera can play. */
   onChooseCamera?: () => void;
   viewpoints?: (PlayerViewpoints & Pick<ViewpointPickerProps, "camera" | "revision">) | undefined;
+  children?: ComponentChildren;
 }) {
   const {
     state,
@@ -683,6 +685,7 @@ export function Player({
           </Control>
         </div>
       </div>
+      {children}
     </section>
   );
 }

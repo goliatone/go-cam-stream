@@ -39,9 +39,13 @@ func (s *CameraService) runDeviceWork(ctx context.Context, ref api.StreamRef, ac
 	state := s.catalogState.Load()
 	key := state.deviceKeys[ref.CameraID]
 	allowed := func(state *catalogSnapshot) bool {
-		camera := state.cameras[ref.CameraID]
-		return key != "" && state.deviceKeys[ref.CameraID] == key &&
-			state.access[login][scope{ref.CameraID, ref.StreamID}].view && camera.Actions.Allows(action, login)
+		if key == "" || state.deviceKeys[ref.CameraID] != key {
+			return false
+		}
+		if action == config.ActionReplayMedia || action == config.ActionCaptureClips {
+			return s.clipAllowed(state, login, ref, action)
+		}
+		return state.access[login][scope{ref.CameraID, ref.StreamID}].view && state.cameras[ref.CameraID].Actions.Allows(action, login)
 	}
 	if !allowed(state) || s.privacyBlocked[key] {
 		s.mu.Unlock()

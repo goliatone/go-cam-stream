@@ -29,6 +29,37 @@ The `camera.move.v1` command controls the physical camera
 independently of the selected profile. Clients submit one short move at a time
 and leave retries to the viewer.
 
+### Camstream clips
+
+Clip support is opt-in per installation. Stream summaries expose
+`can_capture_clips` and `can_replay_clips` for the current principal. Each
+requires view access to the stream and its own camera grant.
+
+| Method and path under `/api/cameras/:camera_id` | Body or result |
+| --- | --- |
+| POST `/streams/:stream_id/clip-captures` | `StartClipRequest` → `ClipCapture` |
+| GET `/clip-captures/:capture_id` | `ClipCapture`, capture owner only |
+| POST `/clip-captures/:capture_id/stop` | Empty body → `ClipCapture`, capture owner only |
+| GET `/clips` | `ClipList`, filtered by the caller's replay grant and stream access |
+| GET or HEAD `/clips/:clip_id/media` | Authenticated `video/mp4`, with single byte ranges |
+
+Start includes the catalog `runtime_epoch`, a fresh 32-character hexadecimal
+`operation_key` and `seconds` from 1 through 60. Wait for live playback before
+starting. The original request can resolve a lost reply with the same key and
+body within the runtime. Captures are `recording`, `stopping`, `saved` or
+`failed`. Poll the capture after Stop or the deadline until it settles. A saved
+capture returns `clip_id` and a failed capture returns a safe `error_code`.
+Clip capture IDs and saved clip IDs are opaque. Terminal captures stay readable
+to their owner for one hour in the same runtime. Both POSTs require CSRF.
+
+Saved clips have `origin: "camstream"`, a stream ID, start and expiration times,
+and exact bytes. Clients request media through the same-origin route above.
+Every request, including HEAD and range reads, checks playback authority again.
+Media responses carry `Cache-Control: private, no-store` and can end early on
+privacy activation, removal or revocation. An active or interrupted capture
+never appears in the list. A clip can outlive the live viewer and the process
+only once its file and index are committed.
+
 Reconnect targets the canonical source selected by the route and reports all affected aliases. No redundant camera/stream IDs are accepted in its body. Diagnose without `stream_id` covers the authorized camera's configured streams and returns capabilities plus sanitized source/backend/media checks. Checks distinguish passed, failed and unknown; dispatch success does not establish a passing diagnosis. Operator requests map to `camera.diagnose.v1` and `camera.reconnect.v1` service-backed commands in T06; no handlers are implemented in T02. Read requests use focused services. The CLI uses these exact payloads through Serve and has no direct-backend fallback.
 
 A camera's `availability` summarizes the profiles the principal may view, from the service's latest background observations: `playing` when any plays, then `failed` (including a latched source fault), `offline`, `reconnecting` or `connecting` when any is; `idle` when all are idle; otherwise `unknown`, including an observation too old to trust. Listing performs no backend I/O and does not wait for a busy source. `idle` means no session or upstream, not that the camera can play.
@@ -114,6 +145,17 @@ The import fixture matches the Mac exporter; its all-zero password is synthetic.
 | POST `/api/cameras` | `SaveCameraRequest` | 201 `SaveCameraResponse` | owning manager |
 | GET `/api/camera-operations/:key` | query `runtime_epoch`, optional `candidate_id`, `kind` and save `draft_id` | 200 `OperationResult` | owner with operation-specific permission |
 | POST `/api/cameras/:id/streams/:stream/recovery` | `Mutation` | 200 `ReconnectResponse` | reconnect grants across affected aliases |
+| GET `/api/cameras/:id/patrol` | none | 200 `PatrolStatus` | movement operator or manager of an existing route |
+| PUT `/api/cameras/:id/patrol` | `SavePatrolRequest` | 200 `PatrolStatus` | owner-manager |
+| POST `/api/cameras/:id/patrol/run` | `PatrolAction` | 200 `PatrolStatus` | movement operator |
+| POST `/api/cameras/:id/patrol/stop` | `PatrolAction` | 200 `PatrolStatus` | movement operator |
+
+Patrol runs once through the saved route per scheduled occurrence. The
+daily start time uses local `HH:MM` in the specified IANA time zone.
+Start runs the route immediately. Stop ends the current run. Save with
+`enabled: false` to turn off future occurrences. Save, Start and Stop take
+the current catalog revision, the route revision and an operation key.
+Route revision zero represents an unconfigured camera.
 
 All mutations require CSRF. JSON uses strict bounded decoding, with null rejected
 for optional credentials. YAML/env are file contents, never filesystem paths;

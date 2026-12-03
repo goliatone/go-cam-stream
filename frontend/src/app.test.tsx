@@ -750,7 +750,7 @@ describe("video-first shell", () => {
     await press("[");
     await waitFor(() => expect(onSelect).toHaveBeenLastCalledWith(room("room2")));
     await press("?");
-    await waitFor(() => expect(document.querySelector("dialog[aria-labelledby='shortcuts-title']")?.hasAttribute("open")).toBe(true));
+    await screen.findByRole("dialog", { name: "Keyboard shortcuts" }, { timeout: 3000 });
     const help = document.querySelector("dialog[aria-labelledby='shortcuts-title']")!;
     expect(help.hasAttribute("open")).toBe(true);
     // An open dialog keeps every key.
@@ -1707,6 +1707,7 @@ describe("camera grid", () => {
   const room1 = { camera_id: "room1", stream_id: "default" };
   const room2 = { camera_id: "room2", stream_id: "default" };
   const tiles = () => screen.getByRole("list", { name: "All cameras" });
+  const gridReady = () => screen.findByRole("list", { name: "All cameras" }, { timeout: 3000 });
   const tile = (name: string) =>
     within(tiles()).getByRole("link", { name: new RegExp(`^${name}`) });
   const row = (name: string) =>
@@ -1733,6 +1734,7 @@ describe("camera grid", () => {
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("All cameras");
     expect(document.title).toBe("All cameras · camstream");
     // Tiles name each camera and its status as the rail now does: the server's.
+    await gridReady();
     expect(within(tiles()).getAllByRole("link").map((link) => link.textContent)).toEqual([
       "Room 1",
       "Room 2Live",
@@ -1752,6 +1754,7 @@ describe("camera grid", () => {
         : { kind: "none" };
     render(<App catalog={three} previewFor={previewFor} />);
     await user.click(screen.getByRole("button", { name: "All cameras" }));
+    await gridReady();
     expect(tile("Room 2").querySelector("img")?.getAttribute("src")).toBe("data:image/jpeg;base64,cm9vbTI=");
     expect(tile("Room 2").textContent).toBe("Room 2LiveSeen just now");
     expect(tile("Room 1").querySelector(".tile-preview.tile-0 svg")).toBeTruthy();
@@ -1766,6 +1769,7 @@ describe("camera grid", () => {
     const onSelect = vi.fn();
     render(<App catalog={catalog} viewer={input()} onSelect={onSelect} />);
     await user.click(screen.getByRole("button", { name: "All cameras" }));
+    await gridReady();
     await user.click(tile("Room 2"));
     expect(onSelect).toHaveBeenLastCalledWith(room2);
     expect(pressed("One camera")).toBe("true");
@@ -1786,7 +1790,7 @@ describe("camera grid", () => {
     const onSelect = vi.fn();
     render(<App catalog={three} viewer={input()} onSelect={onSelect} />);
     await user.keyboard("g");
-    expect(tiles()).toBeTruthy();
+    expect(await gridReady()).toBeTruthy();
     expect(onSelect).toHaveBeenLastCalledWith(undefined);
     await user.keyboard("g");
     expect(screen.queryByRole("list", { name: "All cameras" })).toBeNull();
@@ -1818,7 +1822,7 @@ describe("camera grid", () => {
     // A reload in between keeps the grid, which still plays nothing.
     view.rerender(<App catalog={{ cameras: [] }} loading viewer={input()} onSelect={onSelect} />);
     view.rerender(<App catalog={three} viewer={input()} onSelect={onSelect} />);
-    expect(tiles()).toBeTruthy();
+    expect(await gridReady()).toBeTruthy();
     expect(onSelect).toHaveBeenLastCalledWith(undefined);
     // A camera that leaves the list takes its tile with it.
     view.rerender(<App catalog={catalog} viewer={input()} onSelect={onSelect} />);

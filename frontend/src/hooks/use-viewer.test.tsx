@@ -757,7 +757,7 @@ describe("tile frames", () => {
     await waitFor(() => expect(control.select.mock.lastCall?.[0]).toBeUndefined());
     expect(video.srcObject).toBeNull();
     expect(document.querySelector("video")).toBeNull();
-    const tiles = screen.getByRole("list", { name: "All cameras" });
+    const tiles = await screen.findByRole("list", { name: "All cameras" }, { timeout: 3000 });
     const room1 = await within(tiles).findByRole("link", { name: /^Room 1.*Seen just now$/ });
     expect(room1.querySelector("img")?.getAttribute("src")).toBe("data:image/jpeg;base64,frame-1");
     expect(within(tiles).getByRole("link", { name: /Room 2/ }).querySelector("img")).toBeNull();

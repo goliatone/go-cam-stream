@@ -8,6 +8,7 @@ import { ConnectionCheck } from "./connection-check";
 import { CloseIcon } from "./icon";
 import { lazyDialog } from "./lazy-management";
 import type { MovementSettingsProps } from "./movement-settings";
+import type { PatrolSettingsProps } from "./patrol-settings";
 import type { ViewpointSettingsProps } from "./viewpoint-settings";
 import { describeView, mediaLabel } from "./status";
 
@@ -36,6 +37,7 @@ const watchers = (n: number, mine?: boolean) =>
   mine && n === 1 ? "You’re watching" : `${people(n)} ${n === 1 ? "is" : "are"} watching`;
 const LOCAL = /^rtsps?:\/\/(localhost|127\.0\.0\.1|\[::1\])([:/]|$)/i;
 const MovementSettings = lazyDialog<MovementSettingsProps>(() => import("./movement-settings"), props => props.onClose());
+const PatrolSettings = lazyDialog<PatrolSettingsProps & { onClose(): void }>(() => import("./patrol-settings"), props => props.onClose());
 const ViewpointSettings = lazyDialog<ViewpointSettingsProps & { onClose(): void }>(() => import("./viewpoint-settings"), props => props.onClose());
 
 // A saved camera's settings, in a drawer beside the video it shows. The manager
@@ -212,6 +214,9 @@ export function SettingsDrawer({ view, actions, settings = {} }: ManagementDialo
         {camera?.can_move && editable && movement &&
           <ViewpointSettings key={`${camera.id}:${settings.viewpointScope ?? ""}`} camera={camera.id}
             client={movement.client} revision={settings.catalogRevision} scope={settings.viewpointScope} disabled={blocked} onClose={close} />}
+        {camera && movement && (camera.can_move || editable && (camera.can_configure_movement || saved)) &&
+          <PatrolSettings key={camera.id} camera={camera.id} client={movement.client}
+            revision={settings.catalogRevision} canMove={!!camera.can_move} disabled={blocked} onClose={close} />}
         {camera && <section class="drawer-section" aria-labelledby="settings-about">
           <h3 id="settings-about">About</h3>
           <dl class="drawer-facts">

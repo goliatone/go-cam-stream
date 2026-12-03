@@ -97,7 +97,7 @@ export class ManagementClient implements ManagementAPI {
   }
   #draft(id: string) { return `/api/camera-drafts/${encodeURIComponent(id)}`; }
   #camera(id: string) { return `/api/cameras/${encodeURIComponent(id)}`; }
-  requestViewpoint(camera: string, path: "/viewpoints" | `/viewpoints/${string}` | "/viewpoint-operations/resolve", method?: "POST" | "DELETE", body?: unknown) {
+  requestControl(camera: string, path: "/viewpoints" | `/viewpoints/${string}` | "/viewpoint-operations/resolve" | "/patrol" | "/patrol/run" | "/patrol/stop" | "/clips" | `/streams/${string}/clip-captures` | `/clip-captures/${string}`, method?: "POST" | "PUT" | "DELETE", body?: unknown) {
     return this.#request(this.#camera(camera) + path, method, body);
   }
   #movement(camera: string, draft?: string) {

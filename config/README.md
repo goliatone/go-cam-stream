@@ -205,3 +205,41 @@ Configure TURN separately from HTTPS ingress. For Cloudflare TURN, use the host
 account's key ID and API token. For coturn, configure its TURN URLs and matching
 shared secret. Keep the long-lived credentials in private host storage. The
 helper issues temporary credentials after guest admission.
+
+## Camstream clips
+
+Clips are off by default. Enable them and assign exact Serve logins in the
+startup configuration. `camera_id` can name a YAML camera or a saved managed
+camera. Each account also needs view access to the relevant streams.
+
+```yaml
+clips_enabled: true
+clip_access:
+  - camera_id: room1
+    capture: [operator@example.test]
+    replay: [operator@example.test, viewer@example.test]
+```
+
+Capture and replay grants are independent. The camera ID is in the
+authenticated `/api/cameras` catalog.
+
+The pinned ingest worker records H.264 with compatible AAC from the selected
+source when available. Clips last at most 60 seconds and occupy at most 64 MiB
+each. Camstream allows two concurrent captures and one per ingest source. Files
+expire after seven days. The installation reserves up to 512 MiB and 256 clips,
+including active captures, and refuses new captures when the budget is full.
+
+Camstream stores the clips and their durable index in
+`<backend.runtime_dir>/clips`. For the shipped configuration this is
+`/var/lib/camstream/runtime/clips`. systemd's `StateDirectory=camstream` and
+the Compose writable `/var/lib/camstream` mount cover this path. Run both under
+the same service UID and GID and run only one instance at a time. The clip
+directory is mode 0700 and its files are mode 0600. Keep the directory on a
+filesystem that provides file and directory sync and atomic rename.
+
+Stop Camstream before taking a backup. Back up the entire clip directory with
+its installation marker, index and media, and protect the backup as camera
+footage. Restore it with the same installation ID, UID, GID and private modes
+while the service is stopped. On startup Camstream verifies the index and
+removes incomplete or uncommitted media that it owns. If clip storage cannot
+open, live playback stays available and capture requests report a storage error.

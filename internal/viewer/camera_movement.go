@@ -26,6 +26,7 @@ type movementTarget struct {
 type cameraMovement struct {
 	adapters map[string]CameraMover
 	active   map[config.ControlDeviceKey]bool // guarded by the CameraService mutex
+	patrols  map[config.ControlDeviceKey]*patrolLease
 }
 
 // Every alias of a single uncertain operation refers to this same obligation.
@@ -70,6 +71,9 @@ func (s *CameraService) Move(ctx context.Context, id cs.CameraID, direction api.
 	if target.mover == nil {
 		return denied()
 	}
+	if err := s.interruptPatrol(ctx, state.deviceKeys[id], api.PatrolManualOverride); err != nil {
+		return err
+	}
 	err := s.runMotion(ctx, id, state.deviceKeys[id], state.revision, target.mover, target.binding, direction, target.binding.Device)
 	if err == nil {
 		return nil
@@ -91,7 +95,7 @@ func (s *CameraService) runMotion(ctx context.Context, id cs.CameraID, device co
 			direction = api.MoveLeft
 		}
 	}
-	return s.runControl(ctx, id, device, revision, binding, proof, func(ctx context.Context) (config.MovementDevice, error) {
+	return s.runControl(ctx, id, device, revision, binding, proof, true, func(ctx context.Context) (config.MovementDevice, error) {
 		if verifier, ok := mover.(movementVerifier); ok {
 			operated, err := verifier.NudgeVerified(ctx, binding.Connection, direction, proof)
 			return operated, safeError(err)
@@ -105,7 +109,7 @@ func (s *CameraService) runMotion(ctx context.Context, id cs.CameraID, device co
 
 // runControl owns the physical motion slot through the adapter's Stop and
 // observes the same fences for nudges and any other operation on that slot.
-func (s *CameraService) runControl(ctx context.Context, id cs.CameraID, device config.ControlDeviceKey, revision api.CatalogRevision, binding config.MovementBinding, proof config.MovementDevice, run func(context.Context) (config.MovementDevice, error)) error {
+func (s *CameraService) runControl(ctx context.Context, id cs.CameraID, device config.ControlDeviceKey, revision api.CatalogRevision, binding config.MovementBinding, proof config.MovementDevice, moves bool, run func(context.Context) (config.MovementDevice, error)) error {
 	s.mu.Lock()
 	state := s.catalogState.Load()
 	current := state.deviceKeys[id]
@@ -117,7 +121,7 @@ func (s *CameraService) runControl(ctx context.Context, id cs.CameraID, device c
 		s.mu.Unlock()
 		return denied()
 	}
-	if s.motionBusy(current) || s.motionBusy(device) {
+	if s.motionBusy(current) || s.motionBusy(device) || moves && (!s.patrolAllows(ctx, current) || !s.patrolAllows(ctx, device)) {
 		s.mu.Unlock()
 		return cs.NewError(cs.CodeConflict, nil)
 	}
@@ -150,6 +154,9 @@ func (s *CameraService) runControl(ctx context.Context, id cs.CameraID, device c
 
 	ctx, cancel := context.WithTimeout(ctx, min(s.timeout, 6*time.Second))
 	defer cancel()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	operated, result = run(ctx)
 	if operated.Identity != "" && !proof.Accepts(operated) {
 		s.mu.Lock()

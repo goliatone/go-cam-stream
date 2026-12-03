@@ -26,3 +26,5 @@ export function CameraRecovery({ name, busy, unresolved, error, disabled, onConf
     </div>
   </dialog>;
 }
+
+export default CameraRecovery;

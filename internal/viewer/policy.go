@@ -107,6 +107,12 @@ func (s *CameraService) summary(ctx context.Context, id cs.CameraID) (api.Camera
 	for _, stream := range camera.Streams {
 		if s.allowed(ctx, id, stream.ID, view) {
 			entry := streamSummary(stream)
+			if s.clips != nil {
+				ref := api.StreamRef{CameraID: id, StreamID: stream.ID}
+				state, login := s.snapshot(ctx), principal(ctx)
+				entry.CanCaptureClips = stream.Capabilities.Video && s.clipAllowed(state, login, ref, config.ActionCaptureClips)
+				entry.CanReplayClips = s.clipAllowed(state, login, ref, config.ActionReplayMedia)
+			}
 			entry.CanReconnect = s.allowed(ctx, id, stream.ID, reconnect)
 			for _, alias := range s.snapshot(ctx).aliases[camera.Sources[stream.ID]] {
 				entry.CanReconnect = entry.CanReconnect && s.allowed(ctx, alias.CameraID, alias.StreamID, reconnect)

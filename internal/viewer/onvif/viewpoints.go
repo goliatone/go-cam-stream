@@ -72,7 +72,7 @@ func (c *Client) openPresets(ctx context.Context, binding config.MovementBinding
 	}
 	if err != nil {
 		closeConn()
-		return endpoint{}, movementTarget{}, nil, err
+		return endpoint{}, target, nil, err
 	}
 	return conn, target, closeConn, nil
 }
@@ -80,7 +80,7 @@ func (c *Client) openPresets(ctx context.Context, binding config.MovementBinding
 func (c *Client) ListPresets(ctx context.Context, binding config.MovementBinding) (config.PresetInventory, error) {
 	conn, target, closeConn, err := c.openPresets(ctx, binding)
 	if err != nil {
-		return config.PresetInventory{}, err
+		return config.PresetInventory{Device: target.device}, err
 	}
 	defer closeConn()
 	presets, err := conn.listPresets(ctx, target)

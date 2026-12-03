@@ -4,10 +4,10 @@ import { ManagementFailure, type ManagementClient } from "./management-api";
 const object = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
 const string = (value: unknown): value is string => typeof value === "string";
 const number = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
+const id = (value: unknown): value is string => string(value) && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/.test(value);
 const revision = (value: unknown) => object(value) && id(value.runtime_epoch) && number(value.generation) && value.generation > 0;
 function invalid(): never { throw new ManagementFailure(); }
 
-const id = (value: unknown): value is string => string(value) && /^[a-zA-Z0-9_-]{1,128}$/.test(value);
 function viewpoint(value: unknown): Viewpoint {
   if (!object(value) || !id(value.id) || !string(value.name) || !value.name || typeof value.managed !== "boolean") return invalid();
   return { id: value.id, name: value.name, managed: value.managed };
@@ -40,23 +40,23 @@ export class ViewpointClient {
   viewpoints(camera: string, fresh = false) {
     const pending = this.#lists.get(camera);
     if (pending && !fresh) return pending;
-    const request = this.transport.requestViewpoint(camera, "/viewpoints").then(viewpointList).finally(() => {
+    const request = this.transport.requestControl(camera, "/viewpoints").then(viewpointList).finally(() => {
       if (this.#lists.get(camera) === request) this.#lists.delete(camera);
     });
     this.#lists.set(camera, request);
     return request;
   }
   async recallViewpoint(camera: string, item: string, request: ViewpointAction) {
-    return viewpoint(await this.transport.requestViewpoint(camera, `/viewpoints/${encodeURIComponent(item)}/recall`, "POST", request));
+    return viewpoint(await this.transport.requestControl(camera, `/viewpoints/${encodeURIComponent(item)}/recall`, "POST", request));
   }
   async saveViewpoint(camera: string, request: SaveViewpointRequest) {
-    return viewpointChange(await this.transport.requestViewpoint(camera, "/viewpoints", "POST", request));
+    return viewpointChange(await this.transport.requestControl(camera, "/viewpoints", "POST", request));
   }
   async removeViewpoint(camera: string, item: string, request: ViewpointMutation) {
-    return viewpointChange(await this.transport.requestViewpoint(camera, `/viewpoints/${encodeURIComponent(item)}`, "DELETE", request));
+    return viewpointChange(await this.transport.requestControl(camera, `/viewpoints/${encodeURIComponent(item)}`, "DELETE", request));
   }
   async resolveViewpoint(camera: string, request: Mutation) {
-    return viewpointChange(await this.transport.requestViewpoint(camera, "/viewpoint-operations/resolve", "POST", request));
+    return viewpointChange(await this.transport.requestControl(camera, "/viewpoint-operations/resolve", "POST", request));
   }
 }
 

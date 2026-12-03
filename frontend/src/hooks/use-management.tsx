@@ -5,7 +5,7 @@ import { ManagementClient, ManagementFailure } from "../services/management-api"
 import { ManagementController } from "../services/management-controller";
 import { RecoveryStorage, RECOVERY_STORAGE_KEY } from "../services/management-storage";
 import { SourceRecovery } from "../services/source-recovery";
-import { CameraRecovery } from "../components/camera-recovery";
+import { lazyDialog, useOptional } from "../components/lazy-management";
 import type { ManagementMode } from "../components/camera-management";
 import type { PlayerViewpoints } from "../components/player";
 
@@ -17,6 +17,17 @@ export interface ManagementHostProps {
 }
 /** How often the settings drawer asks how many people watch its camera. */
 const VIEWERS_MS = 4000;
+const CameraRecovery = lazyDialog(() => import("../components/camera-recovery"), props => props.onClose());
+const loadClips = () => import("../components/clip-tools");
+type ClipProps = Parameters<Awaited<ReturnType<typeof loadClips>>["default"]>[0];
+
+function CameraClips(props: ClipProps) {
+  const { Content, failed } = useOptional(loadClips);
+  return Content ? <Content {...props} /> : failed ? <p role="status">Clip controls couldn’t load. Reload the page to try again.</p> : null;
+}
+const clipTools: AppProps["clipTools"] = (camera, stream, epoch, live) =>
+  (stream.can_capture_clips || camera.streams.some(profile => profile.can_replay_clips))
+    ? <CameraClips key={epoch} camera={camera} stream={stream} epoch={epoch} live={live} /> : null;
 // This complete integration is a separately loaded module. The existing viewer
 // keeps rendering while management capability and recovery status are fetched.
 export default function ManagementHost({viewer,refresh,recovered,onChange}:ManagementHostProps) {
@@ -113,8 +124,9 @@ export default function ManagementHost({viewer,refresh,recovered,onChange}:Manag
   const canManage=Boolean(manager.capabilities?.can_manage_cameras);
   useEffect(()=>{onChange({watchSelection,
     viewpointPicker:Picker?{client,Picker}:undefined,
+    clipTools,
     onAddCamera:manager.capabilities?.can_manage_cameras?next=>{manager.reset();setMode(next??"manual");setOpen(true)}:undefined,
-    cameraSettings:(item,remove)=>canManage||item.can_configure_movement?()=>openSettings(item.id,false,remove):undefined,
+    cameraSettings:(item,remove)=>canManage||item.can_configure_movement||item.can_move?()=>openSettings(item.id,false,remove):undefined,
     onReconnect:reset?setRecovering:undefined,
     recoveryPending:reset?.unresolved?reset.ref:undefined,
     management:open?{view,actions:{

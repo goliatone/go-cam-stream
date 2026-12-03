@@ -144,6 +144,7 @@ func (s *CameraManagementService) InitializeManagedState(ctx context.Context, st
 	}
 	s.durable.Destroy()
 	s.durable = managed
+	s.options.Viewer.restorePatrolMotion(managed.Cameras)
 	s.options.Base = base
 	s.stateRevision = state.Revision
 	s.identities = identities

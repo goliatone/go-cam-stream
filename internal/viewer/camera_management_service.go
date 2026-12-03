@@ -74,6 +74,7 @@ type CameraManagementService struct {
 	stopped        atomic.Bool
 	cancel         context.CancelFunc
 	done           chan struct{}
+	patrol         patrolRuntime
 }
 
 func randomManagementID() string {
@@ -193,9 +194,9 @@ func (s *CameraManagementService) operationAuthorized(ctx context.Context, m api
 	s.opMu.Unlock()
 	var result any
 	var savePending, blockedSave bool
-	// Recall takes the physical-device slot and reads a managed-state snapshot
-	// under the transition gate. It has no catalog commit to serialize.
-	if kind != api.OperationViewpointRecall {
+	// Recall and patrol own their shorter state transitions. Their device
+	// operations and cancellation waits must run outside the transition gate.
+	if kind != api.OperationViewpointRecall && kind != api.OperationPatrolRun && kind != api.OperationPatrolStop {
 		err = s.acquire(ctx)
 		if err == nil {
 			// Publish the result before releasing the transition gate. A cleanup
@@ -624,6 +625,7 @@ func (s *CameraManagementService) Start(ctx context.Context) error {
 	runtime, cancel := context.WithCancel(ctx)
 	s.cancel = cancel
 	s.done = make(chan struct{})
+	s.startPatrolLoop(runtime)
 	go func() {
 		defer close(s.done)
 		ticker := time.NewTicker(time.Second)
@@ -689,6 +691,18 @@ func (s *CameraManagementService) Close(ctx context.Context) error {
 	if s.cancel != nil {
 		s.cancel()
 	}
+	if s.patrol.done != nil {
+		patrolDone := s.patrol.done
+		s.release()
+		select {
+		case <-patrolDone:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		if err := s.acquire(ctx); err != nil {
+			return err
+		}
+	}
 	done := s.done
 	if err := s.recoverSave(ctx); err != nil {
 		s.release()
@@ -724,6 +738,27 @@ func (s *CameraManagementService) Close(ctx context.Context) error {
 		}
 	}
 	return cleanupErr
+}
+
+// The state gate protects snapshots and commits for managed controls. Adapter
+// calls run under the physical-device slot outside this gate.
+func (s *CameraManagementService) withControlState(ctx context.Context, commit bool, fn func() error) error {
+	if err := s.acquire(ctx); err != nil {
+		return err
+	}
+	defer s.release()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if s.stopped.Load() {
+		return cs.NewError(cs.CodeServerUnavailable, nil)
+	}
+	if s.pendingSave != nil && (commit || s.pendingSave.metadataOnly) {
+		if err := s.recoverSave(ctx); err != nil {
+			return err
+		}
+	}
+	return fn()
 }
 
 func (s *CameraManagementService) acquire(ctx context.Context) error {

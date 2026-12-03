@@ -33,6 +33,10 @@ func TestManagementFixtures(t *testing.T) {
 		typ := reflect.TypeOf(v)
 		types[typ.Name()] = typ
 	}
+	for _, v := range []any{api.PatrolStatus{}, api.PatrolAction{}, api.SavePatrolRequest{}, api.StartClipRequest{}, api.ClipCapture{}, api.ClipList{}} {
+		typ := reflect.TypeOf(v)
+		types[typ.Name()] = typ
+	}
 	for name, fixture := range fixtures {
 		t.Run(name, func(t *testing.T) {
 			typ, ok := types[fixture.Type]

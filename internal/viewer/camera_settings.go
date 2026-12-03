@@ -223,6 +223,12 @@ func (s *CameraManagementService) RemoveCamera(ctx context.Context, id string, r
 		if r.CatalogRevision != s.options.Viewer.CatalogRevision() {
 			return nil, api.ManagementFailure(api.CodeCatalogConflict)
 		}
+		if patrol := s.patrolRecord(camera); patrol != nil && patrol.InMotion {
+			if progress := s.patrol.progress[camera]; progress != nil && progress.run != nil {
+				return nil, cs.NewError(cs.CodeCameraBusy, nil)
+			}
+			return nil, cs.NewError(cs.CodeCleanupIncomplete, nil)
+		}
 		next := copyManagedCatalog(s.durable)
 		if err := pruneReceipts(&next); err != nil {
 			next.Destroy()

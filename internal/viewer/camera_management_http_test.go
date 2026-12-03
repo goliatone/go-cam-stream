@@ -14,6 +14,7 @@ import (
 	"github.com/goliatone/go-cam-stream/data/api"
 	httptransport "github.com/goliatone/go-cam-stream/internal/transport/http"
 	"github.com/goliatone/go-cam-stream/internal/viewer"
+	cs "github.com/goliatone/go-cam-stream/pkg/camstream"
 )
 
 func registeredManagementHandler(t *testing.T, cameras *viewer.CameraService, s *viewer.CameraManagementService) http.Handler {
@@ -303,5 +304,58 @@ func TestViewpointRegisteredHTTPRecovery(t *testing.T) {
 	request("POST", base+"/viewpoints", req, &change, 200)
 	if !change.Viewpoint.Managed || driver.created != 2 {
 		t.Fatal("an explicitly retried save failed", change)
+	}
+}
+
+func TestPatrolRegisteredHTTPWorkflow(t *testing.T) {
+	f := newPatrolFixture(t, nil)
+	handler := registeredManagementHandler(t, f.v, f.s)
+	var token string
+	request := func(method, path, login string, body, result any, want int) {
+		t.Helper()
+		payload, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := httptest.NewRequest(method, "https://camera.test"+path, strings.NewReader(string(payload)))
+		r.RemoteAddr = "127.0.0.1:1234"
+		r.Header.Set(api.ServeLoginHeader, login)
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set(api.CSRFHeader, token)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, r)
+		if response.Code != want || json.Unmarshal(response.Body.Bytes(), result) != nil {
+			t.Fatalf("%s %s returned %d, expected %d: %s", method, path, response.Code, want, response.Body.String())
+		}
+	}
+	var csrf api.CSRFResponse
+	request("GET", api.CSRFPath, "manager", nil, &csrf, 200)
+	token = csrf.Token
+	path := "/api/cameras/" + string(f.id) + "/patrol"
+	var status api.PatrolStatus
+	request("GET", path, "manager", nil, &status, 200)
+	save := api.SavePatrolRequest{PatrolAction: patrolAction(status, 60), Schedule: api.PatrolSchedule{
+		TimeZone: "UTC", StartAt: "07:30", Steps: []api.PatrolStep{
+			{ViewpointID: f.refs[0].ID, DwellSeconds: 5}, {ViewpointID: f.refs[1].ID, DwellSeconds: 5},
+		},
+	}}
+	request("PUT", path, "manager", save, &status, 200)
+	run := patrolAction(status, 61)
+	var failure api.ManagementErrorResponse
+	token = ""
+	request("POST", path+"/run", "manager", run, &failure, 403)
+	if failure.Error.Code != string(cs.CodeCSRFInvalid) {
+		t.Fatal("run did not enforce CSRF", failure)
+	}
+	token = csrf.Token
+	request("GET", path, "other", nil, &failure, 403)
+	request("POST", path+"/run", "manager", run, &status, 200)
+	if !status.Active {
+		t.Fatal("manual run did not start", status)
+	}
+	f.reached(t, "Door")
+	request("POST", path+"/stop", "manager", patrolAction(status, 62), &status, 200)
+	if status.Active || status.Reason != api.PatrolStopped {
+		t.Fatal("stop returned before the route settled", status)
 	}
 }

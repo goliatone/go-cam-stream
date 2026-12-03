@@ -51,3 +51,5 @@ export function CameraGrid({
     </ul>
   );
 }
+
+export default CameraGrid;

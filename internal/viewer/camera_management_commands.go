@@ -253,7 +253,7 @@ func (m RecoverCamera) Validate() error {
 }
 
 // RegisterManagement owns inline-only management commands on the host bus.
-func RegisterManagement(bus *admin.CommandBus, service CameraManagement, recovery CameraRecovery) (admin.CommandRegistrationHandle, error) {
+func RegisterManagement(bus *admin.CommandBus, service CameraManagement, recovery CameraRecovery, clips ...*ClipService) (admin.CommandRegistrationHandle, error) {
 	if bus == nil || service == nil || recovery == nil {
 		return nil, invalid()
 	}
@@ -329,8 +329,16 @@ func RegisterManagement(bus *admin.CommandBus, service CameraManagement, recover
 	if err = registerViewpointCommands(set, service); err != nil {
 		return nil, err
 	}
+	if err = registerPatrolCommands(set, service); err != nil {
+		return nil, err
+	}
 	if err = registerMovementSettings(set, service); err != nil {
 		return nil, err
+	}
+	if len(clips) == 1 && clips[0] != nil {
+		if err = registerClipCommands(set, clips[0]); err != nil {
+			return nil, err
+		}
 	}
 	return set.Commit()
 }

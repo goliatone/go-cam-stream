@@ -194,3 +194,41 @@ func (f *managedFiles) bind(installation string) error {
 	}
 	return f.syncDir()
 }
+
+func (f *managedFiles) openClip(name string, create bool) (*os.File, error) {
+	if create {
+		return f.open(name, unix.O_RDWR|unix.O_CREAT|unix.O_EXCL)
+	}
+	return f.open(name, unix.O_RDONLY)
+}
+
+func (f *managedFiles) renameClip(from, to string) error {
+	return unix.Renameat(int(f.dir.Fd()), from, int(f.dir.Fd()), to)
+}
+
+func (f *managedFiles) clipNames() ([]string, error) {
+	entries, err := f.dir.ReadDir(-1)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, entry := range entries {
+		name := entry.Name()
+		if len(name) != len("clip-")+32+len(".mp4") && len(name) != len("clip-")+32+len(".part") {
+			continue
+		}
+		id := name[5:37]
+		if !clipIDPattern.MatchString(id) || name != clipFile(id) && name != clipPart(id) {
+			continue
+		}
+		file, err := f.openClip(name, false)
+		if err != nil {
+			return nil, err
+		}
+		if err = file.Close(); err != nil {
+			return nil, err
+		}
+		names = append(names, name)
+	}
+	return names, nil
+}
