@@ -1,13 +1,16 @@
 import { render } from "preact";
+// The shared components' styles, then the layout's; the shell's own follow
+// with its module.
+import "./ui/index.css";
+import "./styles.css";
 import { useOptional } from "./components/lazy-management";
-import { App } from "./app";
 import { APIClient } from "./services/api";
+import { openRoute } from "./shell/router";
+import { Shell } from "./shell/shell";
 import { createCatalogStore } from "./stores/catalog";
 import type { ManagementState } from "./stores/management";
 import { createPlaybackStore } from "./stores/playback";
 import { createStore, provideStores } from "./stores/store";
-import "./ui/index.css";
-import "./styles.css";
 
 const loadManagement = () => import("./hooks/use-management");
 const api = new APIClient();
@@ -17,9 +20,11 @@ provideStores({ catalog, playback, management: createStore<ManagementState>({}) 
 // The stores live as long as the page.
 catalog.start();
 playback.start();
+// `/` and saved links without a route open Live before the first render.
+openRoute();
 
-function LiveViewer() {
+function Page() {
   const { Content: Management } = useOptional(loadManagement);
-  return <><App />{Management && <Management />}</>;
+  return <><Shell />{Management && <Management />}</>;
 }
-render(<LiveViewer />, document.getElementById("app")!);
+render(<Page />, document.getElementById("app")!);

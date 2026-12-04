@@ -1,5 +1,8 @@
 import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
+// The viewer's stylesheets load in the page's order: the shell's comes with it.
+import "../ui/index.css";
+import "../styles.css";
 import { FixtureApp } from "../stores/fixtures";
 import type { ViewerInput } from "../stores/playback";
 import type {
@@ -14,8 +17,6 @@ import type { ManagementActions, ManagementView } from "../components/camera-man
 import { CameraRecovery } from "../components/camera-recovery";
 import type { CameraSettings, DraftReview, TestResult } from "../services/contracts";
 import samples from "../../../data/api/examples.json";
-import "../ui/index.css";
-import "../styles.css";
 import "./preview.css";
 
 // Contract fixtures, extended only with synthetic presentation examples. No media or API I/O.
@@ -492,7 +493,9 @@ function Preview() {
           {event}
         </span>
       </div>
+      {/* The harness keeps its own address; T06 gives the router each state's route. */}
       <FixtureApp
+        route={location.pathname + location.search}
         catalog={cameras}
         loading={scenario === "loading"}
         {...(scenario === "denied"

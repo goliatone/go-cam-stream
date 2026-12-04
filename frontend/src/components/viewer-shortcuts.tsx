@@ -10,8 +10,8 @@ const SHORTCUTS: [keys: string[], action: string][] = [
   [["S"], "Stop and free your viewer slot"],
   [["R"], "Try again"],
   [["[", "]"], "Previous or next camera"],
-  [["1–9"], "Go to a camera in the list"],
-  [["G"], "Switch between one camera and all cameras"],
+  [["1–9"], "Open one of the first nine cameras"],
+  [["G"], "Switch between Single and Wall"],
   [["?"], "Show these shortcuts"],
 ];
 export default function ViewerShortcuts({onClose}:{onClose():void}) {

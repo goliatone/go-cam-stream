@@ -12,7 +12,24 @@ if (
 )
   throw new Error("CAMSTREAM_API_ORIGIN must be an HTTPS origin");
 const ca = process.env.CAMSTREAM_DEV_CA;
+// Vite wraps each dynamic import in a helper that first fetches the chunk's
+// stylesheets and preloads its imports. With one stylesheet and module
+// preloading off it has nothing to fetch, yet it costs the first load about
+// 620 gzip bytes, so the import runs on its own. The app does not listen for
+// the helper's vite:preloadError event.
+const preloadHelper = "\0vite/preload-helper.js";
 export default defineConfig({
+  plugins: [
+    {
+      name: "plain-dynamic-imports",
+      enforce: "pre",
+      resolveId: (id) => (id === preloadHelper ? id : undefined),
+      load: (id) =>
+        id === preloadHelper
+          ? "export const __vitePreload = (load) => load();"
+          : undefined,
+    },
+  ],
   server: {
     host: "127.0.0.1",
     port: 5173,
@@ -45,10 +62,12 @@ export default defineConfig({
   },
   preview: { host: "127.0.0.1" },
   // Native dynamic imports fetch optional dialogs only when requested. Small
-  // shared styles load with the viewer. The manifest supports payload accounting.
+  // shared styles load with the viewer, in one stylesheet. The manifest
+  // supports payload accounting.
   build: {
     target: "es2022",
     modulePreload: false,
+    cssCodeSplit: false,
     manifest: true,
     rolldownOptions: {
       output: {

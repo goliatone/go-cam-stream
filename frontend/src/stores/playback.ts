@@ -2,7 +2,6 @@ import type { StreamRef, StreamStatus } from "../services/contracts";
 import type { ViewerAPI } from "../services/api";
 import { PlaybackController, type PlaybackSnapshot } from "../services/playback";
 import { detachVideo, fullscreen, mediaControls, pictureInPicture } from "../services/browser-media";
-import { linkFor, parseLink, withView } from "../services/links";
 import { FramePreviews } from "../services/frame-previews";
 import type { PlayerPresentation } from "../components/player";
 import type { PreviewSource } from "../components/tile-preview";
@@ -28,8 +27,6 @@ export interface PlaybackState {
   viewer?: ViewerInput | undefined;
 }
 export interface PlaybackStore extends Store<PlaybackState> {
-  /** The view the page address asked for; screens resolve it against the catalog. */
-  readonly initialSelection: Partial<StreamRef>;
   /** Plays a stream, or none. The page holds at most one session. */
   select(ref: StreamRef | undefined): void;
   /** What a camera's thumbnail shows: the last frame this page played of it. */
@@ -38,18 +35,6 @@ export interface PlaybackStore extends Store<PlaybackState> {
   recovered(): Promise<void>;
   /** Follows the page's visibility and lifetime; the stop ends the session. */
   start(): () => void;
-}
-
-// Replace the address without adding a history entry. Browsers rate-limit
-// history updates and may throw; the view itself must not depend on it.
-function showAddress(link: string) {
-  const next = withView(location.href, link);
-  if (next === location.href) return;
-  try {
-    history.replaceState(history.state, "", next);
-  } catch {
-    // The address catches up on the next selection or history traversal.
-  }
 }
 
 /** The playback session, its video element and the frames kept of each camera. */
@@ -66,10 +51,6 @@ export function createPlaybackStore(api: ViewerAPI, catalog: CatalogStore): Play
   // The media the video shows and its camera.
   let media: MediaStream | null = null;
   let mediaCamera: string | undefined;
-  // Address of the view on screen. Fragment links such as the skip link add
-  // same-document history entries; traversing them must not leave the address
-  // naming a camera this page no longer shows.
-  let viewLink: string | undefined;
   let live: string | undefined;
   let liveTimer: ReturnType<typeof setTimeout> | undefined;
   let denied = false;
@@ -251,15 +232,10 @@ export function createPlaybackStore(api: ViewerAPI, catalog: CatalogStore): Play
 
   return {
     ...store,
-    initialSelection: parseLink(location.search),
     select(ref) {
-      const camera = ref && cameras().find((item) => item.id === ref.camera_id);
-      const stream = camera?.streams.find((item) => item.id === ref!.stream_id);
+      const stream = ref && cameras().find((item) => item.id === ref.camera_id)?.streams.find((item) => item.id === ref.stream_id);
       needsPlay = paused = false;
       void controller.select(ref, stream?.capabilities);
-      // Keep the address on the effective view without adding history entries.
-      // Loading, denied and empty states leave it alone, so a reload retries it.
-      if (camera) showAddress((viewLink = linkFor(camera, ref!.stream_id)));
     },
     previewFor: (camera) => frames.previewFor(camera),
     recovered: async () => {
@@ -280,18 +256,13 @@ export function createPlaybackStore(api: ViewerAPI, catalog: CatalogStore): Play
         }
         void controller.dispose(true).catch(() => {});
       };
-      const popstate = () => {
-        if (viewLink) showAddress(viewLink);
-      };
       document.addEventListener("visibilitychange", visibility);
       window.addEventListener("pagehide", pagehide);
-      window.addEventListener("popstate", popstate);
       return () => {
         alive = false;
         clearTimeout(liveTimer);
         document.removeEventListener("visibilitychange", visibility);
         window.removeEventListener("pagehide", pagehide);
-        window.removeEventListener("popstate", popstate);
         if (video) void detachVideo(video);
         frames.clear();
         void controller.dispose().catch(() => {});

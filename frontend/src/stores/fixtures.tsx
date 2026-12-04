@@ -1,5 +1,6 @@
 import { useRef, useState } from "preact/hooks";
-import { App } from "../app";
+import { navigate } from "../shell/router";
+import { Shell } from "../shell/shell";
 import type { CameraList, CatalogRevision, ErrorBody, StreamRef } from "../services/contracts";
 import type { PreviewSource } from "../components/tile-preview";
 import type { CatalogState, CatalogStore } from "./catalog";
@@ -17,7 +18,9 @@ export interface FixtureProps extends ManagementState {
   error?: ErrorBody | undefined;
   catalogStale?: boolean | undefined;
   viewer?: ViewerInput | undefined;
-  /** The view the page address asks for. */
+  /** The address the page opens at, Live by default. */
+  route?: string | undefined;
+  /** The view Live's address asks for, when no route is given. */
   initialSelection?: Partial<StreamRef> | undefined;
   /** The camera the screen asks the playback store to play. */
   onSelect?: ((selection: StreamRef | undefined) => void) | undefined;
@@ -69,7 +72,6 @@ export function fixtureStores(props: () => FixtureProps): Stores {
   };
   const playback: PlaybackStore = {
     ...createStore<PlaybackState>({ viewer: props().viewer }),
-    initialSelection: props().initialSelection ?? {},
     select: (ref) => props().onSelect?.(ref),
     previewFor: (camera) => props().previewFor?.(camera) ?? { kind: "none" },
     recovered: async () => {
@@ -89,7 +91,17 @@ export function fixtureStores(props: () => FixtureProps): Stores {
 export function useFixtureStores(props: FixtureProps): Stores {
   const latest = useRef(props);
   latest.current = props;
-  const [stores] = useState(() => fixtureStores(() => latest.current));
+  const [stores] = useState(() => {
+    const { camera_id, stream_id } = props.initialSelection ?? {};
+    // A new page has played no camera yet.
+    navigate("/live", true);
+    navigate(
+      props.route ??
+        `/live?${new URLSearchParams({ ...(camera_id && { camera: camera_id }), ...(stream_id && { stream: stream_id }) })}`,
+      true,
+    );
+    return fixtureStores(() => latest.current);
+  });
   provideStores(stores);
   stores.catalog.set(catalogState(props));
   stores.playback.set({ viewer: props.viewer });
@@ -97,8 +109,8 @@ export function useFixtureStores(props: FixtureProps): Stores {
   return stores;
 }
 
-/** The viewer page reading fixture stores. */
+/** The page reading fixture stores, at the address `route` gives. */
 export function FixtureApp(props: FixtureProps) {
   useFixtureStores(props);
-  return <App />;
+  return <Shell />;
 }

@@ -58,6 +58,7 @@ a {
   color: inherit;
 }
 main:focus,
+h1:focus,
 .player:focus {
   outline: none;
 }
@@ -74,7 +75,8 @@ main:focus,
   color: var(--text-2);
 }
 
-/* Shell: a 56 px top bar, a camera rail and a stage sized to the viewport. */
+/* Live: a 56 px top bar, the camera list and a stage sized to the viewport.
+   The wall and messages leave out the list. */
 .app {
   --rail-w: var(--rail);
   /* The 1 px spare keeps rounding from overflowing an exact fit. */
@@ -113,30 +115,6 @@ main:focus,
   background: var(--panel);
   border-bottom: 1px solid var(--line);
 }
-.brand {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  text-decoration: none;
-  font-size: var(--fs-title);
-  font-weight: 700;
-  letter-spacing: -0.5px;
-}
-/* The app icon carries its own tile, so the mark needs no background. */
-.brand-mark {
-  display: block;
-  flex: none;
-  width: 32px;
-  height: 32px;
-}
-.topbar-divider {
-  flex: none;
-  width: 1px;
-  height: 24px;
-  background: var(--line);
-}
 .view-title {
   min-width: 0;
   overflow: hidden;
@@ -145,23 +123,22 @@ main:focus,
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.shortcuts-button {
-  margin-left: auto;
-}
-/* The view switch: one camera, or all of them. It ends the bar, before the
-   shortcuts button. */
+/* Single and Wall end the bar, as links styled as a segmented control. */
 .view-switch {
-  display: flex;
   flex: none;
-  gap: 2px;
   margin-left: auto;
 }
-.view-switch + .shortcuts-button {
-  margin-left: 0;
+.view-switch a {
+  grid-auto-flow: column;
+  gap: 6px;
+  border-radius: var(--radius-sm);
+  text-decoration: none;
 }
-.view-switch [aria-pressed="true"] {
-  color: var(--accent);
-  background: var(--accent-soft);
+.view-switch [aria-current] {
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-weight: 600;
 }
 main {
   grid-area: main;
@@ -813,7 +790,10 @@ a.camera-choice:hover {
   background: var(--surface);
   text-align: center;
 }
-.catalog-message h2 {
+.screen > .catalog-message {
+  margin: var(--gutter) auto;
+}
+.catalog-message :is(h1, h2) {
   font-size: var(--fs-title);
   font-weight: 500;
 }
@@ -1221,6 +1201,9 @@ fieldset > .hint {
 /* Grid view: every camera as a tile, from one column on phones to as many as
    fit on wide screens. */
 [data-view="grid"] main {
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
   padding-bottom: var(--gutter);
 }
 .camera-grid {
@@ -1290,12 +1273,7 @@ a.grid-tile:hover {
     height: calc(var(--topbar) + env(safe-area-inset-top));
     padding-top: env(safe-area-inset-top);
   }
-  .rail-toggle,
-  .shortcuts-button {
-    display: none;
-  }
-  /* The view switch takes the wordmark's room; the mark still names the app. */
-  .has-views .brand-name {
+  .rail-toggle {
     display: none;
   }
   main {
@@ -1329,7 +1307,7 @@ a.grid-tile:hover {
     border-right: 0;
     background: none;
   }
-  .app:is([data-norail], [data-view="grid"]) main {
+  .app[data-norail] main {
     position: static;
     padding: var(--gutter);
     background: none;
@@ -1365,6 +1343,12 @@ a.grid-tile:hover {
     display: block;
     height: var(--vh);
     overflow: hidden;
+  }
+  .shell:has(.app:not([data-norail])) {
+    padding: 0;
+  }
+  .shell:has(.app:not([data-norail])) .nav {
+    display: none;
   }
   /* The camera name stays the page heading for screen readers. */
   .app:not([data-norail]) .topbar {
@@ -1417,10 +1401,10 @@ a.grid-tile:hover {
   .player-toolbar {
     padding-bottom: max(8px, env(safe-area-inset-bottom));
   }
-  .app:is([data-norail], [data-view="grid"]) {
+  .app[data-norail] {
     overflow: auto;
   }
-  .app:is([data-norail], [data-view="grid"]) main {
+  .app[data-norail] main {
     position: static;
     padding: 16px;
     background: none;

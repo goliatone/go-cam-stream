@@ -1,40 +1,39 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type {
   CameraSummary,
+  ErrorBody,
   StreamRef,
   StreamStatus,
   StreamSummary,
-} from "./services/contracts";
-import { LazyManagement, LazyShortcuts, useOptional } from "./components/lazy-management";
-import { CameraLinks, type CameraAction } from "./components/camera-selector";
-import appIcon from "./components/app-icon.svg?no-inline";
+} from "../../services/contracts";
+import { CameraLinks, type CameraAction } from "../../components/camera-selector";
 import {
   CameraIcon,
   CloseIcon,
   FocusIcon,
   GridIcon,
-  KeyboardIcon,
   PlusIcon,
   RefreshIcon,
   SettingsIcon,
   SidebarIcon,
-} from "./components/icon";
-import { Player } from "./components/player";
+} from "../../components/icon";
+import { Player } from "../../components/player";
 import {
   duration,
   ErrorDetails,
   useTick,
   type ViewState,
-} from "./components/status";
-import { errorCopy, stateLabels } from "./services/copy";
-import { Button } from "./ui/button";
-import { Callout } from "./ui/callout";
-import { StatusPill } from "./ui/status-pill";
-import { linkFor, resolveSelection } from "./services/links";
-import { pageTitle, showPageState } from "./services/page-meta";
-import { closeDialog, openDialog, useShortcuts } from "./services/shortcuts";
-import { stores, useStore } from "./stores/store";
-import { sessionView } from "./stores/status";
+} from "../../components/status";
+import { errorCopy, stateLabels } from "../../services/copy";
+import { Button } from "../../ui/button";
+import { Callout } from "../../ui/callout";
+import { StatusPill } from "../../ui/status-pill";
+import { linkFor, parseLink, resolveSelection, withView } from "../../services/links";
+import { pageTitle, showPageState } from "../../services/page-meta";
+import { closeDialog, openDialog } from "../../services/shortcuts";
+import { liveQuery, navigate, place } from "../../shell/router";
+import { stores, useStore } from "../../stores/store";
+import { sessionView } from "../../stores/status";
 
 /** Status updates that stop for this long, while the page asks, warn. */
 const STALE_MS = 10000;
@@ -45,7 +44,6 @@ const sameStream = (a: StreamRef, b: StreamRef) =>
 const narrow = () =>
   typeof matchMedia === "function" && matchMedia("(max-width: 1023px)").matches;
 const RAIL_KEY = "camstream.rail";
-const loadGrid = () => import("./components/camera-grid");
 function initialRail() {
   try {
     const saved = localStorage.getItem(RAIL_KEY);
@@ -54,37 +52,90 @@ function initialRail() {
   return !narrow();
 }
 
+/** Single and Wall, Live's two views. Single returns to the camera last played. */
+export function ViewSwitch({ wall = false }: { wall?: boolean }) {
+  return (
+    <nav class="segmented view-switch" aria-label="View">
+      <a class="segment" href={`/live${liveQuery}`} aria-current={wall ? undefined : "page"} aria-keyshortcuts="g">
+        <FocusIcon />
+        Single
+      </a>
+      <a class="segment" href="/live/wall" aria-current={wall ? "page" : undefined} aria-keyshortcuts="g">
+        <GridIcon />
+        Wall
+      </a>
+    </nav>
+  );
+}
 
-export function App() {
+/**
+ * What a screen of cameras shows instead when the list failed or is empty:
+ * the failure with a retry, or the first step.
+ */
+export function CatalogMessage({
+  error,
+  onAddCamera,
+  children,
+}: {
+  error: ErrorBody | undefined;
+  onAddCamera: (() => void) | undefined;
+  children?: preact.ComponentChildren;
+}) {
+  return error ? (
+    <div class="catalog-message" role="alert">
+      <CameraIcon />
+      <h2>{errorCopy[error.code].title}</h2>
+      <p>{errorCopy[error.code].detail}</p>
+      {error.retryable && (
+        <Button kind="primary" onClick={stores.catalog.reload}>
+          Try again
+        </Button>
+      )}
+      <ErrorDetails code={error.code} where={[]} />
+    </div>
+  ) : (
+    <div class="catalog-message" role="status">
+      <CameraIcon />
+      {onAddCamera ? (
+        <>
+          <h2>Add your first camera</h2>
+          <Button kind="primary" onClick={onAddCamera}>Add Camera</Button>
+        </>
+      ) : (
+        <>
+          <h2>No cameras yet</h2>
+          <p>Ask your Camstream administrator for camera access.</p>
+        </>
+      )}
+      {children}
+    </div>
+  );
+}
+
+/** Live: one camera, chosen by the address, with the camera list beside it. */
+export function Live() {
   const { catalog: list, playback, management: manage } = stores;
   const { catalog, loading, error, stale } = useStore(list);
   const { viewer } = useStore(playback);
+  const { search } = useStore(place);
   const {
-    onAddCamera, cameraSettings, watchSelection, onReconnect, recoveryPending, management, viewpointPicker, clipTools,
+    onAddCamera, cameraSettings, onReconnect, recoveryPending, viewpointPicker, clipTools,
   } = useStore(manage);
-  const [requested, setRequested] = useState(playback.initialSelection);
-  // Focus shows one camera; Grid, offered with two or more, shows them all.
-  const [gridChosen, setGrid] = useState(false);
   const [railOpen, setRailOpen] = useState(initialRail);
   const [sheetOpen, setSheetOpen] = useState(false);
   const sheet = useRef<HTMLDialogElement>(null);
-  const [helpOpen, setHelpOpen] = useState(false);
   const [notice, setNotice] = useState("");
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const viewerRoot = useRef<HTMLElement>(null);
   // Resolve against the current filtered catalog on every render. Never retain a removed scope.
   const cameras = error || loading ? [] : catalog.cameras;
-  const selected = resolveSelection(cameras, requested);
+  const selected = resolveSelection(cameras, parseLink(search));
   const camera = cameras.find((item) => item.id === selected?.camera_id);
   const stream = camera?.streams.find(
     (item) => item.id === selected?.stream_id,
   );
-  const grid = gridChosen && cameras.length > 1;
-  const tiles = useOptional(loadGrid, grid);
-  // The grid plays nothing, so it holds no viewer slot.
-  const playing = grid ? undefined : selected;
   const current =
-    playing && viewer && sameStream(playing, viewer.selection)
+    selected && viewer && sameStream(selected, viewer.selection)
       ? viewer
       : undefined;
   const status =
@@ -101,27 +152,26 @@ export function App() {
   );
   // This page holds one of the stream's viewer slots.
   const mine = presentation.state === "playing" || presentation.state === "reconnecting";
+  const link = camera && linkFor(camera, stream?.id);
 
-  // The playback store plays the camera on screen: the initial selection, the
-  // next one after a revocation, and none in the grid.
+  // The playback store plays the camera on screen: the one the address asks
+  // for, else the first that can play, and the next after a revocation. Leaving
+  // Live ends the session after keeping its frame.
   useEffect(() => {
-    playback.select(playing);
-  }, [playing?.camera_id, playing?.stream_id]);
+    playback.select(selected);
+  }, [selected?.camera_id, selected?.stream_id]);
+  useEffect(() => () => playback.select(undefined), []);
+  // The address names the view on screen without adding a history entry.
+  // Loading, denied and empty states leave it alone, so a reload retries it.
   useEffect(() => {
-    if (grid) showPageState(pageTitle("All cameras"), null);
-    else if (camera) showPageState(pageTitle(camera.name, word), view.tone);
+    const next = link && location.pathname === "/live" && withView(location.href, link);
+    if (next && next !== location.href) navigate(next, true);
+  }, [link, search]);
+  useEffect(() => {
+    if (camera) showPageState(pageTitle(camera.name, word), view.tone);
     else showPageState(pageTitle(), error ? "danger" : null);
-  }, [grid, camera?.name, word, view.tone, Boolean(error)]);
-  // A list down to one camera returns to Focus; a reload in between does not.
-  useEffect(() => {
-    if (!loading && !error && cameras.length < 2) setGrid(false);
-  }, [cameras.length, loading, Boolean(error)]);
+  }, [camera?.name, word, view.tone, Boolean(error)]);
 
-  useEffect(() => {
-    if (!watchSelection) return;
-    setRequested(watchSelection);
-    setGrid(false);
-  }, [watchSelection]);
   useEffect(() => () => clearTimeout(noticeTimer.current), []);
   // The camera on screen can leave the list, removed or no longer shared. The
   // next playable camera takes its place, and the page says why. A reload or a
@@ -135,35 +185,24 @@ export function App() {
     shown.current = camera;
   }, [camera, cameras, loading, Boolean(error)]);
 
+  // Each camera or stream chosen here adds a history entry, so back returns
+  // to the one before.
   function select(next: StreamRef) {
-    if (selected && sameStream(selected, next)) return;
-    setRequested(next);
+    const choice = cameras.find((item) => item.id === next.camera_id);
+    if (choice && !(selected && sameStream(selected, next)))
+      navigate(withView(location.href, linkFor(choice, next.stream_id)));
   }
-  // A row or tile names a camera, which opens in Focus view; choosing the one
-  // on screen keeps its stream.
+  // A row names a camera; choosing the one on screen keeps its stream.
   function choose(next: StreamRef) {
     const root = viewerRoot.current;
-    // Switching replaces the player or the grid. Focus on one of their
-    // controls, or on the sheet the Cameras button opened, would fall back to
-    // the page.
+    // Switching replaces the player. Focus on one of its controls, or on the
+    // sheet the Cameras button opened, would fall back to the page.
     const keepFocus =
       sheetOpen || Boolean(root?.contains(document.activeElement));
-    const same = next.camera_id === selected?.camera_id;
     hideCameras();
-    setGrid(false);
-    if (same && !grid) return;
-    if (!same) select(next);
+    if (next.camera_id === selected?.camera_id) return;
+    select(next);
     if (keepFocus) root?.focus({ preventScroll: true });
-  }
-  function showGrid(on: boolean) {
-    const root = viewerRoot.current;
-    const keepFocus = Boolean(root?.contains(document.activeElement));
-    setGrid(on);
-    if (keepFocus) root?.focus({ preventScroll: true });
-  }
-  function chooseCamera(item: CameraSummary | undefined) {
-    const first = item?.streams[0];
-    if (item && first) choose({ camera_id: item.id, stream_id: first.id });
   }
   function showCameras() {
     setSheetOpen(true);
@@ -238,34 +277,13 @@ export function App() {
     </div>
   );
 
-  // Camera shortcuts: [ and ] step through playable cameras, 1–9 pick a row
-  // and G switches between Focus and Grid. The player owns its own keys.
-  useShortcuts((key) => {
-    if (key === "?") setHelpOpen(true);
-    else if (key === "g" && cameras.length > 1) showGrid(!grid);
-    else if (key === "[" || key === "]") {
-      const playable = cameras.filter((item) => item.streams.length);
-      const step = key === "]" ? 1 : -1;
-      const at = playable.findIndex((item) => item.id === camera?.id);
-      const from = at < 0 ? (step > 0 ? -1 : 0) : at;
-      chooseCamera(playable[(from + step + playable.length) % playable.length]);
-    } else if (/^[1-9]$/.test(key)) chooseCamera(cameras[Number(key) - 1]);
-    else return false;
-    return true;
-  });
-
   return (
     <div
       class="app"
       data-rail={railOpen ? "open" : "collapsed"}
       {...(noRail ? { "data-norail": "" } : {})}
-      {...(grid ? { "data-view": "grid" } : {})}
     >
-      {management && <LazyManagement {...management} />}
-      <a class="skip-link" href="#viewer">
-        Skip to viewer
-      </a>
-      <header class={cameras.length > 1 ? "topbar has-views" : "topbar"}>
+      <header class="topbar">
         {!noRail && (
           <Button
             kind="ghost"
@@ -283,70 +301,20 @@ export function App() {
             }}
           />
         )}
-        <a class="brand" href="#viewer" aria-label="Camstream viewer">
-          <img class="brand-mark" src={appIcon} alt="" width={32} height={32} />
-          <span class="brand-name">camstream</span>
-        </a>
-        <span class="topbar-divider" aria-hidden="true" />
         <h1 class="view-title">
           {loading ? (
             <>
               <span class="skeleton title-skeleton" aria-hidden="true" />
               <span class="sr-only">Camera viewer</span>
             </>
-          ) : grid ? (
-            "All cameras"
           ) : (
             (camera?.name ?? "Camera viewer")
           )}
         </h1>
-        {cameras.length > 1 && (
-          <div class="view-switch" role="group" aria-label="View">
-            <Button
-              kind="ghost"
-              icon={FocusIcon}
-              aria-label="One camera"
-              aria-pressed={!grid}
-              aria-keyshortcuts="g"
-              title="One camera (G)"
-              onClick={() => showGrid(false)}
-            />
-            <Button
-              kind="ghost"
-              icon={GridIcon}
-              aria-label="All cameras"
-              aria-pressed={grid}
-              aria-keyshortcuts="g"
-              title="All cameras (G)"
-              onClick={() => showGrid(true)}
-            />
-          </div>
-        )}
-        <Button
-          kind="ghost"
-          icon={KeyboardIcon}
-          class="shortcuts-button"
-          aria-label="Keyboard shortcuts"
-          aria-keyshortcuts="?"
-          aria-haspopup="dialog"
-          title="Keyboard shortcuts (?)"
-          onClick={() => setHelpOpen(true)}
-        />
+        {cameras.length > 1 && <ViewSwitch />}
       </header>
       <main id="viewer" ref={viewerRoot} tabIndex={-1} data-player-root="">
-        {error ? (
-          <div class="catalog-message" role="alert">
-            <CameraIcon />
-            <h2>{errorCopy[error.code].title}</h2>
-            <p>{errorCopy[error.code].detail}</p>
-            {error.retryable && (
-              <Button kind="primary" onClick={list.reload}>
-                Try again
-              </Button>
-            )}
-            <ErrorDetails code={error.code} where={[]} />
-          </div>
-        ) : loading ? (
+        {loading && !error ? (
           // The same layout as the player, so nothing jumps when cameras arrive.
           <div class="stage-skeleton" role="status" aria-busy="true">
             <div class="sr-only">
@@ -354,25 +322,10 @@ export function App() {
               <p>Finding the cameras you can watch.</p>
             </div>
           </div>
-        ) : !cameras.length ? (
-          <div class="catalog-message" role="status">
-            <CameraIcon />
-            {onAddCamera ? (
-              <>
-                <h2>Add your first camera</h2>
-                <Button kind="primary" onClick={() => onAddCamera()}>Add Camera</Button>
-              </>
-            ) : (
-              <>
-                <h2>No cameras yet</h2>
-                <p>Ask your Camstream administrator for camera access.</p>
-              </>
-            )}
+        ) : noRail ? (
+          <CatalogMessage error={error} onAddCamera={onAddCamera && (() => onAddCamera())}>
             {stale && <StaleNotice refresh={list.refresh} />}
-          </div>
-        ) : grid ? (
-          tiles.Content ? <tiles.Content cameras={cameras} selected={selected} previewFor={playback.previewFor} onSelect={choose} />
-            : <p role="status">{tiles.failed ? "Couldn’t load this view. Switch back to one camera to try again." : "Loading camera grid…"}</p>
+          </CatalogMessage>
         ) : camera && stream ? (
           <Player
             key={JSON.stringify([camera.id, stream.id])}
@@ -381,7 +334,7 @@ export function App() {
             presentation={presentation}
             viewpoints={stream.capabilities.video && viewpointPicker
               ? { ...viewpointPicker, camera: camera.id, revision: catalog.revision } : undefined}
-            reloadHref={linkFor(camera, stream.id)}
+            reloadHref={link!}
             onCameras={showCameras}
             {...(others ? { onChooseCamera: showCameras } : {})}
           >
@@ -395,7 +348,7 @@ export function App() {
           </div>
         )}
       </main>
-      {!grid && camera && stream ? (
+      {camera && stream ? (
         <section class="info-bar" aria-label="Camera details">
           <div class="info-bar-inner">
             <CameraDetails
@@ -439,7 +392,7 @@ export function App() {
             <CameraLinks
               cameras={cameras}
               selected={selected}
-              {...(grid ? {} : { view })}
+              view={view}
               onSelect={choose}
               titles={!railOpen}
               actions={menu}
@@ -514,7 +467,6 @@ export function App() {
           )}
         </div>
       </dialog>
-      {helpOpen && <LazyShortcuts onClose={() => { setHelpOpen(false); dialogClosed(); }} />}
       <p class="toast" role="status">{notice}</p>
     </div>
   );
@@ -522,7 +474,7 @@ export function App() {
 
 // A failed refresh keeps the last list. The collapsed rail shows only the
 // refresh icon, so its tooltip names the problem.
-function StaleNotice({
+export function StaleNotice({
   refresh,
   titled = false,
 }: {

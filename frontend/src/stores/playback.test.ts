@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CameraList } from "../services/contracts";
 import type { PlaybackSnapshot } from "../services/playback";
 import { createCatalogStore } from "./catalog";
@@ -58,15 +58,9 @@ function setup() {
   return { api, catalog, playback: createPlaybackStore(api, catalog) };
 }
 beforeEach(() => vi.clearAllMocks());
-afterEach(() => history.replaceState(null, "", "/"));
 
 describe("playback store", () => {
-  it("reads the view the page address asks for", () => {
-    history.replaceState(null, "", "/?camera=garage&stream=default");
-    expect(setup().playback.initialSelection).toEqual({ camera_id: "garage", stream_id: "default" });
-  });
-
-  it("plays a stream with its capabilities and keeps the address on it", async () => {
+  it("plays a stream with its capabilities, and leaves the address to the screens", async () => {
     const { catalog, playback } = setup();
     await catalog.refresh();
     playback.select({ camera_id: "porch", stream_id: "compact" });
@@ -74,11 +68,10 @@ describe("playback store", () => {
       { camera_id: "porch", stream_id: "compact" },
       { video: true, audio: false },
     );
-    expect(location.search).toBe("?camera=porch&stream=compact");
-    // The grid plays nothing and leaves the address alone.
+    // The wall plays nothing.
     playback.select(undefined);
     expect(control.select).toHaveBeenLastCalledWith(undefined, undefined);
-    expect(location.search).toBe("?camera=porch&stream=compact");
+    expect(location.search).toBe("");
   });
 
   it("publishes the session with its status and actions", async () => {

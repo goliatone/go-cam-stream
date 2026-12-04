@@ -305,7 +305,7 @@ it("shows the drawer's check, a refused change, an unknown outcome and the saved
 // Each button takes a kind from ui/button.css, or a role class from styles.css,
 // so none falls back to the browser's own look.
 const KIND = /^(?:btn|stage)-(?:primary|secondary|ghost|danger)$/;
-const ROLE = ["add-camera","overlay-cameras","menu-item"];
+const ROLE = ["add-camera","overlay-cameras","menu-item","nav-add","nav-help"];
 const styled = (b: Element) => (b.classList.contains("btn") && [...b.classList].some(c => KIND.test(c))) || ROLE.some(c => b.classList.contains(c));
 const unstyled = () => [...document.querySelectorAll("button")].filter(b => !styled(b)).map(b => b.textContent || b.getAttribute("aria-label"));
 it("draws every management, recovery, rail and menu button in a role", async () => {

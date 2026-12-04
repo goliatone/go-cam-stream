@@ -21,3 +21,5 @@ export const SettingsIcon = icon("settings");
 // The view switch: one camera, or all of them.
 export const FocusIcon = icon("camera");
 export const GridIcon = icon("grid");
+// The shell's Cameras area.
+export const CamerasIcon = icon("cameras");

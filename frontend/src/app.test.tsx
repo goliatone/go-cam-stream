@@ -395,7 +395,7 @@ it("offers a fresh page after lost session ownership, without retrying cleanup f
   viewer.presentation.reloadRequired = true;
   render(<App catalog={catalog} viewer={viewer} />);
   // Reload keeps the selected view instead of returning to the first camera.
-  expect(screen.getByRole("link", { name: "Reload page" }).getAttribute("href")).toBe("?camera=room1");
+  expect(screen.getByRole("link", { name: "Reload page" }).getAttribute("href")).toBe("/live?camera=room1");
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   expect(screen.getByText("This view needs a reload")).toBeTruthy();
   // Another camera would meet the same unreleased session.
@@ -442,7 +442,7 @@ describe("addressable views and tab state", () => {
     expect(
       screen.getByRole("link", { name: /Room 1/ }).getAttribute("aria-current"),
     ).toBe("page");
-    expect(room2.getAttribute("href")).toBe("?camera=room2");
+    expect(room2.getAttribute("href")).toBe("/live?camera=room2");
     // A modified click keeps the browser's new-tab behavior.
     let followed = false;
     const observe = (event: Event) => {
@@ -498,13 +498,11 @@ describe("addressable views and tab state", () => {
     expect(icon()).toContain("favicon-danger");
   });
 
-  it("shows the app icon as the header brand mark", () => {
+  it("shows the app icon at the top of the rail", () => {
     render(<App catalog={catalog} viewer={input()} />);
-    const brand = screen.getByRole("link", { name: "Camstream viewer" });
-    const mark = brand.querySelector("img.brand-mark")!;
+    const mark = screen.getByRole("navigation", { name: "Main" }).firstElementChild!;
     expect(mark.getAttribute("src")).toContain("app-icon");
     expect(mark.getAttribute("alt")).toBe("");
-    expect(brand.querySelector("svg")).toBeNull();
   });
 
   it("offers Play when live video is paused", async () => {
@@ -603,7 +601,7 @@ describe("addressable views and tab state", () => {
     );
     expect(
       screen.getByRole("link", { name: "Reload page" }).getAttribute("href"),
-    ).toBe("?camera=room1&stream=compact");
+    ).toBe("/live?camera=room1&stream=compact");
   });
 });
 
@@ -1616,7 +1614,7 @@ describe("camera actions", () => {
       expect(toast().textContent).toBe("");
       await copy("Room 2");
       expect(writeText).toHaveBeenCalledWith(
-        new URL("?camera=room2", location.href).href,
+        new URL("/live?camera=room2", location.href).href,
       );
       expect(toast().textContent).toBe("Copied the link to Room 2.");
       act(() => {
@@ -1718,7 +1716,7 @@ describe("camera actions", () => {
   });
 });
 
-describe("camera grid", () => {
+describe("the wall", () => {
   const room3 = {
     ...catalog.cameras[1]!,
     id: "room3",
@@ -1729,65 +1727,67 @@ describe("camera grid", () => {
   const room1 = { camera_id: "room1", stream_id: "default" };
   const room2 = { camera_id: "room2", stream_id: "default" };
   const tiles = () => screen.getByRole("list", { name: "All cameras" });
-  const gridReady = () => screen.findByRole("list", { name: "All cameras" }, { timeout: 3000 });
   const tile = (name: string) =>
     within(tiles()).getByRole("link", { name: new RegExp(`^${name}`) });
   const row = (name: string) =>
     within(document.querySelector<HTMLElement>("#camera-rail")!).getByRole("link", {
       name: new RegExp(name),
     });
-  const pressed = (name: string) =>
-    screen.getByRole("button", { name }).getAttribute("aria-pressed");
+  const views = () => screen.queryByRole("navigation", { name: "View" });
+  const view = (name: string) => within(views()!).getByRole("link", { name });
+  const current = (name: string) => view(name).getAttribute("aria-current");
 
-  it("offers the grid with two or more cameras, and plays nothing there", async () => {
+  it("offers the wall with two or more cameras, and plays nothing there", async () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();
     render(<App catalog={catalog} viewer={input()} onSelect={onSelect} />);
-    expect(within(screen.getByRole("group", { name: "View" })).getAllByRole("button")).toHaveLength(2);
-    expect([pressed("One camera"), pressed("All cameras")]).toEqual(["true", "false"]);
+    expect([current("Single"), current("Wall")]).toEqual(["page", null]);
+    expect(view("Wall").getAttribute("href")).toBe("/live/wall");
     expect(onSelect).toHaveBeenLastCalledWith(room1);
     expect(row("Room 1").querySelector(".pill")?.textContent).toBe("Live");
-    await user.click(screen.getByRole("button", { name: "All cameras" }));
-    expect([pressed("One camera"), pressed("All cameras")]).toEqual(["false", "true"]);
-    // The page gives up its viewer slot, and the player and its details go.
+    await user.click(view("Wall"));
+    expect(location.pathname).toBe("/live/wall");
+    expect([current("Single"), current("Wall")]).toEqual([null, "page"]);
+    // Single returns to the camera that played.
+    expect(view("Single").getAttribute("href")).toBe("/live?camera=room1");
+    // The page gives up its viewer slot; the player, its details and the
+    // camera list go.
     expect(onSelect).toHaveBeenLastCalledWith(undefined);
     expect(document.querySelector("video")).toBeNull();
     expect(screen.queryByRole("region", { name: "Camera details" })).toBeNull();
+    expect(document.querySelector("#camera-rail")).toBeNull();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("All cameras");
     expect(document.title).toBe("All cameras · camstream");
-    // Tiles name each camera and its status as the rail now does: the server's.
-    await gridReady();
+    // Tiles name each camera and its status as the list does: the server's.
     expect(
       within(tiles()).getAllByRole("link").map((link) => link.querySelector(".camera-label")!.textContent),
     ).toEqual(["Room 1", "Room 2Live"]);
-    // A tile's number key is drawn, not read, as in the rail.
+    // A tile's number key is drawn, not read, as in the list.
     expect(within(tiles()).getByRole("link", { name: "Room 1" }).querySelector("kbd")!.getAttribute("aria-hidden")).toBe("true");
-    expect(row("Room 1").querySelector(".pill")).toBeNull();
     expect(tile("Room 1").getAttribute("aria-current")).toBe("page");
-    expect(tile("Room 1").getAttribute("href")).toBe(row("Room 1").getAttribute("href"));
+    expect(tile("Room 1").getAttribute("href")).toBe("/live?camera=room1");
     expect(tile("Room 2").getAttribute("aria-current")).toBeNull();
     expect(tile("Room 2").getAttribute("aria-keyshortcuts")).toBe("2");
   });
 
-  it("shows each camera's last frame on its tile and rail row, or the placeholder with its key", async () => {
-    const user = userEvent.setup();
+  it("shows each camera's last frame on its tile and list row, or the placeholder with its key", () => {
     const previewFor = (id: string): PreviewSource =>
       id === "room2"
         ? { kind: "frame", url: "data:image/jpeg;base64,cm9vbTI=", at: performance.now() }
         : { kind: "none" };
-    render(<App catalog={three} previewFor={previewFor} />);
-    await user.click(screen.getByRole("button", { name: "All cameras" }));
-    await gridReady();
+    const wall = render(<App catalog={three} previewFor={previewFor} route="/live/wall" />);
     expect(tile("Room 2").querySelector("img")?.getAttribute("src")).toBe("data:image/jpeg;base64,cm9vbTI=");
     expect(tile("Room 2").textContent).toBe("Room 2LiveSeen just now");
     expect(tile("Room 2").querySelector("kbd")).toBeNull();
     expect(tile("Room 1").querySelector(".camera-thumb svg")).toBeTruthy();
     expect(tile("Room 1").querySelector(".camera-thumb kbd")!.textContent).toBe("1");
     expect(tile("Room 1").querySelector("img")).toBeNull();
-    // A failed camera is dimmed, as in the rail, and shows the same placeholder.
+    // A failed camera is dimmed, as in the list, and shows the same placeholder.
     expect(tile("Room 3").classList.contains("dim")).toBe(true);
     expect(tile("Room 3").querySelector(".camera-thumb kbd")!.textContent).toBe("3");
-    // The rail shows the same frame in its row's square, without its age.
+    wall.unmount();
+    // Live's camera list shows the same frame in its row's square, without its age.
+    render(<App catalog={three} previewFor={previewFor} />);
     expect(row("Room 2").querySelector(".camera-thumb img")?.getAttribute("src")).toBe(
       "data:image/jpeg;base64,cm9vbTI=",
     );
@@ -1795,86 +1795,95 @@ describe("camera grid", () => {
     expect(row("Room 1").querySelector(".thumb-key")!.textContent).toBe("1");
   });
 
-  it("plays a chosen tile in Focus view and keeps focus in the viewer", async () => {
+  it("opens a chosen tile on Live, and Back returns to the wall", async () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();
     render(<App catalog={catalog} viewer={input()} onSelect={onSelect} />);
-    await user.click(screen.getByRole("button", { name: "All cameras" }));
-    await gridReady();
+    await user.click(view("Wall"));
     await user.click(tile("Room 2"));
     expect(onSelect).toHaveBeenLastCalledWith(room2);
-    expect(pressed("One camera")).toBe("true");
+    expect(location.pathname + location.search).toBe("/live?camera=room2");
+    expect(current("Single")).toBe("page");
     expect(screen.queryByRole("list", { name: "All cameras" })).toBeNull();
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Room 2");
+    // A new screen starts with its heading focused.
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(heading.textContent).toBe("Room 2");
+    expect(document.activeElement).toBe(heading);
     expect(document.querySelectorAll("video")).toHaveLength(1);
-    expect(document.activeElement).toBe(document.getElementById("viewer"));
-    // The camera chosen last plays again from its own tile.
-    await user.click(screen.getByRole("button", { name: "All cameras" }));
-    expect(onSelect).toHaveBeenLastCalledWith(undefined);
-    await user.click(tile("Room 2"));
-    expect(onSelect).toHaveBeenLastCalledWith(room2);
+    history.back();
+    await waitFor(() => expect(location.pathname).toBe("/live/wall"));
+    // Leaving Live ends the session once its effects clean up.
+    await waitFor(() => expect(onSelect).toHaveBeenLastCalledWith(undefined));
+    // The camera that played last is the wall's current tile, and opens again.
+    expect(tile("Room 2").getAttribute("aria-current")).toBe("page");
+    history.forward();
+    await waitFor(() => expect(onSelect).toHaveBeenLastCalledWith(room2));
     expect(document.querySelectorAll("video")).toHaveLength(1);
   });
 
-  it("switches views with G, and number keys and the rail open a camera from the grid", async () => {
+  it("switches with G, and number keys and [ ] open a camera from the wall", async () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();
     render(<App catalog={three} viewer={input()} onSelect={onSelect} />);
     await user.keyboard("g");
-    expect(await gridReady()).toBeTruthy();
+    expect(location.pathname).toBe("/live/wall");
     expect(onSelect).toHaveBeenLastCalledWith(undefined);
     await user.keyboard("g");
-    expect(screen.queryByRole("list", { name: "All cameras" })).toBeNull();
+    expect(location.pathname + location.search).toBe("/live?camera=room1");
     expect(onSelect).toHaveBeenLastCalledWith(room1);
     await user.keyboard("g");
     await user.keyboard("2");
     expect(screen.queryByRole("list", { name: "All cameras" })).toBeNull();
     expect(onSelect).toHaveBeenLastCalledWith(room2);
+    // [ and ] step from the camera that played last.
     await user.keyboard("g");
-    await user.click(row("Room 3"));
-    expect(screen.queryByRole("list", { name: "All cameras" })).toBeNull();
+    await user.keyboard("]");
+    expect(location.pathname).toBe("/live");
     expect(onSelect).toHaveBeenLastCalledWith({ camera_id: "room3", stream_id: "default" });
     // The help lists the key.
     await user.keyboard("?");
     const help = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
-    expect(within(help).getByText("Switch between one camera and all cameras").nextElementSibling?.textContent).toBe("G");
+    expect(within(help).getByText("Switch between Single and Wall").nextElementSibling?.textContent).toBe("G");
   });
 
-  it("offers no grid for one camera, and keeps it through a reload until one is left", async () => {
+  it("offers the switch with two or more cameras, and keeps the wall at its address", async () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();
     const one: CameraList = { cameras: [catalog.cameras[0]!] };
-    const view = render(<App catalog={one} viewer={input()} onSelect={onSelect} />);
-    expect(screen.queryByRole("group", { name: "View" })).toBeNull();
+    const page = render(<App catalog={one} viewer={input()} onSelect={onSelect} />);
+    expect(views()).toBeNull();
     await user.keyboard("g");
-    expect(screen.queryByRole("list", { name: "All cameras" })).toBeNull();
-    view.rerender(<App catalog={three} viewer={input()} onSelect={onSelect} />);
-    await user.click(screen.getByRole("button", { name: "All cameras" }));
-    // A reload in between keeps the grid, which still plays nothing.
-    view.rerender(<App catalog={{ cameras: [] }} loading viewer={input()} onSelect={onSelect} />);
-    view.rerender(<App catalog={three} viewer={input()} onSelect={onSelect} />);
-    expect(await gridReady()).toBeTruthy();
+    expect(location.pathname).toBe("/live");
+    page.rerender(<App catalog={three} viewer={input()} onSelect={onSelect} />);
+    await user.click(view("Wall"));
+    // A reload in between keeps the wall, which still plays nothing.
+    page.rerender(<App catalog={{ cameras: [] }} loading viewer={input()} onSelect={onSelect} />);
+    expect(screen.getByRole("status").textContent).toBe("Loading cameras…");
+    page.rerender(<App catalog={three} viewer={input()} onSelect={onSelect} />);
+    expect(within(tiles()).getAllByRole("link")).toHaveLength(3);
     expect(onSelect).toHaveBeenLastCalledWith(undefined);
     // A camera that leaves the list takes its tile with it.
-    view.rerender(<App catalog={catalog} viewer={input()} onSelect={onSelect} />);
+    page.rerender(<App catalog={catalog} viewer={input()} onSelect={onSelect} />);
     expect(within(tiles()).getAllByRole("link")).toHaveLength(2);
     expect(within(tiles()).queryByText("Room 3")).toBeNull();
-    // With one camera left, it plays in Focus view, which stays the view.
-    view.rerender(<App catalog={one} viewer={input()} onSelect={onSelect} />);
-    expect(screen.queryByRole("list", { name: "All cameras" })).toBeNull();
+    // With one camera left the wall shows its tile without the switch; G
+    // still returns to Live.
+    page.rerender(<App catalog={one} viewer={input()} onSelect={onSelect} />);
+    expect(within(tiles()).getAllByRole("link")).toHaveLength(1);
+    expect(views()).toBeNull();
+    await user.keyboard("g");
+    expect(location.pathname).toBe("/live");
     expect(onSelect).toHaveBeenLastCalledWith(room1);
-    view.rerender(<App catalog={catalog} viewer={input()} onSelect={onSelect} />);
-    expect(screen.queryByRole("list", { name: "All cameras" })).toBeNull();
-    expect(pressed("One camera")).toBe("true");
   });
 
-  it("returns to Focus view to show a camera asked for elsewhere", async () => {
+  it("opens a camera asked for elsewhere on Live", async () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();
-    const view = render(<App catalog={catalog} onSelect={onSelect} />);
-    await user.click(screen.getByRole("button", { name: "All cameras" }));
-    view.rerender(<App catalog={catalog} onSelect={onSelect} watchSelection={room2} />);
+    const page = render(<App catalog={catalog} onSelect={onSelect} />);
+    await user.click(view("Wall"));
+    page.rerender(<App catalog={catalog} onSelect={onSelect} watchSelection={room2} />);
     expect(screen.queryByRole("list", { name: "All cameras" })).toBeNull();
     expect(onSelect).toHaveBeenLastCalledWith(room2);
+    expect(location.pathname + location.search).toBe("/live?camera=room2");
   });
 });

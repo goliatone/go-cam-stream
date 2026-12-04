@@ -28,6 +28,7 @@ const sizes = {
   all_css: await measure(assets.filter(file => file.endsWith('.css'))),
   all_svg: await measure(assets.filter(file => file.endsWith('.svg'))),
 };
-const limits = { initial_js: 23200, lazy_management_js: 17400, all_css: 7700 };
+// The app shell and its routes raised the first load's limit from 23,200.
+const limits = { initial_js: 24600, lazy_management_js: 17400, all_css: 7700 };
 console.log(JSON.stringify({ gzip_bytes: sizes, limits }, null, 2));
 if (Object.entries(limits).some(([key, limit]) => sizes[key] > limit)) throw Error('Viewer payload budget exceeded');

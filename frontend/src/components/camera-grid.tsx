@@ -5,9 +5,9 @@ import { CameraThumb } from "../ui/camera-thumb";
 import { StatusPill } from "../ui/status-pill";
 
 /**
- * Every camera as a tile: its name and status, as the rail shows them, over its
- * picture. Each tile links to the camera's view, like its row in the rail. The
- * page plays nothing here, so every tile shows the server's availability.
+ * Every camera as a tile: its name and status, as the camera list shows them,
+ * over its picture. Each tile links to the camera on Live, like its row in the
+ * list. The wall plays nothing, so every tile shows the server's availability.
  */
 export function CameraGrid({
   cameras,
@@ -55,5 +55,3 @@ export function CameraGrid({
     </ul>
   );
 }
-
-export default CameraGrid;

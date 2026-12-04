@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import index from "./ui/index.css?raw";
 import layout from "./styles.css?raw";
+import shell from "./shell/rail.css?raw";
 
 // The viewer's stylesheets in the order they load: ui/index.css imports the
-// tokens and then each component's styles, and main.tsx loads styles.css after
-// it. Read together, they cascade as they do in the page.
+// tokens and then each component's styles, main.tsx loads styles.css after it,
+// and the shell's rail.css comes with the shell. Read together, they cascade as
+// they do in the page.
 const sheets = import.meta.glob<string>("./ui/*.css", {
   query: "?raw",
   import: "default",
@@ -13,7 +15,7 @@ const sheets = import.meta.glob<string>("./ui/*.css", {
 const imports = [...index.matchAll(/@import "\.\/([\w.-]+)";/g)].map(
   ([, file]) => `./ui/${file}`,
 );
-const css = [...imports.map((file) => sheets[file] ?? ""), layout].join("\n");
+const css = [...imports.map((file) => sheets[file] ?? ""), layout, shell].join("\n");
 
 // The contrast audit of the viewer's tokens in both themes, at WCAG 2.2 AA: 4.5:1
 // for text, and 3:1 for icons that identify a control and for focus rings. What
@@ -356,7 +358,8 @@ const SETTERS: [styles: RegExp, property: RegExp, selectors: string[]][] = [
   [
     /:focus/,
     OUTLINE,
-    [":focus-visible", "main:focus, .player:focus", ".video-stage :focus-visible"],
+    // A new screen focuses its heading, as the skip link focuses main.
+    [":focus-visible", "main:focus, h1:focus, .player:focus", ".video-stage :focus-visible"],
   ],
   [/:focus/, /^box-shadow$/, [".video-stage :focus-visible"]],
   [/\.skip-link(?![\w-])/, /^box-shadow$/, [".skip-link"]],
