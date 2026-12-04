@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { AddCameraDialog, isCameraSettings, type ManagementActions, type ManagementDialogProps, type ManagementView } from "./camera-management";
 import { SettingsDrawer, type CameraSettingsContext } from "./settings-drawer";
 import { CameraRecovery } from "./camera-recovery";
-import { App } from "../app";
+import { FixtureApp as App } from "../stores/fixtures";
 import type { CameraSettings, DraftReview, ManagementErrorCode, TestResult } from "../services/contracts";
 
 afterEach(cleanup);

@@ -1,6 +1,7 @@
 import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
-import { App, type ViewerInput } from "../app";
+import { FixtureApp } from "../stores/fixtures";
+import type { ViewerInput } from "../stores/playback";
 import type {
   CameraList,
   ErrorBody,
@@ -491,7 +492,7 @@ function Preview() {
           {event}
         </span>
       </div>
-      <App
+      <FixtureApp
         catalog={cameras}
         loading={scenario === "loading"}
         {...(scenario === "denied"

@@ -8,13 +8,13 @@ import {
   within,
 } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useEffect, useState } from "preact/hooks";
 import { App } from "../app";
-import {
-  AVAILABILITY_MS,
-  FIRST_FRAME_MS,
-  FRAME_EVERY_MS,
-  useViewer,
-} from "./use-viewer";
+import { AVAILABILITY_MS, createCatalogStore } from "./catalog";
+import type { ManagementState } from "./management";
+import { createPlaybackStore, FIRST_FRAME_MS, FRAME_EVERY_MS } from "./playback";
+import { createStore, provideStores, useStore } from "./store";
+import type { ViewerAPI } from "../services/api";
 import { FramePreviews } from "../services/frame-previews";
 import type { PlaybackSnapshot } from "../services/playback";
 import type { CameraList } from "../services/contracts";
@@ -55,8 +55,24 @@ const api = {
   create: vi.fn(),
   close: vi.fn(),
 };
+// The page's stores as main.tsx creates them, started while the component is
+// mounted, and what the tests read of them.
+function useViewer(api: ViewerAPI) {
+  const [stores] = useState(() => {
+    const catalog = createCatalogStore(api);
+    return { catalog, playback: createPlaybackStore(api, catalog), management: createStore<ManagementState>({}) };
+  });
+  provideStores(stores);
+  useEffect(() => {
+    const stops = [stores.catalog.start(), stores.playback.start()];
+    return () => stops.forEach((stop) => stop());
+  }, []);
+  const { catalog } = useStore(stores.catalog);
+  return { catalog, refreshCatalog: stores.catalog.refresh, previewFor: stores.playback.previewFor };
+}
 function Live() {
-  return <App {...useViewer(api)} />;
+  useViewer(api);
+  return <App />;
 }
 const ref = { camera_id: "room1", stream_id: "default" };
 function snapshot(
@@ -675,7 +691,7 @@ it("fences older lists behind Save and preserves the selected video on membershi
  const rev=(generation:number)=>({runtime_epoch:"epoch",generation});
  api.list.mockResolvedValue({...catalog,revision:rev(1)});
  let host!:ReturnType<typeof useViewer>;
- function Bound(){host=useViewer(api);return <App {...host}/>}
+ function Bound(){host=useViewer(api);return <App/>}
  render(<Bound/>);await waitFor(()=>expect(control.select).toHaveBeenCalled());act(()=>control.changed!(snapshot("playing")));
  const video=document.querySelector("video"),selectionCalls=control.select.mock.calls.length;
  let old!:(list:CameraList)=>void;
@@ -778,7 +794,7 @@ describe("tile frames", () => {
     let host!: ReturnType<typeof useViewer>;
     function Bound() {
       host = useViewer(api);
-      return <App {...host} />;
+      return <App />;
     }
     render(<Bound />);
     await waitFor(() => expect(control.select).toHaveBeenCalled());
@@ -812,7 +828,7 @@ describe("tile frames", () => {
     let host!: ReturnType<typeof useViewer>;
     function Bound() {
       host = useViewer(api);
-      return <App {...host} />;
+      return <App />;
     }
     render(<Bound />);
     await waitFor(() => expect(control.select).toHaveBeenCalledWith(ref, { audio: true, video: true }));

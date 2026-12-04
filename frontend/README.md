@@ -242,9 +242,10 @@ exactly.
 
 ## Ownership and recovery
 
-`useViewer` owns one `PlaybackController` per page. It receives filtered catalog
-entries, selects only published profiles, gathers a complete receive-only offer,
-and attaches the returned answer to that page's peer. Browser media events,
+The playback store (`src/stores/playback.ts`) owns one `PlaybackController` per
+page. It receives filtered catalog entries from the catalog store
+(`src/stores/catalog.ts`), selects only published profiles, gathers a complete
+receive-only offer, and attaches the returned answer to that page's peer. Browser media events,
 not catalog state or successful signaling, establish playing state.
 
 Switching immediately detaches local media. A serialized cleanup/create chain

@@ -14,20 +14,27 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/goliatone/go-cam-stream/data/api"
 )
 
 //go:embed web/index.html web/manifest.json web/assets/*
 var web embed.FS
 
-// Web wraps the API router. Only the known browser entry and exact built assets
-// are served; unknown API/admin/probe/static paths never fall through to HTML.
-// The host must place this handler inside its authenticated ingress guard.
+// Web wraps the API router. Only the known browser entry, at "/" and at the
+// app's addresses in api.WebRoutes, and exact built assets are served; unknown
+// API/admin/probe/static paths never fall through to HTML. The host must
+// place this handler inside its authenticated ingress guard.
 func Web(next http.Handler) (http.Handler, error) {
 	root, err := fs.Sub(web, "web")
 	if err != nil {
 		return nil, err
 	}
-	return webHandler(root, next)
+	routes, err := api.WebRoutes()
+	if err != nil {
+		return nil, err
+	}
+	return webHandler(root, routes, next)
 }
 func loadAssets(root fs.FS) (map[string][]byte, error) {
 	manifestBytes, err := fs.ReadFile(root, "manifest.json")
@@ -73,14 +80,20 @@ func validEntry(files map[string][]byte) bool {
 	return true
 }
 
-func webHandler(root fs.FS, next http.Handler) (http.Handler, error) {
+func webHandler(root fs.FS, routes []api.WebRoute, next http.Handler) (http.Handler, error) {
+	appRoute, err := api.AppRouteMatcher(routes)
+	if err != nil {
+		return nil, err
+	}
 	files, err := loadAssets(root)
 	if err != nil {
 		return nil, err
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		name := strings.TrimPrefix(r.URL.Path, "/")
-		if r.URL.Path == "/" {
+		// An app address gets the same entry, headers and method handling as
+		// "/", whatever camera it names.
+		if r.URL.Path == "/" || appRoute(r.URL.EscapedPath()) {
 			name = "index.html"
 		}
 		content, ok := files[name]

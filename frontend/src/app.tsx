@@ -1,17 +1,12 @@
-import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type {
-  CameraList,
   CameraSummary,
-  ErrorBody,
   StreamRef,
   StreamStatus,
   StreamSummary,
 } from "./services/contracts";
 import { LazyManagement, LazyShortcuts, useOptional } from "./components/lazy-management";
-import type { ManagementDialogProps, ManagementMode } from "./components/camera-management";
 import { CameraLinks, type CameraAction } from "./components/camera-selector";
-import type { PreviewSource } from "./components/tile-preview";
 import appIcon from "./components/app-icon.svg?no-inline";
 import {
   CameraIcon,
@@ -24,9 +19,8 @@ import {
   SettingsIcon,
   SidebarIcon,
 } from "./components/icon";
-import { Player, type PlayerPresentation, type PlayerViewpoints } from "./components/player";
+import { Player } from "./components/player";
 import {
-  describeView,
   duration,
   ErrorDetails,
   useTick,
@@ -39,42 +33,9 @@ import { StatusPill } from "./ui/status-pill";
 import { linkFor, resolveSelection } from "./services/links";
 import { pageTitle, showPageState } from "./services/page-meta";
 import { closeDialog, openDialog, useShortcuts } from "./services/shortcuts";
+import { stores, useStore } from "./stores/store";
+import { sessionView } from "./stores/status";
 
-export interface ViewerInput {
-  selection: StreamRef;
-  status?: StreamStatus | undefined;
-  /** When this page last received a newer observation (performance.now()). */
-  statusAt?: number | undefined;
-  /** Since when this page has asked for status; unset while it does not. */
-  observingSince?: number | undefined;
-  presentation: PlayerPresentation;
-}
-export interface AppProps {
-  catalog: CameraList;
-  loading?: boolean;
-  error?: ErrorBody | undefined;
-  viewer?: ViewerInput | undefined;
-  /** Selection requested by the page address; resolved like any other request. */
-  initialSelection?: Partial<StreamRef>;
-  onReload?: () => void;
-  onAddCamera?: ((mode?: ManagementMode) => void) | undefined;
-  cameraSettings?: ((camera: CameraSummary, remove?: boolean) => (() => void) | undefined) | undefined;
-  watchSelection?: StreamRef | undefined;
-  /** Asks to reset the source of a stream, after its own confirmation. */
-  onReconnect?: ((ref: StreamRef) => void) | undefined;
-  /** A reset whose outcome is not known yet keeps Reconnect on offer. */
-  recoveryPending?: StreamRef | undefined;
-  management?: ManagementDialogProps | undefined;
-  viewpointPicker?: PlayerViewpoints | undefined;
-  clipTools?: ((camera: CameraSummary, stream: StreamSummary, epoch: string | undefined, live: boolean) => ComponentChildren) | undefined;
-  catalogStale?: boolean | undefined;
-  /** Asks for the camera list again; it rejects when the list stays stale. */
-  refreshCatalog?: (() => Promise<unknown>) | undefined;
-  /** The camera to play: the selection in Focus view, none in Grid view. */
-  onSelect?: (selection: StreamRef | undefined) => void;
-  /** What each camera's thumbnail shows, in the rail and the grid. */
-  previewFor?: ((cameraID: string) => PreviewSource) | undefined;
-}
 /** Status updates that stop for this long, while the page asks, warn. */
 const STALE_MS = 10000;
 const sameStream = (a: StreamRef, b: StreamRef) =>
@@ -84,7 +45,6 @@ const sameStream = (a: StreamRef, b: StreamRef) =>
 const narrow = () =>
   typeof matchMedia === "function" && matchMedia("(max-width: 1023px)").matches;
 const RAIL_KEY = "camstream.rail";
-const NO_PREVIEW = (): PreviewSource => ({ kind: "none" });
 const loadGrid = () => import("./components/camera-grid");
 function initialRail() {
   try {
@@ -95,19 +55,14 @@ function initialRail() {
 }
 
 
-export function App({
-  catalog,
-  loading = false,
-  error,
-  viewer,
-  initialSelection,
-  onSelect,
-  onReload,
-  onAddCamera, cameraSettings, watchSelection, onReconnect, recoveryPending, management, viewpointPicker, clipTools, catalogStale,
-  refreshCatalog,
-  previewFor = NO_PREVIEW,
-}: AppProps) {
-  const [requested, setRequested] = useState(initialSelection);
+export function App() {
+  const { catalog: list, playback, management: manage } = stores;
+  const { catalog, loading, error, stale } = useStore(list);
+  const { viewer } = useStore(playback);
+  const {
+    onAddCamera, cameraSettings, watchSelection, onReconnect, recoveryPending, management, viewpointPicker, clipTools,
+  } = useStore(manage);
+  const [requested, setRequested] = useState(playback.initialSelection);
   // Focus shows one camera; Grid, offered with two or more, shows them all.
   const [gridChosen, setGrid] = useState(false);
   const [railOpen, setRailOpen] = useState(initialRail);
@@ -137,11 +92,7 @@ export function App({
   const statusAt = status && current?.statusAt;
   const observingSince = current?.observingSince;
   const presentation = current?.presentation ?? { state: "unknown" as const };
-  // A lost connection that is tried again on its own counts down to the try.
-  const view: ViewState = {
-    ...describeView(presentation),
-    retryAt: presentation.error && presentation.retryAt,
-  };
+  const view = sessionView(presentation);
   // "Status unknown" adds nothing to a tab title.
   const word = view.label === stateLabels.unknown ? undefined : view.label;
   const noRail = Boolean(error) || (!loading && !cameras.length);
@@ -151,11 +102,10 @@ export function App({
   // This page holds one of the stream's viewer slots.
   const mine = presentation.state === "playing" || presentation.state === "reconnecting";
 
-  // Notify the integration owner of the camera to play, including initial
-  // selection, catalog revocation and the grid, which plays none. This
-  // callback performs no transport work here.
+  // The playback store plays the camera on screen: the initial selection, the
+  // next one after a revocation, and none in the grid.
   useEffect(() => {
-    onSelect?.(playing);
+    playback.select(playing);
   }, [playing?.camera_id, playing?.stream_id]);
   useEffect(() => {
     if (grid) showPageState(pageTitle("All cameras"), null);
@@ -389,8 +339,8 @@ export function App({
             <CameraIcon />
             <h2>{errorCopy[error.code].title}</h2>
             <p>{errorCopy[error.code].detail}</p>
-            {error.retryable && onReload && (
-              <Button kind="primary" onClick={onReload}>
+            {error.retryable && (
+              <Button kind="primary" onClick={list.reload}>
                 Try again
               </Button>
             )}
@@ -418,10 +368,10 @@ export function App({
                 <p>Ask your Camstream administrator for camera access.</p>
               </>
             )}
-            {catalogStale && <StaleNotice refresh={refreshCatalog} />}
+            {stale && <StaleNotice refresh={list.refresh} />}
           </div>
         ) : grid ? (
-          tiles.Content ? <tiles.Content cameras={cameras} selected={selected} previewFor={previewFor} onSelect={choose} />
+          tiles.Content ? <tiles.Content cameras={cameras} selected={selected} previewFor={playback.previewFor} onSelect={choose} />
             : <p role="status">{tiles.failed ? "Couldn’t load this view. Switch back to one camera to try again." : "Loading camera grid…"}</p>
         ) : camera && stream ? (
           <Player
@@ -475,7 +425,7 @@ export function App({
             <h2 id="rail-title">Cameras</h2>
             {!loading && <span class="count">{cameras.length}</span>}
           </div>
-          {catalogStale && <StaleNotice refresh={refreshCatalog} titled={!railOpen} />}
+          {stale && <StaleNotice refresh={list.refresh} titled={!railOpen} />}
           {loading ? (
             <div aria-hidden="true">
               {[0, 1, 2].map((row) => (
@@ -493,7 +443,7 @@ export function App({
               onSelect={choose}
               titles={!railOpen}
               actions={menu}
-              previewFor={previewFor}
+              previewFor={playback.previewFor}
             />
           )}
           {onAddCamera && (
@@ -551,7 +501,7 @@ export function App({
               {actions()}
             </div>
           )}
-          {sheetOpen && catalogStale && <StaleNotice refresh={refreshCatalog} />}
+          {sheetOpen && stale && <StaleNotice refresh={list.refresh} />}
           {sheetOpen && (
             <CameraLinks
               cameras={cameras}
@@ -559,7 +509,7 @@ export function App({
               view={view}
               onSelect={choose}
               actions={menu}
-              previewFor={previewFor}
+              previewFor={playback.previewFor}
             />
           )}
         </div>
@@ -576,7 +526,7 @@ function StaleNotice({
   refresh,
   titled = false,
 }: {
-  refresh: (() => Promise<unknown>) | undefined;
+  refresh: () => Promise<unknown>;
   titled?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
@@ -585,21 +535,19 @@ function StaleNotice({
       tone="warning"
       class="rail-notice"
       action={
-        refresh && (
-          <Button
-            icon={RefreshIcon}
-            title={titled ? "Camera list may be out of date. Refresh" : undefined}
-            disabled={busy}
-            onClick={() => {
-              setBusy(true);
-              void refresh()
-                .catch(() => {})
-                .finally(() => setBusy(false));
-            }}
-          >
-            <span>{busy ? "Refreshing…" : "Refresh"}</span>
-          </Button>
-        )
+        <Button
+          icon={RefreshIcon}
+          title={titled ? "Camera list may be out of date. Refresh" : undefined}
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            void refresh()
+              .catch(() => {})
+              .finally(() => setBusy(false));
+          }}
+        >
+          <span>{busy ? "Refreshing…" : "Refresh"}</span>
+        </Button>
       }
     >
       <p role="status">Camera list may be out of date.</p>

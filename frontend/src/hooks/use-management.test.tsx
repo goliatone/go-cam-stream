@@ -1,10 +1,10 @@
 import {render,screen,fireEvent,waitFor,cleanup} from '@testing-library/preact';
 import {afterEach,expect,it,vi} from 'vitest';
 import {useState} from 'preact/hooks';
-import {App,type AppProps} from '../app';
-import type {State} from '../services/contracts';
+import {FixtureApp as App,useFixtureStores,type FixtureProps as AppProps} from '../stores/fixtures';
+import type {CatalogRevision,State} from '../services/contracts';
 import CameraManagement from '../components/camera-management';
-import ManagementHost from './use-management';
+import Host from './use-management';
 import {CREDENTIAL_RECOVERY_KEY,RECOVERY_STORAGE_KEY} from '../services/management-storage';
 const api=vi.hoisted(()=>({capabilities:vi.fn(async()=>({can_manage_cameras:false,recovery_scope:'scope',runtime_epoch:'epoch'})),reconnect:vi.fn(async()=>({affected:[],closed_sessions:[]})),viewers:vi.fn(async(_id:string):Promise<number|undefined>=>undefined),
  settings:vi.fn(async(id:string)=>({camera_id:id,name:'Saved',endpoint:'rtsp://saved.local/live',dial_address:'192.0.2.5:554',authentication:'credentials',catalog_revision:{runtime_epoch:'epoch',generation:1}}))}));
@@ -15,6 +15,12 @@ vi.mock('../services/management-api',async original=>({...await original<object>
 afterEach(()=>{cleanup();sessionStorage.clear();vi.clearAllMocks()});
 const ref={camera_id:'saved',stream_id:'default'};
 const refresh=vi.fn(async()=>({runtime_epoch:'epoch',generation:1}));
+// The host as the page mounts it, over fixture stores holding `viewer`; what
+// it publishes reaches `onChange`.
+function ManagementHost({viewer,refresh,recovered,onChange}:{viewer:AppProps;refresh(minimum?:CatalogRevision):Promise<CatalogRevision|undefined>;recovered():Promise<void>;onChange(props:Partial<AppProps>):void}){
+ useFixtureStores({...viewer,refreshCatalog:refresh,onRecovered:recovered,onManagement:onChange});
+ return <Host/>;
+}
 
 it.each(['create','save','legacy save'] as const)('restores the right onboarding steps after a %s reload',async stage=>{
  const expires=Date.now()+60000, kind=stage==='create'?'create':'save';

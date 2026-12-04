@@ -5,9 +5,12 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/goliatone/go-cam-stream/data/api"
 )
 
 func TestEmbeddedWeb(t *testing.T) {
@@ -26,7 +29,7 @@ func TestEmbeddedWeb(t *testing.T) {
 			t.Fatalf("%s policy does not allow data: images: %q", name, policy)
 		}
 	}
-	for _, name := range []string{"/api/missing", "/api/cameras/missing", "/admin/missing", "/healthz/missing", "/readyz/missing", "/assets/missing.js", "/web/manifest.json", "/preview.html", "/cameras/unknown"} {
+	for _, name := range []string{"/api/missing", "/api/cameras/missing", "/admin/missing", "/healthz/missing", "/readyz/missing", "/assets/missing.js", "/web/manifest.json", "/preview.html", "/cameras/unknown/missing"} {
 		r := httptest.NewRecorder()
 		h.ServeHTTP(r, httptest.NewRequestWithContext(t.Context(), "GET", name, nil))
 		if r.Code != 404 {
@@ -74,6 +77,10 @@ func TestMissingOrCorruptAssetsFailConstruction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	routes, err := api.WebRoutes()
+	if err != nil {
+		t.Fatal(err)
+	}
 	original := fstest.MapFS{}
 	if err = fs.WalkDir(root, ".", func(name string, e fs.DirEntry, err error) error {
 		if err != nil {
@@ -95,7 +102,7 @@ func TestMissingOrCorruptAssetsFailConstruction(t *testing.T) {
 		broken := fstest.MapFS{}
 		maps.Copy(broken, original)
 		delete(broken, name)
-		if _, err = webHandler(broken, http.NotFoundHandler()); err == nil {
+		if _, err = webHandler(broken, routes, http.NotFoundHandler()); err == nil {
 			t.Fatal("accepted missing", name)
 		}
 	}
@@ -106,12 +113,80 @@ func TestMissingOrCorruptAssetsFailConstruction(t *testing.T) {
 		broken := fstest.MapFS{}
 		maps.Copy(broken, original)
 		delete(broken, name)
-		if _, err = webHandler(broken, http.NotFoundHandler()); err == nil {
+		if _, err = webHandler(broken, routes, http.NotFoundHandler()); err == nil {
 			t.Fatal("accepted missing", name)
 		}
 		broken[name] = &fstest.MapFile{Data: []byte("changed")}
-		if _, err = webHandler(broken, http.NotFoundHandler()); err == nil {
+		if _, err = webHandler(broken, routes, http.NotFoundHandler()); err == nil {
 			t.Fatal("accepted corruption", name)
+		}
+	}
+}
+
+func TestEmbeddedWebServesTheEntryAtAppRoutes(t *testing.T) {
+	h, err := Web(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusTeapot)
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	serve := func(method, target string) *httptest.ResponseRecorder {
+		r := httptest.NewRecorder()
+		h.ServeHTTP(r, httptest.NewRequestWithContext(t.Context(), method, target, nil))
+		return r
+	}
+	entry := map[string]*httptest.ResponseRecorder{}
+	for _, method := range []string{"GET", "HEAD", "POST", "DELETE"} {
+		entry[method] = serve(method, "/")
+	}
+	if entry["GET"].Code != http.StatusOK || entry["HEAD"].Code != http.StatusOK || entry["HEAD"].Body.Len() != 0 ||
+		entry["POST"].Code != http.StatusMethodNotAllowed || entry["POST"].Header().Get("Allow") != "GET, HEAD" {
+		t.Fatalf("answers for /: GET %d, HEAD %d, POST %d", entry["GET"].Code, entry["HEAD"].Code, entry["POST"].Code)
+	}
+	// The same answer for every valid ID, so an address discloses nothing about
+	// which cameras exist.
+	longID := "A" + strings.Repeat("b", 127)
+	for _, target := range []string{
+		"/live", "/live?camera=front-door&stream=sub", "/live/wall",
+		"/cameras",
+		"/cameras/front-door", "/cameras/never-created", "/cameras/new", "/cameras/Garage_2", "/cameras/" + longID,
+		"/cameras/front-door/connection", "/cameras/new/connection",
+		"/cameras/front-door/pan-tilt", "/cameras/7/pan-tilt",
+	} {
+		for method, want := range entry {
+			got := serve(method, target)
+			if got.Code != want.Code || got.Body.String() != want.Body.String() || !reflect.DeepEqual(got.Header(), want.Header()) {
+				t.Errorf("%s %s = %d %v, want the answer for / (%d %v)", method, target, got.Code, got.Header(), want.Code, want.Header())
+			}
+		}
+	}
+	// Everything else is left to the next handler, as before the routes existed.
+	for _, target := range []string{
+		"/live/", "/live/wall/", "/live/wall/extra", "/LIVE", "/l%69ve", "/cameras/",
+		"/cameras/a/b", "/cameras/a/connection/extra", "/cameras/front-door/settings",
+		"/cameras/a%2Fb", "/cameras/a%2fb/connection", "/cameras/..", "/cameras/.", "/cameras/%2E%2E",
+		"/cameras/-a", "/cameras/a%20b", "/cameras/" + longID + "c",
+		"/api/cameras", "/api/cameras/front-door", "/s/abc", "/admin", "/assets/missing.js",
+	} {
+		if got := serve("GET", target); got.Code != http.StatusTeapot {
+			t.Errorf("GET %s = %d, want the next handler", target, got.Code)
+		}
+	}
+}
+
+func TestInvalidWebRoutesFailConstruction(t *testing.T) {
+	root, err := fs.Sub(web, "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, routes := range [][]api.WebRoute{
+		nil,
+		{{Name: "live", Path: "/live/"}},
+		{{Name: "api", Path: "/api/cameras"}},
+		{{Name: "camera", Path: "/cameras/{camera_id}"}, {Name: "camera_new", Path: "/cameras/new"}},
+	} {
+		if _, err = webHandler(root, routes, http.NotFoundHandler()); err == nil {
+			t.Errorf("accepted %v", routes)
 		}
 	}
 }

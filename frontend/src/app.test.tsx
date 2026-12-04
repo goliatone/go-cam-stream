@@ -9,7 +9,8 @@ import {
 } from "@testing-library/preact";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { App, type ViewerInput } from "./app";
+import { FixtureApp as App } from "./stores/fixtures";
+import type { ViewerInput } from "./stores/playback";
 import type {
   CameraList,
   CameraSummary,
