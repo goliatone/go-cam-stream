@@ -84,7 +84,7 @@ function catalog(value: unknown): CameraList {
       cameraIDs.add(camera.id);
       const streamIDs = new Set<string>();
       return {
-        ...permissions(camera, ["can_remove", "can_update_credentials", "can_move", "can_configure_movement"]),
+        ...permissions(camera, ["can_remove", "can_update_credentials", "can_move", "can_configure_movement", "can_replay_device_recordings"]),
         id: camera.id,
         name: camera.name,
         availability: camera.availability,

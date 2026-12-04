@@ -24,7 +24,7 @@ export default function ClipTools({ camera, stream, epoch, live }: Props) {
   const client = useMemo(() => new ClipClient(), []);
   const [open, setOpen] = useState(false);
   const view = useClipCapture(client, { camera_id: camera.id, stream_id: stream.id }, epoch, !!stream.can_capture_clips, live);
-  const canReplay = camera.streams.some(profile => profile.can_replay_clips);
+  const canReplay = camera.can_replay_device_recordings || camera.streams.some(profile => profile.can_replay_clips);
   useEffect(() => { if (!canReplay) setOpen(false); }, [canReplay]);
   const active = view.current?.state === "recording";
   const settling = !!view.intent?.id && !active;

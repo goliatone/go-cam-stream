@@ -26,7 +26,7 @@ function CameraClips(props: ClipProps) {
   return Content ? <Content {...props} /> : failed ? <p role="status">Clip controls couldn’t load. Reload the page to try again.</p> : null;
 }
 const clipTools: AppProps["clipTools"] = (camera, stream, epoch, live) =>
-  (stream.can_capture_clips || camera.streams.some(profile => profile.can_replay_clips))
+  (stream.can_capture_clips || camera.can_replay_device_recordings || camera.streams.some(profile => profile.can_replay_clips))
     ? <CameraClips key={epoch} camera={camera} stream={stream} epoch={epoch} live={live} /> : null;
 // This complete integration is a separately loaded module. The existing viewer
 // keeps rendering while management capability and recovery status are fetched.

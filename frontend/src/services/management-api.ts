@@ -67,8 +67,11 @@ export interface ManagementAPI {
 export class ManagementClient implements ManagementAPI {
   #token: string | undefined;
   constructor(readonly fetcher: typeof fetch = (...args) => fetch(...args)) {}
-  async #request(path: string, method = "GET", body?: unknown): Promise<unknown> {
+  async #request(path: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<unknown> {
     const abort = new AbortController();
+    const cancel = () => abort.abort();
+    if (signal?.aborted) cancel();
+    else signal?.addEventListener("abort", cancel, { once: true });
     const timer = setTimeout(() => abort.abort(), 30000);
     try {
       const headers: Record<string,string> = {};
@@ -93,12 +96,18 @@ export class ManagementClient implements ManagementAPI {
       if (result.status !== 200) return invalid();
       return value;
     } catch (error) { if (error instanceof ManagementFailure) throw error; throw new ManagementFailure(); }
-    finally { clearTimeout(timer); }
+    finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", cancel);
+    }
   }
   #draft(id: string) { return `/api/camera-drafts/${encodeURIComponent(id)}`; }
   #camera(id: string) { return `/api/cameras/${encodeURIComponent(id)}`; }
   requestControl(camera: string, path: "/viewpoints" | `/viewpoints/${string}` | "/viewpoint-operations/resolve" | "/patrol" | "/patrol/run" | "/patrol/stop" | "/clips" | `/streams/${string}/clip-captures` | `/clip-captures/${string}`, method?: "POST" | "PUT" | "DELETE", body?: unknown) {
     return this.#request(this.#camera(camera) + path, method, body);
+  }
+  deviceRecordings(camera: string, query: URLSearchParams, signal: AbortSignal) {
+    return this.#request(`${this.#camera(camera)}/device-recordings?${query}`, "GET", undefined, signal);
   }
   #movement(camera: string, draft?: string) {
     const path = this.#camera(camera) + "/settings/movement";
