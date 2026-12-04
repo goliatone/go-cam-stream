@@ -108,6 +108,16 @@ For a presentation-only preview, open `/preview.html`. It uses labeled synthetic
 inputs and callbacks, never live media or operator requests. The preview and test
 fixtures are excluded from `npm run build` output.
 
+The preview's State list also holds the web redesign proposal's screens, by their
+IDs in the proposal's `screens.json`. They show the proposal's sample
+installation: six cameras seen by a manager at 18:41 on 14 November 2026, with the
+page's clocks held at that time while a screen shows. The screens built so far
+show through the app at their routes; the rest are listed under Later phases with
+the spec that builds them. `/preview.html?scenario=<id>` opens a state or a screen
+without the preview's bar, so a capture needs no clicks, and a screen not built
+yet opens a page naming its spec. The preview keeps its own address while the app
+moves between routes, so a reload opens the same state again.
+
 The separate `/prototype.html` entry explores a proposed player UI using a local
 simulator and canvas-generated video. Start `npm run dev` without an API origin,
 then open `http://127.0.0.1:5173/prototype.html`. Use **Prototype controls** to
@@ -210,10 +220,11 @@ Each state is captured at three sizes, in light and in dark:
 - a 375×812 phone's whole page;
 - a 667×330 phone held sideways.
 
-The shortcuts dialog and the collapsed rail are captured too, the camera grid at
-the desktop and phone sizes, and the camera sheet at all three sizes. That makes
-140 views of each version, in about a minute for both. The preview's own bar is
-hidden, so the app fills each size.
+The shortcuts dialog and the collapsed rail are captured too, the wall at the
+desktop and phone sizes, and the camera sheet at all three sizes. The proposal's
+screens that the app builds are states like any other; those listed under Later
+phases are skipped. That makes 170 views of each version. The preview's own bar
+is hidden, so the app fills each size.
 
 The project's Vite serves both versions with the working tree's dependencies; the
 script notes when the ref's lock file differs. A local Chrome or Chromium captures

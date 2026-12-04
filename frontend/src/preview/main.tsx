@@ -1,5 +1,5 @@
 import { render } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useMemo, useState } from "preact/hooks";
 // The viewer's stylesheets load in the page's order: the shell's comes with it.
 import "../ui/index.css";
 import "../styles.css";
@@ -19,6 +19,8 @@ import type { ManagementClient } from "../services/management-api";
 import { CameraRecovery } from "../components/camera-recovery";
 import type { CameraSettings, DraftReview, TestResult } from "../services/contracts";
 import samples from "../../../data/api/examples.json";
+import { references, type Reference } from "./references";
+import { holdClock } from "./sample";
 import "./preview.css";
 
 // Contract fixtures, extended only with synthetic presentation examples. No media or API I/O.
@@ -259,6 +261,17 @@ type Managing = keyof typeof managing;
 const pending = new Proxy({}, { get: () => () => new Promise(() => {}) }) as ManagementClient;
 /** A camera's settings, which show on its page rather than in a dialog. */
 const onPage = (state: Managing) => state === "camera-settings" || state.startsWith("settings-");
+/**
+ * Where a managing state shows: Room 1's page, at Connection for a change, or
+ * Room 2's, which stands in for a server camera with read-only settings. The
+ * other states show on Live.
+ */
+const routeFor = (state: Managing) =>
+  !onPage(state)
+    ? "/live"
+    : state === "settings-read-only"
+      ? href("camera", "room2")
+      : href(state === "settings-removed" ? "camera" : "camera_connection", "room1");
 /** A manager may change each listed camera's credentials; a failed source can be reset. */
 const canManage = (list: CameraList, manager: boolean, reset: boolean): CameraList =>
   manager
@@ -295,8 +308,44 @@ const previews: Record<string, PreviewSource> = {
   "front-porch": { kind: "snapshot" } as unknown as PreviewSource,
 };
 
+// The harness keeps its own address, so a reload opens it again: the router
+// follows each state's route in its store and writes no history.
+history.pushState = history.replaceState = () => {};
+
+/**
+ * The state `preview.html?scenario=<id>` opens. It shows without the bar, so a
+ * capture of a proposal reference needs no clicks.
+ */
+const requested = new URLSearchParams(location.search).get("scenario");
+const asked = references.find((reference) => reference.id === requested);
+const bare = Boolean(asked) || scenarios.includes(requested as Scenario);
+
+/** A reference on show, with the page's clocks held while it shows. */
+interface Showing {
+  reference: Reference;
+  at: number;
+  release: () => void;
+}
+const hold = (reference: Reference | undefined): Showing | undefined =>
+  reference && { reference, ...holdClock() };
+
+/** A proposal screen a later spec builds, which the harness names until then. */
+function Later({ reference }: { reference: Reference }) {
+  return (
+    // Not a main element, whose rules are the player's stage.
+    <div class="preview-later">
+      <h1>{reference.id}</h1>
+      <p>
+        {reference.spec} builds this screen, at <code>{reference.route}</code>.
+      </p>
+    </div>
+  );
+}
+
 function Preview() {
-  const [scenario, setScenario] = useState<Scenario>("connecting");
+  const [scenario, setScenario] = useState<Scenario>(() =>
+    bare && !asked ? (requested as Scenario) : "connecting",
+  );
   // When the scenario or view began and when its synthetic status last
   // arrived, in page-local performance.now() time as the controller uses.
   const [since, setSince] = useState(() => performance.now());
@@ -306,18 +355,17 @@ function Preview() {
     stream_id: "default",
   });
   const [event, setEvent] = useState("No action yet");
+  const [showing, setShowing] = useState(() => hold(asked));
+  // A reference's stores keep the same values until another state is chosen.
+  const sample = useMemo(
+    () => showing?.reference.state?.({ at: showing.at, report: setEvent }),
+    [showing],
+  );
   const [attempt, setAttempt] = useState(0);
   const [manage, setManaging] = useState<Managing>("viewer");
-  // Room 1's page shows its settings, at Connection for a change; Room 2's
-  // stands in for a server camera, whose settings are read-only.
   const setManage = (next: Managing) => {
     setManaging(next);
-    if (onPage(next))
-      navigate(
-        next === "settings-read-only"
-          ? href("camera", "room2")
-          : href(next === "settings-removed" ? "camera" : "camera_connection", "room1"),
-      );
+    if (onPage(next)) navigate(routeFor(next));
   };
   const [recovering, setRecovering] = useState<StreamRef>();
   const dialog = managing[manage];
@@ -349,6 +397,14 @@ function Preview() {
     setScenario(next);
     setSince(performance.now());
     setPolled(performance.now());
+  }
+  /** Shows a viewer state or a reference, giving back the clocks a reference held. */
+  function choose(value: string) {
+    showing?.release();
+    const reference = references.find((candidate) => candidate.id === value);
+    setShowing(hold(reference));
+    if (!reference) show(value as Scenario);
+    setEvent("No action yet");
   }
   const live = observed.includes(scenario);
   useEffect(() => {
@@ -469,109 +525,135 @@ function Preview() {
   const shown = cameras.cameras.find((camera) => camera.id === (readOnly ? "room2" : "room1"));
   return (
     <>
-      <div class="preview-bar">
-        <strong>Presentation preview</strong>
-        <label for="scenario">State</label>
-        <select
-          id="scenario"
-          value={scenario}
-          onChange={(e) => {
-            show(e.currentTarget.value as Scenario);
-            setEvent("No action yet");
-          }}
-        >
-          {scenarios.map((value) => (
-            <option key={value} value={value}>
-              {value}
-            </option>
-          ))}
-        </select>
-        <label for="managing">Managing</label>
-        <select
-          id="managing"
-          value={manage}
-          onChange={(e) => {
-            setManage(e.currentTarget.value as Managing);
-            setEvent("No action yet");
-          }}
-        >
-          {Object.keys(managing).map((value) => (
-            <option key={value} value={value}>
-              {value}
-            </option>
-          ))}
-        </select>
-        <p>
-          Synthetic inputs. No camera connection, media, or browser capability
-          validation.
-        </p>
-        <span class="preview-event" role="status">
-          {event}
-        </span>
-      </div>
-      {/* The harness keeps its own address; T06 gives the router each state's route. */}
-      <FixtureApp
-        route={location.pathname + location.search}
-        catalog={cameras}
-        loading={scenario === "loading"}
-        {...(scenario === "denied"
-          ? { error: samples.denied.error as ErrorBody }
-          : {})}
-        {...(manage === "viewer"
-          ? {}
-          : {
-              onAddCamera: (mode) =>
-                setManage(mode === "import" ? "import-camera" : "add-camera"),
-              cameraSettings: () => () => setManage("camera-settings"),
-              onReconnect: setRecovering,
-            })}
-        {...(dialog && !onPage(manage)
-          ? {
-              management: {
-                view: { storageReady: true, ...dialog },
-                actions: managementActions,
-                mode: manage === "import-camera" ? "import" : "manual",
-              },
-            }
-          : {})}
-        {...(dialog && onPage(manage) && shown
-          ? {
-              openCamera: () => () => () => {},
-              cameraPage: {
-                id: shown.id,
-                sections: {
+      {!bare && (
+        <div class="preview-bar">
+          <strong>Presentation preview</strong>
+          <label for="scenario">State</label>
+          <select
+            id="scenario"
+            value={showing?.reference.id ?? scenario}
+            onChange={(e) => choose(e.currentTarget.value)}
+          >
+            <optgroup label="Viewer states">
+              {scenarios.map((value) => (
+                <option key={value} value={value}>
+                  {value}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Proposal references">
+              {references.filter(({ state }) => state).map(({ id }) => (
+                <option key={id} value={id}>
+                  {id}
+                </option>
+              ))}
+            </optgroup>
+            {/* Named with the spec that builds them; `?scenario=` shows that page. */}
+            <optgroup label="Later phases">
+              {references.filter(({ state }) => !state).map(({ id, spec }) => (
+                <option key={id} value={id} disabled>
+                  {`${id} (${spec})`}
+                </option>
+              ))}
+            </optgroup>
+          </select>
+          <label for="managing">Managing</label>
+          <select
+            id="managing"
+            value={manage}
+            // A reference shows the proposal's manager.
+            disabled={Boolean(showing)}
+            onChange={(e) => {
+              setManage(e.currentTarget.value as Managing);
+              setEvent("No action yet");
+            }}
+          >
+            {Object.keys(managing).map((value) => (
+              <option key={value} value={value}>
+                {value}
+              </option>
+            ))}
+          </select>
+          <p>
+            Synthetic inputs. No camera connection, media, or browser capability
+            validation.
+          </p>
+          <span class="preview-event" role="status">
+            {event}
+          </span>
+        </div>
+      )}
+      {showing ? (
+        sample ? (
+          <FixtureApp key={showing.reference.id} route={showing.reference.route} {...sample} />
+        ) : (
+          <Later reference={showing.reference} />
+        )
+      ) : (
+        <FixtureApp
+          key="viewer"
+          route={routeFor(manage)}
+          catalog={cameras}
+          loading={scenario === "loading"}
+          {...(scenario === "denied"
+            ? { error: samples.denied.error as ErrorBody }
+            : {})}
+          {...(manage === "viewer"
+            ? {}
+            : {
+                onAddCamera: (mode) =>
+                  setManage(mode === "import" ? "import-camera" : "add-camera"),
+                cameraSettings: () => () => setManage("camera-settings"),
+                onReconnect: setRecovering,
+              })}
+          {...(dialog && !onPage(manage)
+            ? {
+                management: {
                   view: { storageReady: true, ...dialog },
                   actions: managementActions,
-                  // Two people watch Room 1 while the state plays.
-                  settings: {
-                    camera: readOnly ? { ...shown, can_update_credentials: false } : shown,
-                    viewers: state === "playing" ? 2 : 0,
-                    controls: {
-                      client: pending,
-                      onSaved: async () => setEvent("Saved callback; no refresh"),
+                  mode: manage === "import-camera" ? "import" : "manual",
+                },
+              }
+            : {})}
+          {...(dialog && onPage(manage) && shown
+            ? {
+                openCamera: () => () => () => {},
+                cameraPage: {
+                  id: shown.id,
+                  sections: {
+                    view: { storageReady: true, ...dialog },
+                    actions: managementActions,
+                    // Two people watch Room 1 while the state plays.
+                    settings: {
+                      camera: readOnly ? { ...shown, can_update_credentials: false } : shown,
+                      viewers: state === "playing" ? 2 : 0,
+                      controls: {
+                        client: pending,
+                        onSaved: async () => setEvent("Saved callback; no refresh"),
+                      },
                     },
                   },
                 },
-              },
-            }
-          : {})}
-        {...(manage === "stale-list"
-          ? {
-              catalogStale: true,
-              refreshCatalog: async () =>
-                setEvent("Refresh callback; no request"),
-            }
-          : {})}
-        viewer={viewer}
-        previewFor={(id) => previews[id] ?? { kind: "none" }}
-        onSelect={(next) => {
-          if (next) setSelection(next);
-          // A new view starts its own status and recovery times.
-          show(scenario);
-          setEvent("Selection changed; presentation reset");
-        }}
-      />
-      {recovering && (
+              }
+            : {})}
+          {...(manage === "stale-list"
+            ? {
+                catalogStale: true,
+                refreshCatalog: async () =>
+                  setEvent("Refresh callback; no request"),
+              }
+            : {})}
+          viewer={viewer}
+          previewFor={(id) => previews[id] ?? { kind: "none" }}
+          onSelect={(next) => {
+            if (next) setSelection(next);
+            // A new view starts its own status and recovery times.
+            show(scenario);
+            setEvent("Selection changed; presentation reset");
+          }}
+        />
+      )}
+      {!showing && recovering && (
         <CameraRecovery
           name={cameras.cameras.find((camera) => camera.id === recovering.camera_id)?.name ?? "this camera"}
           busy={false}
