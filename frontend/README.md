@@ -428,6 +428,10 @@ continues.
 initial JavaScript dependency closure, 17,400 for separately loaded management
 and for each screen loaded on its first visit (Cameras, and a camera's page with
 its settings), and 7,700 for all CSS. Total JavaScript and SVG sizes are reported separately.
+The build also fails if Vite's preload helper reaches it: the
+`plain-dynamic-imports` plugin in `vite.config.ts` replaces the helper, which
+would add about 620 bytes to the first load, and stops matching if a Vite or
+Rolldown upgrade renames the helper's module.
 The management smoke drivers under `scripts/` require an explicitly isolated host,
 an unsaved RTSP source and a locally installed browser driver; they never start
 camera capture or store screenshots. Safari is also checked with its native

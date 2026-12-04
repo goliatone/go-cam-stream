@@ -43,4 +43,13 @@ const sizes = {
 // The app shell and its routes raised the first load's limit from 23,200.
 const limits = { initial_js: 24600, lazy_management_js: 17400, lazy_cameras_js: 17400, lazy_camera_page_js: 17400, all_css: 7700 };
 console.log(JSON.stringify({ gzip_bytes: sizes, limits }, null, 2));
+// The limit counts on vite.config.ts's plain-dynamic-imports plugin, which
+// replaces Vite's preload helper and saves the first load about 620 bytes. A
+// Vite or Rolldown upgrade that renames \0vite/preload-helper.js would bring
+// the helper back unnoticed, so its preloadError event fails the build.
+const helper = [];
+for (const file of assets.filter(file => file.endsWith('.js')))
+  if ((await readFile(new URL(file, dist), 'utf8')).includes('vite:preloadError')) helper.push(file);
+if (helper.length)
+  throw Error(`Vite's preload helper is back in ${helper.join(', ')}: the plain-dynamic-imports plugin in vite.config.ts no longer replaces it`);
 if (Object.entries(limits).some(([key, limit]) => sizes[key] > limit)) throw Error('Viewer payload budget exceeded');
