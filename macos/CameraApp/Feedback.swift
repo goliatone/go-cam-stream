@@ -10,6 +10,7 @@ struct Feedback: Equatable {
         case openSetupGuide, showSettingsFolder, retryConversation, startNewConversation
         case checkConversationRoute, testLocalConversation, retryRelay, openInstallGuide
         case reconnectCallConnector, retryConversationClose, retryConversationInvitation
+        case stopCamera
 
         var title: String {
             switch self {
@@ -29,6 +30,7 @@ struct Feedback: Equatable {
             case .reconnectCallConnector: return "Reconnect"
             case .retryConversationClose: return "Finish Closing Call"
             case .retryConversationInvitation: return "Try Invitation Again"
+            case .stopCamera: return "Stop Camera"
             }
         }
     }
@@ -211,13 +213,14 @@ extension CameraModel {
         case .retryConversation, .retryRelay: retryConversation()
         case .retryConversationClose: retryConversationClose()
         case .retryConversationInvitation: retryConversationInvitation()
-        // As the Call card does: the Settings → Calls choice, asking before
+        // As the Call menu does: the Settings → Calls choice, asking before
         // it stops a stream.
         case .startNewConversation: startCall()
         case .checkConversationRoute: checkConversationRoute()
         case .testLocalConversation: testConversationLocally()
         case .openInstallGuide: openCallInstallGuide()
         case .reconnectCallConnector: reconnectCallConnector()
+        case .stopCamera: stop()
         }
     }
 }

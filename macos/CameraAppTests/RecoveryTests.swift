@@ -448,13 +448,36 @@ func runRecoveryTests(conversations: [String: Any], check: (Bool, String) -> Voi
         _ = model.quit()
     }
 
-    let idle = ActivitySummary(stream: "Camera stopped · Microphone off", share: nil, call: nil, icon: .idle, shared: false)
+    let idle = ActivitySummary(stream: "Camera stopped · Microphone off", share: nil, call: nil, icon: .idle, shared: false,
+                               status: StatusLine(state: "Off", tone: .neutral))
     let browser = ActivitySummary(stream: idle.stream, share: "Shared publicly · until 18:48 · 1 of 3 viewers",
-                                  call: "Call hosted in browser · Connected", icon: .call, shared: true)
+                                  call: "Call hosted in browser · Connected", icon: .call, shared: true,
+                                  status: StatusLine(state: "In call", tone: .live, since: Date(), extras: ["Guest connected", "1 watching"]))
     check(CameraView.announcement(from: idle, to: browser) == "Shared publicly · until 18:48 · 1 of 3 viewers. Call hosted in browser · Connected" &&
           CameraView.announcement(from: browser, to: idle) == "Share link ended. Call ended" &&
           CameraView.announcement(from: idle, to: idle) == nil,
           "status changes are announced, including a browser-hosted call ending")
+
+    // A new problem or notice is said once, with its cause.
+    let failed = ActivitySummary(stream: "Camera needs attention · Microphone off", share: nil, call: nil, icon: .attention,
+                                 shared: false, status: StatusLine(state: "Needs attention", tone: .attention))
+    let problem = Feedback(tone: .problem, title: "Camera needs attention", message: "The webcam stopped.", actions: [.startCamera])
+    let notice = ConsoleBanner(source: .call, text: "Calls can't start until the call connector answers.", problem: true,
+                               title: "Guests can't reach this Mac")
+    let announce = WindowAnnouncement.text
+    check(announce(nil, WindowAnnouncement(activity: browser)) == nil &&
+          announce(nil, WindowAnnouncement(activity: failed, problem: problem)) == "Camera needs attention. The webcam stopped.",
+          "a window that appears says only its problem")
+    check(announce(WindowAnnouncement(activity: idle), WindowAnnouncement(activity: failed, problem: problem)) ==
+            "Camera needs attention. The webcam stopped." &&
+          announce(WindowAnnouncement(activity: failed, problem: problem), WindowAnnouncement(activity: failed, problem: problem)) == nil,
+          "a new problem is said once, without the stream line it explains")
+    check(announce(WindowAnnouncement(activity: idle), WindowAnnouncement(activity: browser, notice: notice)) ==
+            "Guests can't reach this Mac. Calls can't start until the call connector answers. " +
+            "Shared publicly · until 18:48 · 1 of 3 viewers. Call hosted in browser · Connected." &&
+          announce(WindowAnnouncement(activity: browser, notice: notice), WindowAnnouncement(activity: browser, notice: notice)) == nil &&
+          announce(WindowAnnouncement(activity: browser, notice: notice), WindowAnnouncement(activity: browser)) == nil,
+          "a new notice is said once, before the status lines that changed, and its closing says nothing")
 
     let host = JoinCallView.invitationHost
     check(host("https://call.example.test/r/room-1#secret") == "call.example.test" &&

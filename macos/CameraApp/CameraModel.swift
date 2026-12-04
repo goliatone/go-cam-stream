@@ -47,6 +47,10 @@ final class CameraModel: ObservableObject {
         didSet { defaults.set(opensWindowAtLaunch, forKey: Self.opensWindowAtLaunchKey) }
     }
     private static let opensWindowAtLaunchKey = "opensWindowAtLaunch"
+    /// Whether the main window shows its details panel. It opens by default,
+    /// and the window remembers when the person closes it.
+    @Published var showsDetails: Bool { didSet { defaults.set(showsDetails, forKey: Self.showsDetailsKey) } }
+    private static let showsDetailsKey = "showsDetails"
     private let defaults: UserDefaults
     /// The Join sheet: the Call card and the Call menu open it.
     @Published var showingJoin = false
@@ -66,6 +70,13 @@ final class CameraModel: ObservableObject {
     /// When the stream went live and when the call connected, for elapsed time.
     private(set) var streamingSince: Date?
     private(set) var callConnectedSince: Date?
+    /// A call stopped the stream: to start, to join, or while it was open.
+    /// The stream stays off after the call, and the details panel says so
+    /// until Start Camera runs it again.
+    @Published private(set) var streamPausedForCall = false
+    /// The time those count from and the status line reads. The snapshot
+    /// harness fixes it, so a render always shows the same elapsed time.
+    var clock: () -> Date = Date.init
     private var applyRequested = false
     private var applyWaiters: [(Bool) -> Void] = []
     private var devicesStale = false
@@ -230,6 +241,7 @@ final class CameraModel: ObservableObject {
         self.defaults = defaults
         _callStart = Published(initialValue: defaults.string(forKey: Self.callStartKey).flatMap(CallStart.init) ?? .cameraOff)
         _opensWindowAtLaunch = Published(initialValue: defaults.object(forKey: Self.opensWindowAtLaunchKey) as? Bool ?? true)
+        _showsDetails = Published(initialValue: defaults.object(forKey: Self.showsDetailsKey) as? Bool ?? true)
         sharing = SharingModel(helper: client as? SharingHelper)
         sharingObserver = sharing.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
         sharing.didChange = { [weak self] in self?.sharingChanged() }
@@ -492,9 +504,16 @@ final class CameraModel: ObservableObject {
         }
         guard canStop else { start(); return }
         confirm(streamStopConfirmation) { [weak self] in
-            self?.stop()
+            self?.stopForCall()
             start()
         }
+    }
+
+    /// Stops the stream so a call can have the camera.
+    private func stopForCall() {
+        guard canStop else { return }
+        streamPausedForCall = true
+        stop()
     }
 
     var streamStopConfirmation: Confirmation {
@@ -509,7 +528,7 @@ final class CameraModel: ObservableObject {
     func joinCall(_ invitation: String) {
         let value = invitation.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canStartConversation, !value.isEmpty else { return }
-        if canStop { stop() }
+        stopForCall()
         openConversationInvitation(value)
     }
 
@@ -916,12 +935,7 @@ final class CameraModel: ObservableObject {
         if let helperBlockedReason { return helperBlockedReason }
         if requestingPermission { return "Respond to the permission request first." }
         if working { return "Wait for the current change to finish." }
-        switch permission {
-        case "authorized": break
-        case "denied": return "Turn on camera access in System Settings first."
-        case "restricted": return "Camera access is restricted on this Mac."
-        default: return "Allow camera access first."
-        }
+        if let cameraAccessReason { return cameraAccessReason }
         if conversationCapture { return "End the call to use the camera for streaming." }
         if let validation { return validation }
         if configurationProblem != nil { return "Open Camera Settings to retry applying your settings." }
@@ -939,6 +953,24 @@ final class CameraModel: ObservableObject {
     var settingsLockReason: String? {
         if capture.active { return "Settings are locked while the camera is on. Stop Camera to change them." }
         if conversationCapture { return "Settings are locked while a call uses the camera. End the call to change them." }
+        return nil
+    }
+    /// What camera access still needs, or nil once it's allowed.
+    var cameraAccessReason: String? {
+        switch permission {
+        case "authorized": return nil
+        case "denied": return "Turn on camera access in System Settings first."
+        case "restricted": return "Camera access is restricted on this Mac."
+        default: return "Allow camera access first."
+        }
+    }
+    /// Why the control bar's webcam and mic can't change now: the lock while
+    /// the camera or a call uses them, or the step that has to come first.
+    var inputsBlockedReason: String? {
+        if let lock = settingsLockReason { return lock }
+        if let helperBlockedReason { return helperBlockedReason }
+        if requestingPermission { return "Respond to the permission request first." }
+        if configurationLoadFailed { return "Open Camera Settings to retry loading your settings." }
         return nil
     }
     /// Stream failures name only causes that still apply. Camera permission
@@ -1288,10 +1320,13 @@ final class CameraModel: ObservableObject {
         }
     }
 
-    func chooseWebcam(_ selection: String, in surface: WebcamPreview.Surface) {
-        guard settingsEditable, permission == "authorized", callStage == nil, !hostSleeping else { return }
+    var canChooseWebcam: Bool { settingsEditable && permission == "authorized" && callStage == nil && !hostSleeping }
+    /// Chooses the webcam and applies it. Settings and the welcome guide also
+    /// open a local preview there; the control bar has none.
+    func chooseWebcam(_ selection: String, in surface: WebcamPreview.Surface?) {
+        guard canChooseWebcam else { return }
         draft.device = selection
-        webcamPreview.open(selection, in: surface, directory: directory)
+        if let surface { webcamPreview.open(selection, in: surface, directory: directory) }
         applySettings()
     }
     /// Applies valid changes without a notice, as Settings does when a value
@@ -1401,6 +1436,7 @@ final class CameraModel: ObservableObject {
         refreshPermission()
         guard canStart else { cancelShareChain(); changed(); return }
         notice = nil
+        streamPausedForCall = false
         // Starting the camera, from the menus too, ends the welcome guide.
         if welcome != nil { welcome = nil; welcomeDone = true }
         let awaitingPreview = webcamPreview.ownsCapture
@@ -1446,6 +1482,8 @@ final class CameraModel: ObservableObject {
     func stop() {
         guard canStop else { return }
         if cancelPreviewStart() { changed(); return }
+        // A stream stopped while a call is open frees the camera for it.
+        if callStage != nil { streamPausedForCall = true }
         capture.stop(); changed()
         let token = capture.generation
         client.request("stop") { [weak self] reply in
@@ -1659,9 +1697,9 @@ final class CameraModel: ObservableObject {
         }
         syncPreview()
         let live = capture.phase == .streaming
-        if live != (streamingSince != nil) { streamingSince = live ? Date() : nil }
+        if live != (streamingSince != nil) { streamingSince = live ? clock() : nil }
         let connected = conversationActivity?.phase == .connected
-        if connected != (callConnectedSince != nil) { callConnectedSince = connected ? Date() : nil }
+        if connected != (callConnectedSince != nil) { callConnectedSince = connected ? clock() : nil }
         sharing.observe(captureLive: live, captureStopped: capture.phase == .stopped || capture.phase == .error)
         flushCaptureReleaseWaiters()
         flushApply()

@@ -14,14 +14,52 @@ The task installs locked frontend dependencies and uses the checkout's `.version
 Each run creates a fresh bundle under `dist/macos/camstream-camera-VERSION/build.XXXXXX/`.
 Open the `Camstream Camera.app` path printed at the end, or pass a fresh `.app`
 path to `./taskfile mac:build` to choose the destination.
-The window is a console: the camera stage with **Start Camera** under it, a
-status pill in the toolbar, and cards for the server stream, the share link and
-calls. One-time setup lives in **Settings** (⌘, or the gear in the toolbar), in
-six panes: **General**, **Camera**, **Network**, **Server**, **Sharing** and
-**Calls**. **General** holds app-wide choices: **Show the window when Camstream
-Camera opens** is on by default. Turned off, the app opens with only its menu-bar
-and Dock icons, and the window still opens for the welcome guide, a second
-launch, a Dock click and `camstream://` links.
+The window is a console: the camera stage with the control bar under it, the
+status line under the window's title, and a details panel beside them for your
+server, the share link and calls. The stage spans the window on black, and the
+picture keeps its shape inside it, so none of what the stream sends is cropped. One-time setup lives in **Settings** (⌘, or the gear in
+the toolbar), in six panes: **General**, **Camera**, **Network**, **Server**,
+**Sharing** and **Calls**. **General** holds app-wide choices: **Show the
+window when Camstream Camera opens** is on by default. Turned off, the app
+opens with only its menu-bar and Dock icons, and the window still opens for the
+welcome guide, a second launch, a Dock click and `camstream://` links.
+
+The control bar holds, from left to right, the webcam menu and the mic control,
+**Start Camera** (**Stop Camera** while live) as the one prominent button, and
+**Share Link** and the **Call** menu. While the camera is off, the webcam menu
+and the mic control change the same saved settings as **Settings → Camera**,
+without opening a preview; while it is live they stay locked, and their help
+says why. **Share Link** opens the share options, and while a link is active it
+reads **Sharing** and offers **Copy Link** and **Stop Sharing**. The **Call**
+menu says that a call uses the camera and mic, so starting one pauses the
+stream, above **Start Call** and **Join…**. A control that can't act stays in
+place, dimmed, with its reason in its help tag; while the stage shows a
+problem, every control waits for its fix, and **Start Camera** loses its accent
+so the fix on the stage leads. While a call opens, waits to be
+joined, runs in the browser or ends, the stage shows its state with its
+actions (**Cancel**, **Join Here**, **Open in Browser** or **End Call**) and the
+bar waits for the call, dimmed; **Stop Camera** still works while a stream runs.
+Once the call page opens, it has the stage to itself with its own controls,
+and the bar hides until the call ends.
+
+The details panel has three sections, each a heading with a short state.
+**Your server** shows the stream address with a copy button, **Open in
+Browser** for the server's viewer page while the server is reachable, and a
+link to **Settings → Server** when the server needs setup or doesn't respond.
+**Share link** reads **Off** with one line on what a link does, and while a
+link is active it lists who is watching against the limit and the time left,
+with **Copy Link** and **Stop Sharing**. **Call** says what a call does to the
+stream, or the call's state, after a green dot once connected. Its rows say
+whether **You** have your camera and mic on and whether the guest (or the host)
+has joined, and, while hosting, when the invitation expires, which also ends
+the call; **Copy Invitation** follows. A call hosted in the browser shows both
+people's camera and mic from the room's status. While a call has the stage,
+**Call** comes first, **Your server** reads **Paused** when the call stopped
+the stream (**Off** when it wasn't running), and **Share link** reads **Off**
+with the reason. After the call the stream stays off, and **Your server** says
+so until **Start Camera** runs it again. The toolbar's panel button and **View →
+Show Details** or **Hide Details** (⌃⌘I) open and close it. It opens by default, and the window remembers when you
+close it; the welcome guide has no panel.
 
 On first launch, while no settings are saved, a welcome guide takes three steps:
 **Allow Camera**, then the webcam and camera name (prefilled), then the optional
@@ -50,29 +88,37 @@ Denial leaves video-only use available by turning microphone audio off. Choose
 **Start Camera** explicitly.
 
 **Start Camera** applies any valid change that hasn't applied yet, then starts,
-so a returning user goes live in one click. While Start is unavailable, the line
-beside it names the step that blocks it, for example **Allow camera access
-first.** or an invalid port, with a link to the Settings pane that fixes it, and
-VoiceOver reads the same reason as the button's hint. A stream problem appears on
-the stage with the actions that apply: **Allow Camera**, **Open Camera
-Settings**, **Try Again** or **Choose Webcam…**. Permission advice appears only
-while access is not allowed. Webcams and microphones that are connected or
-removed show up in Settings without a refresh; while the camera is live the lists
-wait until it stops. Results and problems share one banner above the stage,
-problems first, and × dismisses it. If the helper stops, the app offers only
-**Quit Camstream Camera**; reopen it to continue. The window narrows to 640 ×
-520 pt. Below 860 pt the cards stack under the stage.
+so a returning user goes live in one click. While Start is unavailable, a line
+under the control bar names the step that blocks it, for example an invalid
+port, with a link to the Settings pane that fixes it, and VoiceOver reads the
+same reason as the button's hint. A stream problem appears on the stage with its
+fix: **Allow Camera**, **Open Camera Settings**, **Try Again** or **Choose
+Webcam…**, and a second action, when there is one, as a link under it.
+Permission advice appears only while access is not allowed. Webcams and
+microphones that are connected or removed show up in Settings without a refresh;
+while the camera is live the lists wait until it stops. Results, and problems
+that leave the stream running, show as one notice over the top of the picture,
+or above the call page so the page's controls stay in reach, problems first,
+with at most two actions, and × dismisses it. While a notice
+shows, the **LIVE** and watching badges move to the stage's bottom corners. If
+the helper stops, the app offers only **Quit Camstream Camera**; reopen it to
+continue. The window opens at 1,120 × 600 pt and narrows to 680 × 476 pt, where
+the stage and the control bar fit with the details panel closed. Opening the
+panel in a narrower window widens the window to make room for it.
 
-The menu-bar icon, its popover and menu, its tooltip and the toolbar status pill
-share one status summary: the camera stream, any share link (public or tailnet,
-end time and viewers) and any open call (role, phase and local camera/mic when
-known). The pill adds elapsed time while live or in a call, for example
-**Live · 12:04 · 2 viewers** or **In call · 04:12**, and its tooltip lists each
-activity. The icon is outlined while stopped, filled while live, crossed out
-after a stream error and a phone during a call; an active share link adds a link
-badge.
+The menu-bar icon, its popover and menu, its tooltip and the window's status
+line share one status summary: the camera stream, any share link (public or
+tailnet, end time and viewers) and any open call (role, phase and local
+camera/mic when known). The status line is the window's subtitle and says the
+state in a few words, with the time while live or in a call, for example
+**Live for 12:04 · 2 watching** or **In call for 4:12 · Guest connected**.
+While live, the picture carries a **LIVE** badge with the same time, whose
+help tag says what closing the window keeps running; while a link is shared, a
+second badge says how many are watching. The icon is outlined while stopped,
+filled while live, crossed out after a stream error and a phone during a call;
+an active share link adds a link badge.
 
-Click the icon for a popover with the status pill, the same activity lines, a
+Click the icon for a popover with the status line, the same activity lines, a
 16:9 preview while the camera is live (**Preview starting…** until the first
 frame), any banner message with its first fix, the **Browser Tab Closed** prompt
 after a call hosted in the browser ends, and the window's main action: **Start
@@ -139,7 +185,7 @@ In **Settings → Server**, enter the server URL and choose **Check
 Now** or wait for the automatic check. The default is `http://127.0.0.1:8081/`
 for a local development server. For a private deployment, use its Tailscale Serve
 HTTPS URL. When the server responds, choose **Open in Browser** beside its status
-or on the **Server stream** card.
+or in the details panel's **Your server** section.
 Clear the URL to stop automatic checks.
 For startup YAML deployments, merge the camera/grant and supply environment values
 separately. Export does not automatically pair with or restart a server.
@@ -190,6 +236,53 @@ checks production microphone usage text/entitlement selection through mocked
 assembly, preserving the camera-only proof identity. Production builds select
 `CameraApp/entitlements.plist`; no permission grant is requested by packaging.
 
+### Window snapshots
+
+The window redesign's visual QA draws the main window from fixtures, not from
+screenshots of the running app:
+
+```sh
+bash scripts/snapshot-camera-app.sh <out-dir> [--appearance dark|light] [<state-id>…]
+```
+
+`CameraAppTests/Snapshots/main.swift` builds with the app's sources, as the
+native tests do, and writes `<out-dir>/<state-id>.png` for each state of the
+redesign's `qa/window.yaml`: 02a, 02b, 02d, 03b, 03c, 03d and 04, dark unless
+`--appearance light`. Each state drives `CameraModel` over the in-memory
+`SnapshotHelper` with the proposal's sample values: FaceTime HD Camera, macbook
+at `rtsp://192.168.1.20:8554/macbook`, a server at `http://localhost:8081`, live
+for 12:41, a link that 2 of 3 viewers watch and that ends in 47 minutes, and a
+call of 8:12. The clock is fixed at 8:54 PM UTC and a drawn still picture stands
+in for the preview. The window is built as `main.swift` builds it, at the
+reference's size in points, with the details panel open or closed as the
+reference draws it (closed in 02d and the 03 states), and its frame view, title
+bar included, is drawn offscreen at 1x. The harness never starts the camera service, opens a capture
+device, asks for a permission, loads the call page or needs Screen Recording
+access, and two runs give identical PNGs on the same Mac.
+
+A window draws as the person sees it only while it is key, so the harness shows
+in the Dock and takes focus for the 20 seconds or so it runs. It stops with a
+message if another app keeps taking focus. Glass can't draw offscreen, so it
+hides the title bar's glass platters, whose items still draw, and the details
+panel's glass, so the panel draws over the window's background. The call page is a
+web page and draws black. The accent color, Increase Contrast and Reduce
+Transparency settings change the renders, so compare runs made with the same
+settings. Each run prints a note for what a render can't show as the reference
+does, such as a window smaller than the content's minimum, which keeps the top
+and cuts the bottom.
+
+For a report, render into the scenario's current folder, then run webcap from
+the `macos-redesign` folder of the window spec's support proposals:
+
+```sh
+cd .ctx/specs/macos-redesign-window/support/proposals/macos-redesign
+bash ../../../../../../scripts/snapshot-camera-app.sh artifacts/window/current
+webcap report scenario qa/window.yaml
+```
+
+The report of today's window, before the redesign, is in the spec's
+`support/evidence/ui-qa/baseline/`.
+
 <a id="conversations"></a>
 
 ### Calls
@@ -197,14 +290,14 @@ assembly, preserving the camera-only proof identity. Production builds select
 For a same-Mac development call, set `"loopback": true` in the private
 `conversation-settings.json` in `~/Library/Application Support/camstream-camera-app`.
 Use mode `0600` and restart the app after changing host settings. On the main
-window's **Call** card, choose **Start Call**. The call takes the stage, and the
-Mac enters the room with its camera and microphone off. **Settings → Calls →
+window's **Call** menu under the stage, choose **Start Call**. The call page takes the stage,
+and the Mac enters the room with its camera and microphone off. **Settings → Calls →
 Starting calls** chooses what **Start Call** does instead: **Start with camera
 and mic off** (the default), **Check camera and mic before starting** or **Host
 in your browser**. While it waits, the call area offers **Copy invitation**; the
 app copies the link and the call page never sees it. **Copy Invitation** is also
-on the Call card, in the Call menu, the menu-bar menu and the call's **More**
-menu. Open the link in Chrome on the same Mac. The page shows your preview with
+in the details panel's **Call** section, the Call menu, the menu-bar menu and
+the call's **More** menu. Open the link in Chrome on the same Mac. The page shows your preview with
 **Microphone** and **Camera** toggles, which start on for a browser guest, and
 one **Join** button. The line under **Join** says which inputs it will use.
 Nothing is captured until you choose **Preview camera and mic** (or **Preview
@@ -236,29 +329,33 @@ joins without devices. An ended, expired or invalid link says so, stops offering
 Join and asks for a new invitation. A guest whose call ends is told to ask the
 host for a new invitation. A browser guest who leaves can **Rejoin** while the
 host keeps the call open. A host whose call stops starts a new one from the
-app's banner with **Start New Call**. While hosting in the browser, the stage
-shows the room state and the Call card offers **Copy Invitation**. If the call
+notice over the stage with **Start New Call**. While hosting in the browser, the stage
+shows the room state with **End Call**, and the details panel shows both people's
+camera and mic with **Copy Invitation**. If the call
 ends while the browser may still hold the camera and microphone, the window and
 the menu-bar popover ask you to close the call tab; choose **Browser Tab Closed**
 once it is closed. To test Chrome → Mac with a single camera and microphone, keep
-the Mac inputs off. Under the stage, **End Call** ends the call for both people
-and **Leave Call** leaves a guest's seat; both ask first.
+the Mac inputs off. **End Call**, on the call page, on the stage while the page
+isn't open and in the **Call** menu, ends the call for both people, and **Leave
+Call** leaves a guest's seat; both ask first.
 
 The camera streams or takes a call, not both. While the camera streams, **Start
 Call** asks **Stop the stream and start a call?**: **Stop Stream** stops it and
-then starts the call, **Cancel** keeps the stream. To join someone else's call,
-open its `camstream://` link, or choose **Join…** on the Call card (or **Call →
-Join Call…**) and paste the invitation into the field, which names the server
+then starts the call, **Cancel** keeps the stream. After the call the stream
+stays off until you choose **Start Camera**. To join someone else's call,
+open its `camstream://` link, or choose **Join…** in the **Call** menu under the
+stage (or **Call → Join Call…**) and paste the invitation into the field, which names the server
 that issued it. While streaming, that sheet's button reads **Stop Stream and
 Join**. An invitation opened from a link while the camera streams opens the call
-without stopping the stream; the stage says so and offers **Stop Camera**.
+without stopping the stream; a notice above the call says the camera is
+streaming to your server and offers **Stop Camera** to free it for the call.
 After a stream stops or fails, call devices become available once the helper confirms
 that capture was released. If that confirmation is missing, the call device action asks
 the helper to confirm cleanup first and never stops a live stream. The stream error stays
 on the stage until **Start Camera** succeeds or settings apply.
 
 During startup the stage shows which call check is running. Call problems show
-in the banner above the stage with their fixes. Free a conflicting port,
+in the notice over the stage with their fixes. Free a conflicting port,
 then choose **Try Again**. For a public link failure, check the tunnel or choose
 **Test on This Mac** and open the resulting invitation in a browser on this Mac.
 You can also start a local test from **Settings → Calls → Test on This Mac**. **Show Settings Folder**
@@ -351,11 +448,12 @@ In an open browser tab, read the loaded page's ID in the developer console with
 
 ### Camera sharing
 
-Routine sharing is on the **Share link** card in the window; the one-time setup
-is in **Settings → Sharing**. Unlike camera settings, sharing settings apply only
+Routine sharing is in the window, from **Share Link** under the stage and the
+details panel's **Share link** section; the one-time setup is in **Settings →
+Sharing**. Unlike camera settings, sharing settings apply only
 when you choose **Save Sharing Settings**, because the relay credentials are
 saved and tested as a set. Sharing requires a helper that advertises the sharing
-capability. With an older helper the card reports sharing as unavailable and
+capability. With an older helper the panel reports sharing as unavailable and
 sends no sharing request.
 
 Set up once:
@@ -374,28 +472,27 @@ Set up once:
 The helper validates saved settings strictly. Errors show local guidance and
 never helper text. Settings stay locked while a link exists.
 
-For routine use, choose **Share…** on the Share link card. It sets the link
+For routine use, choose **Share Link** under the stage. It sets the link
 lifetime (15 minutes, 1 hour by default, or 8 hours) and viewers at a time (1–3,
 default 1). With the camera off its button reads **Start Camera and Create
 Link**: the camera starts, the link is created once the stream is live, and the
 link is copied. With the camera live, **Create Link** creates and copies it at
-once. The card leads with who can open the link (**Shared publicly** or **Shared
-on your tailnet**) and its absolute end time, marks it as a **Public link** or
-**Tailnet link** apart from the private stream, and shows the viewers watching
-against the limit and, once someone opens the link, whether video is reaching
-them; anyone with the link can watch until that time. If viewers can't reach the guest page, the card says so
+once. The panel's **Share link** section then reads **Active**, lists the
+viewers watching against the limit and the time left, and marks the link as a
+**Public link** or **Tailnet link**, video only, apart from the private stream;
+anyone with the link can watch until it expires. If viewers can't reach the guest page, the section says so
 and that Camstream checks again every few seconds; the helper re-checks the
 HTTPS address on its own, so there is no separate check action. **Copy Link** asks
 the helper for the link and writes it only to the clipboard; the app never shows
 or stores it. **Stop Sharing** ends the link and every viewer's video without
-confirmation and keeps the camera running. **Share Again…** always creates a new
-link. Stop Camera, Quit, host sleep, capture failure or helper loss ends sharing.
-After wake or relaunch, use Share Again… for a fresh link. Opening Sharing
+confirmation and keeps the camera running. After a link ends, **Share Link**
+always creates a new one. Stop Camera, Quit, host sleep, capture failure or
+helper loss ends sharing. After wake or relaunch, use Share Link for a fresh link. Opening Sharing
 settings never starts capture; only **Start Camera and Create Link** does, as its
 label says. Sharing is video only, with one fixed quality profile and no
 microphone, PIN or approval controls. While a link is active the menu-bar menu
 shows its end time and viewer count with **Copy Share Link** and **Stop Sharing**,
-and the toolbar status pill adds the viewer count.
+and the window's status line and the picture's badge say how many watch it.
 
 The sharing checks in the camera-free suite replay `data/api/sharing_examples.json`
 and `macos/fixtures/sharing-ingress-modes.json` through in-memory fixtures and

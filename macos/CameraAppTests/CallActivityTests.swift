@@ -165,6 +165,10 @@ func runCallActivityTests(examples: [String: Any], check: (Bool, String) -> Void
     model.tick()
     check(model.conversationActivity == ConversationActivity(role: .host, phase: .connected, camera: nil, microphone: nil, hostedInBrowser: true),
           "browser hosting follows the owner's room phase without claiming local inputs")
+    check(model.callDetails.state == "In browser" &&
+          Array(model.callDetails.rows.prefix(2)) == [DetailsRow(title: "You", value: "Camera on · Mic on"),
+                                                      DetailsRow(title: "Guest", value: "Camera off · Mic on")],
+          "the panel shows both people's camera and mic from the room's status")
     helper.onFailure?(.disconnected)
     check(model.conversationActivity == nil && !model.hostInBrowser, "helper loss clears call activity")
 }

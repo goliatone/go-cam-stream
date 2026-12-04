@@ -29,8 +29,8 @@ enum SettingsPane: Int, CaseIterable {
 }
 
 /// What the stage draws: one state at a time. States with a fix carry the
-/// message and actions; the actions show under the stage. A call takes the
-/// stage from the camera while it opens, runs or ends.
+/// message and actions, which show on the stage. A call takes the stage from
+/// the camera while it opens, runs or ends.
 enum StageState: Equatable {
     case serviceStarting(String)
     case serviceDown(Feedback)
@@ -62,19 +62,23 @@ enum CallStage: Equatable {
     case ending
 }
 
-/// The toolbar's one status: state, elapsed time and any share link.
-struct StatusPill: Equatable {
+/// The status line: the window's subtitle, and the menu bar popover's status.
+/// A state, how long it has lasted, and what goes with it, for example
+/// "Live for 12:41 · 2 watching".
+struct StatusLine: Equatable {
     enum Tone: Equatable { case neutral, live, attention }
-    let text: String
+    /// For example "Live", "Off" or "Setup needed".
+    let state: String
     let tone: Tone
-    /// Elapsed time counts from here, for a live stream or a connected call.
+    /// A live stream or a connected call counts from here.
     var since: Date?
-    /// Further activity, for example "In call" or "2 viewers".
+    /// What goes with the state, for example "FaceTime HD Camera",
+    /// "Guest connected" or "2 watching".
     var extras: [String] = []
 
-    func label(at now: Date) -> String {
-        var first = text
-        if let since { first += " · " + Self.elapsed(now.timeIntervalSince(since)) }
+    func text(at now: Date) -> String {
+        var first = state
+        if let since { first += " for " + Self.elapsed(now.timeIntervalSince(since)) }
         return ([first] + extras).joined(separator: " · ")
     }
 
@@ -86,8 +90,9 @@ struct StatusPill: Equatable {
     }
 }
 
-/// The console's one message slot. Camera and service problems draw on the
-/// stage instead, beside their fix; call problems bring their fixes here.
+/// The notice over the top of the picture, or above the call page: one at a
+/// time, problems first. Camera and service problems draw on the stage
+/// instead, with their fix; call problems bring their fixes here.
 struct ConsoleBanner: Equatable {
     enum Source: Equatable { case camera, sharing, call }
     let source: Source
@@ -100,6 +105,11 @@ struct ConsoleBanner: Equatable {
     /// A condition that clears by itself, such as an unreachable guest link,
     /// stays until it does.
     var dismissible = true
+    /// The notice's accessibility identifier, where its source's doesn't fit.
+    var id: String?
+
+    /// What VoiceOver says when the notice appears.
+    var announcement: String { title.map { $0 + ". " + text } ?? text }
 }
 
 extension CameraModel {
@@ -118,14 +128,30 @@ extension CameraModel {
                                                        message: capture.problem ?? cameraMessage("capture_failed"), actions: []))
         case .stopped:
             if let feedback = cameraAccessFeedback { return .needsAccess(feedback) }
-            let selection = configurationProblem == nil ? config : saved ?? config
-            let device = selection.device
-            let webcam: String
-            if device == "auto" || device.isEmpty { webcam = "Built-in camera" }
-            else if let known = devices.first(where: { $0.selector == device }) { webcam = known.label(in: devices) }
-            else { webcam = device.hasPrefix("uid:") ? "Selected webcam" : device }
-            return .off(webcam: webcam, name: selection.path)
+            return .off(webcam: webcamName, name: shownConfig.path)
         }
+    }
+
+    /// A problem that stops the camera, which the stage shows with its fix
+    /// and VoiceOver announces. Camera access is set up, not a failure, so
+    /// the stage shows it without an announcement.
+    var stageProblem: Feedback? {
+        switch stage {
+        case .serviceDown(let feedback), .problem(let feedback): return feedback
+        default: return nil
+        }
+    }
+
+    /// The settings the window shows: the draft, or the saved settings while
+    /// the draft couldn't apply.
+    private var shownConfig: CameraConfig { configurationProblem == nil ? config : saved ?? config }
+
+    /// The webcam's name, as the stage, the status line and the control bar say it.
+    var webcamName: String {
+        let device = shownConfig.device
+        if device == "auto" || device.isEmpty { return "Built-in camera" }
+        if let known = devices.first(where: { $0.selector == device }) { return known.label(in: devices) }
+        return device.hasPrefix("uid:") ? "Selected webcam" : device
     }
 
     /// The welcome guide's step while it shows. It needs the camera service,
@@ -153,38 +179,42 @@ extension CameraModel {
         }
     }
 
-    var statusPill: StatusPill {
+    var statusLine: StatusLine {
         guard ready else {
-            return helperFailure != nil ? StatusPill(text: "Needs attention", tone: .attention) : StatusPill(text: "Starting…", tone: .neutral)
+            return helperFailure != nil ? StatusLine(state: "Needs attention", tone: .attention) : StatusLine(state: "Starting…", tone: .neutral)
         }
-        var extras: [String] = []
         let call = conversationActivity
-        var pill: StatusPill
+        var line: StatusLine
         switch capture.phase {
         case .streaming:
-            pill = StatusPill(text: "Live", tone: .live, since: streamingSince)
-            if call != nil { extras.append("In call") }
-        case .starting: pill = StatusPill(text: "Starting…", tone: .neutral)
-        case .stopping: pill = StatusPill(text: "Stopping…", tone: .neutral)
-        case .error: pill = StatusPill(text: "Needs attention", tone: .attention)
+            line = StatusLine(state: "Live", tone: .live, since: streamingSince)
+            if call != nil { line.extras.append("In call") }
+        case .starting: line = StatusLine(state: "Starting…", tone: .neutral)
+        case .stopping: line = StatusLine(state: "Stopping…", tone: .neutral)
+        case .error: line = StatusLine(state: "Needs attention", tone: .attention)
         case .stopped:
-            if let call { pill = Self.callPill(call, since: callConnectedSince) }
-            else if permission != "authorized" { pill = StatusPill(text: "Setup needed", tone: .attention) }
-            else { pill = StatusPill(text: "Off", tone: .neutral) }
+            if let call { line = Self.callStatus(call, since: callConnectedSince) }
+            else if case .opening? = callStage { line = StatusLine(state: "Opening call…", tone: .neutral) }
+            else if callStage == .ending { line = StatusLine(state: "Ending call…", tone: .neutral) }
+            else if permission != "authorized" { line = StatusLine(state: "Setup needed", tone: .attention) }
+            else if case .off(let webcam, _) = stage { line = StatusLine(state: "Off", tone: .neutral, extras: [webcam]) }
+            else { line = StatusLine(state: "Off", tone: .neutral) }
         }
-        if let share = sharing.pillText { extras.append(share) }
-        pill.extras = extras
-        return pill
+        if let watching = sharing.watchingLine { line.extras.append(watching) }
+        else if sharing.showsHeaderStatus { line.extras.append("Sharing") }
+        return line
     }
 
-    private static func callPill(_ call: ConversationActivity, since: Date?) -> StatusPill {
+    private static func callStatus(_ call: ConversationActivity, since: Date?) -> StatusLine {
         switch call.phase {
-        case .connected: return StatusPill(text: "In call", tone: .live, since: since)
-        case .waiting: return StatusPill(text: call.role == .host ? "Waiting for guest" : "Waiting for host", tone: .neutral)
-        case .connecting: return StatusPill(text: "Joining call…", tone: .neutral)
-        case .reconnecting: return StatusPill(text: "Reconnecting call…", tone: .attention)
-        case .prejoin: return StatusPill(text: "Call open", tone: .neutral)
-        case .unknown: return StatusPill(text: "In call", tone: .neutral)
+        case .connected:
+            return StatusLine(state: "In call", tone: .live, since: since,
+                              extras: [call.role == .host ? "Guest connected" : "Host connected"])
+        case .waiting: return StatusLine(state: call.role == .host ? "Waiting for guest" : "Waiting for host", tone: .neutral)
+        case .connecting: return StatusLine(state: "Joining call…", tone: .neutral)
+        case .reconnecting: return StatusLine(state: "Reconnecting call…", tone: .attention)
+        case .prejoin: return StatusLine(state: "Call open", tone: .neutral)
+        case .unknown: return StatusLine(state: "In call", tone: .neutral)
         }
     }
 
@@ -212,8 +242,16 @@ extension CameraModel {
         if let notice { return ConsoleBanner(source: .camera, text: notice, problem: false) }
         if let notice = sharing.notice { return ConsoleBanner(source: .sharing, text: notice, problem: false) }
         if let callNotice = conversationNotice { return ConsoleBanner(source: .call, text: callNotice.text, problem: false) }
+        // A stream that was already running keeps the camera from the call
+        // until it stops. A result shows first and closes back to this.
+        if let call = callStage, call != .ending, capture.active {
+            return ConsoleBanner(source: .call, text: Self.callCameraBusy, problem: false,
+                                 actions: canStop ? [.stopCamera] : [], dismissible: false, id: "call-camera-busy")
+        }
         return nil
     }
+
+    static let callCameraBusy = "Your camera is streaming to your server. Stop Camera to use it in this call."
 
     func dismissBanner() {
         guard let banner, banner.dismissible else { return }
@@ -223,22 +261,13 @@ extension CameraModel {
         case .call: dismissConversationNotice()
         }
     }
-
-    /// The Call card's one state line.
-    var callCardLine: String {
-        if let call = conversationActivity { return Self.callLine(call) }
-        if ready, !conversationsSupported { return "Calls aren't available in this build." }
-        if openingConversation { return conversationProgress?.message ?? "Opening the invitation…" }
-        if closingConversation { return "Ending the call…" }
-        return "No call. Start one, or join from an invitation."
-    }
 }
 
 extension SharingModel {
-    /// The share link's part of the status pill, while a link exists.
-    var pillText: String? {
-        guard showsHeaderStatus else { return nil }
-        guard let share, phase == .active || phase == .degraded else { return "Sharing" }
-        return share.viewers == 1 ? "1 viewer" : "\(share.viewers) viewers"
+    /// Who watches the active link, for the status line and the stage's
+    /// badge: "2 watching". Nil while no link is active.
+    var watchingLine: String? {
+        guard showsHeaderStatus, let share, phase == .active || phase == .degraded else { return nil }
+        return "\(share.viewers) watching"
     }
 }

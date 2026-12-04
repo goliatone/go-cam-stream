@@ -44,9 +44,10 @@ final class CameraApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSApp.mainMenu = menus.main
         NSApp.windowsMenu = menus.windowMenu
         NSApp.helpMenu = menus.helpMenu
-        // The SwiftUI toolbar (status pill, Settings) bridges into this window.
+        // The SwiftUI title, status line and toolbar (Settings) bridge into
+        // this window.
         let content = NSHostingController(rootView: CameraView(model: model, server: server))
-        content.sceneBridgingOptions = [.toolbars]
+        content.sceneBridgingOptions = [.title, .toolbars]
         content.sizingOptions = [.minSize]
         window = NSWindow(contentViewController: content)
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
@@ -54,8 +55,11 @@ final class CameraApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.title = "Camstream Camera"
         window.isReleasedWhenClosed = false
         window.delegate = self
-        window.minSize = NSSize(width: 640, height: 520)
-        window.setContentSize(NSSize(width: 1000, height: 700))
+        // Frame sizes, title bar included: the stage, the control bar and the
+        // details panel fit at the default; the smallest fits the stage and
+        // the control bar with the panel closed.
+        window.minSize = NSSize(width: 680, height: 476)
+        window.setFrame(NSRect(origin: window.frame.origin, size: NSSize(width: 1120, height: 600)), display: false)
         window.center()
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         status.isVisible = true

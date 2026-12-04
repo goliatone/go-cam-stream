@@ -18,8 +18,18 @@ final class PreviewController: ObservableObject {
     private var inFlight = false
     private var reader: PreviewReader?
     private var watchdog: Timer?
+    private var still = false
+
+    /// Shows a picture in place of the camera's frames and stops following
+    /// capture, so nothing attaches. The snapshot harness draws with it.
+    func showStill(_ picture: CGImage) {
+        clear(); epoch += 1
+        still = true
+        image = picture; phase = .live
+    }
 
     func update(wanted: Bool, ready: Bool, supported: Bool, captureGeneration: Int) {
+        guard !still else { return }
         if self.wanted != wanted || self.captureGeneration != captureGeneration {
             epoch += 1; self.captureGeneration = captureGeneration
             clear(); phase = .idle
@@ -29,12 +39,12 @@ final class PreviewController: ObservableObject {
         reconcile()
     }
     func retry() {
-        guard wanted, ready else { return }
+        guard !still, wanted, ready else { return }
         epoch += 1; clear(); phase = .idle; reconcile()
     }
     private func clear() { reader?.stop(); reader = nil; image = nil; watchdog?.invalidate(); watchdog = nil }
     private func reconcile() {
-        guard ready, !inFlight, let request = request else { return }
+        guard !still, ready, !inFlight, let request = request else { return }
         if let active = active, !wanted || activeEpoch != epoch || phase == .unavailable {
             clear(); inFlight = true
             request("preview_detach", active.generation) { [weak self] _ in

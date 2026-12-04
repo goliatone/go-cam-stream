@@ -87,7 +87,8 @@ enum PopoverAction: Equatable {
             // These open Settings, System Settings, Finder or the browser.
             case .chooseWebcam, .openCameraSettings, .openSetupGuide, .openInstallGuide, .showSettingsFolder:
                 return .close
-            case .allowCamera, .startCamera, .retryHelper, .checkConversationRoute, .reconnectCallConnector, .retryConversationClose:
+            case .allowCamera, .startCamera, .retryHelper, .checkConversationRoute, .reconnectCallConnector, .retryConversationClose,
+                 .stopCamera:
                 return .stay
             }
         }
@@ -112,7 +113,8 @@ struct PopoverContent: Equatable {
         case message(symbol: String, title: String, detail: String?, attention: Bool)
     }
 
-    let pill: StatusPill
+    /// The window's status line.
+    let status: StatusLine
     /// The stream, share and call lines.
     let lines: [String]
     /// The console's one message, with at most its first fix.
@@ -135,7 +137,8 @@ extension CameraModel {
         var message = banner
         if let first = message?.actions.first { message?.actions = [first] }
         let starts = welcomeShown == nil && stage.isOff
-        return PopoverContent(pill: statusPill, lines: activity.lines, banner: message,
+        let activity = self.activity
+        return PopoverContent(status: activity.status, lines: activity.lines, banner: message,
                               showsBrowserTabPrompt: browserCaptureNeedsConfirmation, picture: popoverPicture(stage),
                               primary: popoverPrimary(stage), primaryNote: starts ? startCameraBlockedReason : nil,
                               actions: popoverActions)
@@ -289,7 +292,7 @@ struct MenuBarPopoverView: View {
     }
 
     private var pill: some View {
-        StatusPillView(model: model, identifier: "popover-status", showsTooltip: false).fixedSize()
+        StatusPillView(model: model).fixedSize()
     }
 
     // MARK: Picture
@@ -550,6 +553,44 @@ final class MenuBarPopover: NSObject, NSPopoverDelegate {
         DispatchQueue.main.async { [weak self] in
             guard let self, !self.popover.isShown else { return }
             self.popover.contentViewController = nil
+        }
+    }
+}
+
+/// The popover's status line in a pill. Shape and color both change with
+/// the state, so it never relies on color alone.
+struct StatusPillView: View {
+    @ObservedObject var model: CameraModel
+
+    var body: some View {
+        // The timeline redraws each second; the time comes from the model's clock.
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
+            let status = model.statusLine
+            let text = status.text(at: model.clock())
+            HStack(spacing: 6) {
+                Image(systemName: symbol(status.tone)).imageScale(.small).foregroundStyle(color(status.tone))
+                Text(text).font(.callout.weight(.medium)).monospacedDigit().lineLimit(1)
+            }
+            .padding(.horizontal, 10).padding(.vertical, 3)
+            .background(Capsule().fill(color(status.tone).opacity(status.tone == .neutral ? 0.12 : 0.18)))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Status: " + text)
+            .accessibilityIdentifier("popover-status")
+        }
+    }
+
+    private func symbol(_ tone: StatusLine.Tone) -> String {
+        switch tone {
+        case .live: return "circle.fill"
+        case .attention: return "exclamationmark.triangle.fill"
+        case .neutral: return "circle"
+        }
+    }
+    private func color(_ tone: StatusLine.Tone) -> Color {
+        switch tone {
+        case .live: return .green
+        case .attention: return .orange
+        case .neutral: return .secondary
         }
     }
 }
