@@ -39,6 +39,7 @@ type Dependencies struct {
 	Logger           admin.Logger
 	Secrets          *viewer.ManagedSecrets
 	DeviceRecordings []viewer.DeviceRecordingBinding
+	SpeakerBindings  []viewer.SpeakerBinding
 }
 type Controller struct {
 	cfg                config.Config
@@ -52,6 +53,10 @@ type Controller struct {
 	store              *viewer.PrivateStateStore
 	recovery           *viewer.CameraRecoveryService
 	clips              *viewer.ClipService
+	talk               *viewer.TalkService
+	talkCommands       admin.CommandRegistrationHandle
+	privacy            *viewer.PrivacyService
+	privacyCommands    admin.CommandRegistrationHandle
 	server             *http.Server
 	runner             *lifecycle.Runner
 	lock               *installationLock
@@ -134,12 +139,27 @@ func newController(cfg config.Config, deps Dependencies, prepare startupCatalogP
 		c.secrets.Close()
 		return nil, errors.Join(safe(err), safe(closeErr))
 	}
+	if err = c.configureTalk(service); err != nil {
+		closeErr := errors.Join(c.commands.Close(), c.managementCommands.Close())
+		c.bus.Close()
+		c.secrets.Close()
+		return nil, errors.Join(err, safe(closeErr))
+	}
+	if err = c.configurePrivacy(service); err != nil {
+		return nil, errors.Join(err, c.closeOwnership())
+	}
 	service.RegisterMovementAdapters(map[string]viewer.CameraMover{
 		config.MovementONVIF: onvif.New(c.secrets),
 	})
-	handler, err := httptransport.New(context.Background(), cfg, service, c.bus, c.ready.Load, deps.Logger, httptransport.ManagementRoutes{Service: c.management, Recovery: c.recovery, Clips: c.clips, DeviceRecordings: recordings})
+	handler, err := httptransport.New(context.Background(), cfg, service, c.bus, c.ready.Load, deps.Logger, httptransport.ManagementRoutes{Service: c.management, Recovery: c.recovery, Clips: c.clips, DeviceRecordings: recordings, Talk: c.talk, Privacy: c.privacy})
 	if err != nil {
 		closeErr := errors.Join(c.commands.Close(), c.managementCommands.Close())
+		if c.talkCommands != nil {
+			closeErr = errors.Join(closeErr, c.talkCommands.Close())
+		}
+		if c.privacyCommands != nil {
+			closeErr = errors.Join(closeErr, c.privacyCommands.Close())
+		}
 		c.bus.Close()
 		c.secrets.Close()
 		if closeErr != nil {
@@ -163,6 +183,14 @@ func (c *Controller) Run(ctx context.Context) error {
 	if err != nil {
 		cancel()
 		closeErr := errors.Join(c.commands.Close(), c.managementCommands.Close())
+		if c.talkCommands != nil {
+			closeErr = errors.Join(closeErr, c.talkCommands.Close())
+			c.talkCommands = nil
+		}
+		if c.privacyCommands != nil {
+			closeErr = errors.Join(closeErr, c.privacyCommands.Close())
+			c.privacyCommands = nil
+		}
 		c.managementCommands = nil
 		c.secrets.Close()
 		c.commands = nil
@@ -177,6 +205,24 @@ func (c *Controller) Run(ctx context.Context) error {
 		return c.failStartup(err)
 	}
 	c.openClipStorage(runtimeCtx)
+	if c.privacy != nil {
+		root, stateErr := filepath.EvalSymlinks(c.cfg.Backend.RuntimeDir)
+		if stateErr == nil {
+			stateErr = c.privacy.Open(runtimeCtx, filepath.Join(root, "device-privacy"), c.cfg.InstallationID)
+		}
+		if stateErr != nil && c.deps.Logger != nil {
+			c.deps.Logger.Warn("Camstream device privacy state is unavailable")
+		}
+	}
+	if c.talk != nil {
+		root, stateErr := filepath.EvalSymlinks(c.cfg.Backend.RuntimeDir)
+		if stateErr == nil {
+			stateErr = c.talk.Open(runtimeCtx, filepath.Join(root, "speaker-settings"), c.cfg.InstallationID)
+		}
+		if stateErr != nil && c.deps.Logger != nil {
+			c.deps.Logger.Warn("Camstream speaker settings are unavailable")
+		}
+	}
 	listener, err := new(net.ListenConfig).Listen(runtimeCtx, "tcp", c.cfg.Listen)
 	if c.onListen != nil {
 		c.onListen(err)
@@ -189,6 +235,9 @@ func (c *Controller) Run(ctx context.Context) error {
 	go func() { stopped <- c.server.Serve(listener) }()
 	err = c.startPlayback(runtimeCtx)
 	if err == nil {
+		if c.privacy != nil {
+			c.privacy.Start(runtimeCtx)
+		}
 		select {
 		case <-ctx.Done():
 		case err = <-stopped:
@@ -250,6 +299,16 @@ func (c *Controller) Close(ctx context.Context) error {
 	}
 	if c.clips != nil {
 		if err := c.clips.Close(ctx); err != nil {
+			return err
+		}
+	}
+	if c.talk != nil {
+		if err := c.talk.Close(ctx); err != nil {
+			return err
+		}
+	}
+	if c.privacy != nil {
+		if err := c.privacy.Close(ctx); err != nil {
 			return err
 		}
 	}
@@ -355,6 +414,19 @@ func managedStateDirectory(cfg config.Config) (string, error) {
 }
 
 func (c *Controller) closeOwnership() error {
+	if c.privacyCommands != nil {
+		if err := c.privacyCommands.Close(); err != nil {
+			return safe(err)
+		}
+		c.privacyCommands = nil
+	}
+	if c.talkCommands != nil {
+		if err := c.talkCommands.Close(); err != nil {
+			return safe(err)
+		}
+		c.talkCommands = nil
+	}
+
 	if c.managementCommands != nil {
 		if err := c.managementCommands.Close(); err != nil {
 			return safe(err)
@@ -420,4 +492,40 @@ func (c *Controller) configureManagement(service *viewer.CameraService, catalog 
 
 	c.recovery = recovery
 	return err
+}
+
+func (c *Controller) configureTalk(service *viewer.CameraService) error {
+	items := append([]viewer.SpeakerBinding(nil), c.deps.SpeakerBindings...)
+	for _, cfg := range c.cfg.Talkback.Tapo {
+		check, err := tapoarchive.SpeakerCheck(c.cfg.Talkback.Python, cfg, c.secrets)
+		if err != nil {
+			return safe(err)
+		}
+		items = append(items, viewer.SpeakerBinding{Config: cfg, Check: check})
+	}
+	if len(items) == 0 {
+		return nil
+	}
+	worker, ok := c.deps.Backend.(cs.TalkBackend)
+	if !ok {
+		return cs.NewError(cs.CodeUnsupported, nil)
+	}
+	var err error
+	c.talk, err = viewer.NewTalkService(service, worker, c.secrets, items)
+	if err == nil {
+		c.talkCommands, err = viewer.RegisterTalk(c.bus, c.talk)
+	}
+	return safe(err)
+}
+
+func (c *Controller) configurePrivacy(service *viewer.CameraService) error {
+	bindings, err := tapoarchive.PrivacyBindings(c.cfg.DevicePrivacy, c.secrets)
+	if err != nil || len(bindings) == 0 {
+		return err
+	}
+	c.privacy, err = viewer.NewPrivacyService(service, bindings)
+	if err == nil {
+		c.privacyCommands, err = viewer.RegisterPrivacy(c.bus, c.privacy)
+	}
+	return safe(err)
 }

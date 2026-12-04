@@ -67,7 +67,7 @@ export interface ManagementAPI {
 export class ManagementClient implements ManagementAPI {
   #token: string | undefined;
   constructor(readonly fetcher: typeof fetch = (...args) => fetch(...args)) {}
-  async #request(path: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<unknown> {
+  async #request(path: string, method = "GET", body?: unknown, signal?: AbortSignal, cleanup = false): Promise<unknown> {
     const abort = new AbortController();
     const cancel = () => abort.abort();
     if (signal?.aborted) cancel();
@@ -85,7 +85,8 @@ export class ManagementClient implements ManagementAPI {
       }
       const multipart = body instanceof FormData;
       if (body !== undefined && !multipart) headers["Content-Type"] = "application/json";
-      const result = await this.fetcher(path, {method,headers,credentials:"same-origin",redirect:"error",cache:"no-store",signal:abort.signal,...(body === undefined ? {} : {body:multipart ? body : JSON.stringify(body)})});
+      const result = await this.fetcher(path, {method,headers,credentials:"same-origin",redirect:"error",cache:"no-store",signal:abort.signal,keepalive:cleanup,...(body === undefined ? {} : {body:multipart ? body : JSON.stringify(body)})});
+      if (cleanup && result.status === 204) return;
       const value: unknown = await result.json();
       if (!result.ok) {
         const error = object(value) && object(value.error) ? value.error : undefined;
@@ -93,7 +94,7 @@ export class ManagementClient implements ManagementAPI {
         if (code === "csrf_invalid") this.#token = undefined;
         throw new ManagementFailure(own(errorCopy,code) || own(managementCopy,code) || code === "operation_conflict" ? code as ManagementErrorCode : "server_unavailable", duplicateCameraID(code, error?.camera_id));
       }
-      if (result.status !== 200) return invalid();
+      if (cleanup || result.status !== 200) return invalid();
       return value;
     } catch (error) { if (error instanceof ManagementFailure) throw error; throw new ManagementFailure(); }
     finally {
@@ -103,8 +104,8 @@ export class ManagementClient implements ManagementAPI {
   }
   #draft(id: string) { return `/api/camera-drafts/${encodeURIComponent(id)}`; }
   #camera(id: string) { return `/api/cameras/${encodeURIComponent(id)}`; }
-  requestControl(camera: string, path: "/viewpoints" | `/viewpoints/${string}` | "/viewpoint-operations/resolve" | "/patrol" | "/patrol/run" | "/patrol/stop" | "/clips" | `/streams/${string}/clip-captures` | `/clip-captures/${string}`, method?: "POST" | "PUT" | "DELETE", body?: unknown) {
-    return this.#request(this.#camera(camera) + path, method, body);
+  requestControl(camera: string, path: "/viewpoints" | `/viewpoints/${string}` | "/viewpoint-operations/resolve" | "/patrol" | "/patrol/run" | "/patrol/stop" | "/clips" | `/streams/${string}/clip-captures` | `/clip-captures/${string}` | `/settings/speaker${string}` | `/talk-sessions${string}`, method?: "GET" | "POST" | "PUT" | "DELETE", body?: unknown, signal?: AbortSignal, cleanup?: boolean) {
+    return this.#request(this.#camera(camera) + path, method, body, signal, cleanup);
   }
   deviceRecordings(camera: string, query: URLSearchParams, signal: AbortSignal) {
     return this.#request(`${this.#camera(camera)}/device-recordings?${query}`, "GET", undefined, signal);

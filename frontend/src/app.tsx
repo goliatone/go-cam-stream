@@ -66,7 +66,7 @@ export interface AppProps {
   recoveryPending?: StreamRef | undefined;
   management?: ManagementDialogProps | undefined;
   viewpointPicker?: PlayerViewpoints | undefined;
-  clipTools?: ((camera: CameraSummary, stream: StreamSummary, epoch: string | undefined, live: boolean) => ComponentChildren) | undefined;
+  playerTools?: ((camera: CameraSummary, stream: StreamSummary, epoch: string | undefined, live: boolean, stale: boolean) => ComponentChildren) | undefined;
   catalogStale?: boolean | undefined;
   /** Asks for the camera list again; it rejects when the list stays stale. */
   refreshCatalog?: (() => Promise<unknown>) | undefined;
@@ -103,7 +103,7 @@ export function App({
   initialSelection,
   onSelect,
   onReload,
-  onAddCamera, cameraSettings, watchSelection, onReconnect, recoveryPending, management, viewpointPicker, clipTools, catalogStale,
+  onAddCamera, cameraSettings, watchSelection, onReconnect, recoveryPending, management, viewpointPicker, playerTools, catalogStale,
   refreshCatalog,
   previewFor = NO_PREVIEW,
 }: AppProps) {
@@ -435,8 +435,8 @@ export function App({
             onCameras={showCameras}
             {...(others ? { onChooseCamera: showCameras } : {})}
           >
-            {clipTools?.(camera, stream, catalog.revision?.runtime_epoch,
-              status?.state === "playing" && presentation.state === "playing" && !presentation.paused)}
+            {playerTools?.(camera, stream, catalog.revision?.runtime_epoch,
+              status?.state === "playing" && presentation.state === "playing" && !presentation.paused, !!catalogStale)}
           </Player>
         ) : (
           <div class="catalog-message" role="status">

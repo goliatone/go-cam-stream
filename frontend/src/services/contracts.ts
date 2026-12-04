@@ -12,7 +12,7 @@ export type ErrorCode =
   | "server_unavailable" | "access_denied" | "csrf_invalid" | "canceled" | "deadline_exceeded" | "internal";
 export interface MediaCapabilities { video: boolean; audio: boolean }
 export interface StreamSummary { can_capture_clips?: boolean | undefined; can_replay_clips?: boolean | undefined; can_reconnect?: boolean | undefined; recovery_required?: boolean | undefined; id: StreamID; name: string; capabilities: MediaCapabilities }
-export interface CameraSummary { can_update_credentials?: boolean | undefined; can_remove?: boolean | undefined; can_move?: boolean | undefined; can_configure_movement?: boolean | undefined; can_replay_device_recordings?: boolean | undefined; id: CameraID; name: string; availability: State; streams: readonly StreamSummary[] }
+export interface CameraSummary { can_update_credentials?: boolean | undefined; can_remove?: boolean | undefined; can_move?: boolean | undefined; can_configure_movement?: boolean | undefined; can_replay_device_recordings?: boolean | undefined; can_talk?: boolean | undefined; can_configure_speaker?: boolean | undefined; privacy?: string | undefined; id: CameraID; name: string; availability: State; streams: readonly StreamSummary[] }
 export type MoveDirection = "up" | "down" | "left" | "right";
 export interface CameraList { revision?: CatalogRevision | undefined; cameras: readonly CameraSummary[] }
 export type CameraDetail = CameraSummary;
@@ -218,3 +218,13 @@ export interface ClipCapture {
   state: "recording" | "stopping" | "saved" | "failed";
   started_at: string; deadline: string; clip_id?: string; error_code?: ManagementErrorCode;
 }
+
+
+export interface StartTalkRequest extends Mutation { offer: SDPOffer }
+export interface TalkSession { session_id: string; answer: SDPAnswer; expires_at: string; hard_expires_at: string }
+export interface TalkLease { expires_at: string }
+export interface SpeakerSettings { revision: number; state: CameraFeatureState; enabled: boolean; catalog_revision: CatalogRevision }
+export interface CreateSpeakerDraftRequest { catalog_revision: CatalogRevision }
+export interface DisableSpeakerRequest { catalog_revision: CatalogRevision; expected_revision: number }
+export interface SpeakerDraftAction { expected_revision: number; confirmed?: boolean }
+export interface SpeakerDraft { id: string; revision: number; expires_at: string; checked: boolean; tested: boolean }

@@ -43,6 +43,10 @@ type CameraSummary struct {
 	CanUpdateCredentials      bool               `json:"can_update_credentials,omitempty"`
 	CanMove                   bool               `json:"can_move,omitempty"`
 	CanConfigureMovement      bool               `json:"can_configure_movement,omitempty"`
+	CanTalk                   bool               `json:"can_talk,omitempty"`
+	CanConfigureSpeaker       bool               `json:"can_configure_speaker,omitempty"`
+	CanConfigurePrivacy       bool               `json:"can_configure_privacy,omitempty"`
+	Privacy                   PrivacyPhase       `json:"privacy,omitempty"`
 	CanReplayDeviceRecordings bool               `json:"can_replay_device_recordings,omitempty"`
 }
 

@@ -113,6 +113,9 @@ func (s *CameraService) publishCatalog(catalog config.Catalog, revision api.Cata
 	if old := s.catalogState.Load(); old.revision.RuntimeEpoch == "" {
 		s.restorePrivacyFence(next)
 	}
+	if s.privacy != nil {
+		s.privacy.fenceChangedBindings(s.catalogState.Load(), next)
+	}
 	for id, revision := range s.staleMovement {
 		if movement := next.cameras[id].Movement; movement == nil || movement.Revision != revision {
 			delete(s.staleMovement, id)

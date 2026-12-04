@@ -26,12 +26,12 @@ class ArchiveError(Exception):
     pass
 
 
-def restrict_connections(host):
+def restrict_connections(host, ports=(443, 8800)):
     for name in ('connect', 'connect_ex'):
         original = getattr(socket.socket, name)
 
         def local_connect(sock, destination, original=original):
-            if not isinstance(destination, tuple) or destination[0] != host or destination[1] not in (443, 8800):
+            if not isinstance(destination, tuple) or destination[0] != host or destination[1] not in ports:
                 raise OSError('Destination outside the configured camera')
             return original(sock, destination)
 
@@ -94,25 +94,51 @@ def run(request):
     host = ipaddress.IPv4Address(request['address'])
     if not host.is_private:
         raise ArchiveError('destination_denied')
-    restrict_connections(str(host))
+    operation = request['operation']
+    privacy = operation in ('privacy_read', 'privacy_write')
+    restrict_connections(str(host), (443,) if privacy else (443, 8800))
     from importlib.metadata import version
     if version('pytapo') != '3.4.43':
         raise ArchiveError('backend_unavailable')
     from pytapo import Tapo
     from pytapo.media_stream.downloader import Downloader
 
-    class ReadOnlyTapo(Tapo):
+    class ScopedTapo(Tapo):
         def executeFunction(self, method, params, retry=False):
-            if method not in READ_METHODS:
+            allowed = method in READ_METHODS or (privacy and method == 'getLensMaskConfig')
+            if not allowed:
                 raise ArchiveError('unsupported_capability')
             return super().executeFunction(method, params, retry)
 
     password = base64.b64decode(request['password'], validate=True).decode('utf-8')
-    camera = ReadOnlyTapo(str(host), 'admin', password, password, retryStok=False,
-                          printDebugInformation=False, printWarnInformation=False)
+    # The verified C260 control firmware uses the local HTTPS transport.
+    # Skip network discovery for the identity and privacy probes.
+    transport = {'isKLAP': False, 'transportMethod': 'pytapo'} if privacy or operation == 'identify' else {}
+    camera = ScopedTapo(str(host), 'admin', password, password, retryStok=False,
+                        printDebugInformation=False, printWarnInformation=False, **transport)
     try:
         if identity(camera) != request['identity']:
             raise ArchiveError('identity_unverified')
+        if privacy:
+            if operation == 'privacy_write':
+                if type(request.get('enabled')) is not bool:
+                    raise ArchiveError('invalid_argument')
+                from pytapo.const import MAX_LOGIN_RETRIES
+                enabled = 'on' if request['enabled'] else 'off'
+                command = {'method': 'multipleRequest', 'params': {'requests': [
+                    {'method': 'setLensMaskConfig',
+                     'params': {'lens_mask': {'lens_mask_info': {'enabled': enabled}}}}
+                ]}}
+                # Disable SDK retries for this write. An uncertain response
+                # is followed by a read, never another lens-mask command.
+                with contextlib.suppress(Exception):
+                    camera.asyncHandler.executeAsyncExecutorJob(camera.transport.send, command, MAX_LOGIN_RETRIES)
+            phase = camera.getPrivacyMode().get('enabled')
+            if phase not in ('off', 'on'):
+                raise ArchiveError('unsupported_capability')
+            return {'privacy': phase}
+        if request['operation'] == 'identify':
+            return {}
         if not storage_ready(camera):
             raise ArchiveError('storage_unavailable')
         if request['operation'] == 'list':

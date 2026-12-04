@@ -4,8 +4,8 @@ import type { CatalogRevision, StreamRef } from "../services/contracts";
 import { ManagementClient, ManagementFailure } from "../services/management-api";
 import { ManagementController } from "../services/management-controller";
 import { RecoveryStorage, RECOVERY_STORAGE_KEY } from "../services/management-storage";
-import { SourceRecovery } from "../services/source-recovery";
-import { lazyDialog, useOptional } from "../components/lazy-management";
+import type { SourceRecovery } from "../services/source-recovery";
+import { useOptional } from "../components/lazy-management";
 import type { ManagementMode } from "../components/camera-management";
 import type { PlayerViewpoints } from "../components/player";
 
@@ -17,17 +17,18 @@ export interface ManagementHostProps {
 }
 /** How often the settings drawer asks how many people watch its camera. */
 const VIEWERS_MS = 4000;
-const CameraRecovery = lazyDialog(() => import("../components/camera-recovery"), props => props.onClose());
-const loadClips = () => import("../components/clip-tools");
-type ClipProps = Parameters<Awaited<ReturnType<typeof loadClips>>["default"]>[0];
+const loadPlayerTools = () => import("../components/player-tools");
+type PlayerToolsProps = Parameters<Awaited<ReturnType<typeof loadPlayerTools>>["default"]>[0];
 
-function CameraClips(props: ClipProps) {
-  const { Content, failed } = useOptional(loadClips);
-  return Content ? <Content {...props} /> : failed ? <p role="status">Clip controls couldn’t load. Reload the page to try again.</p> : null;
+function OptionalPlayerTools(props: PlayerToolsProps) {
+  const { Content, failed } = useOptional(loadPlayerTools);
+  return Content ? <Content {...props} /> : failed ? <p role="status">Couldn’t load controls.</p> : null;
 }
-const clipTools: AppProps["clipTools"] = (camera, stream, epoch, live) =>
-  (stream.can_capture_clips || camera.can_replay_device_recordings || camera.streams.some(profile => profile.can_replay_clips))
-    ? <CameraClips key={epoch} camera={camera} stream={stream} epoch={epoch} live={live} /> : null;
+const playerTools: AppProps["playerTools"] = (camera, stream, epoch, live, stale) => {
+  const clips = Boolean(stream.can_capture_clips || camera.can_replay_device_recordings || camera.streams.some(profile => profile.can_replay_clips));
+  const talk = Boolean(camera.can_talk && epoch && !stale);
+  return clips || talk ? <OptionalPlayerTools key={epoch} camera={camera} stream={stream} epoch={epoch} live={live} clips={clips} talk={talk} /> : null;
+};
 // This complete integration is a separately loaded module. The existing viewer
 // keeps rendering while management capability and recovery status are fetched.
 export default function ManagementHost({viewer,refresh,recovered,onChange}:ManagementHostProps) {
@@ -35,7 +36,7 @@ export default function ManagementHost({viewer,refresh,recovered,onChange}:Manag
   // The stream whose Reconnect confirmation is open, and the drawer camera's viewers.
   const [recovering,setRecovering]=useState<StreamRef>(),[viewers,setViewers]=useState<{id:string;count?:number|undefined}>(),[ask,askAgain]=useState(0);
   const latest=useRef({viewer,refresh,recovered});latest.current={viewer,refresh,recovered};
-  const recovery=useRef<SourceRecovery | undefined>(undefined);
+  const recovery=useRef<{ reset: SourceRecovery; Dialog: typeof import("../components/camera-recovery").default } | undefined>(undefined);
   const [client]=useState(()=>new ManagementClient());
   const [Picker,setPicker]=useState<PlayerViewpoints["Picker"]>();
   const [manager]=useState(()=>{
@@ -47,19 +48,7 @@ export default function ManagementHost({viewer,refresh,recovered,onChange}:Manag
   });
   useEffect(()=>{
     let active=true;
-    void manager.init().then(async()=>{
-      if(!active)return;
-      const caps=manager.capabilities;
-      if(caps&&manager.view.storageReady){
-        // Reset recovery has its own slot, so it never overwrites an unsaved draft.
-        const resetStorage=new RecoveryStorage(manager.storage.storage,RECOVERY_STORAGE_KEY+".reset");
-        recovery.current=new SourceRecovery(manager.api,resetStorage,caps,()=>{if(active)update(n=>n+1)},async()=>{await latest.current.refresh()},async ref=>{
-          const selected=latest.current.viewer.viewer?.selection;
-          if(selected?.camera_id===ref.camera_id&&selected.stream_id===ref.stream_id)await latest.current.recovered();
-        });
-        await recovery.current.init();
-        if(active)update(n=>n+1);
-      }
+    void manager.init().then(()=>{
       // A change restored after a reload reopens where it was made, to say how it ended.
       if(active&&(manager.view.draft||manager.view.saved||manager.view.change||manager.view.unresolved||manager.view.error==="receipt_expired"))setOpen(true);
     });
@@ -68,7 +57,28 @@ export default function ManagementHost({viewer,refresh,recovered,onChange}:Manag
     document.addEventListener("visibilitychange",hidden);window.addEventListener("pagehide",pagehide);
     return()=>{active=false;document.removeEventListener("visibilitychange",hidden);window.removeEventListener("pagehide",pagehide);manager.dispose()};
   },[manager]);
-  const reset=recovery.current;
+  const caps=manager.capabilities, storageReady=manager.view.storageReady;
+  const mayReconnect=viewer.catalog.cameras.some(camera=>camera.streams.some(stream=>stream.can_reconnect));
+  useEffect(()=>{
+    if(!caps||!storageReady||recovery.current)return;
+    // A pending reset can require reconciliation even after the grant is gone.
+    const key=RECOVERY_STORAGE_KEY+".reset";
+    try{if(!mayReconnect&&!manager.storage.storage.getItem(key))return}catch{return}
+    let active=true;
+    void import("../components/camera-recovery").then(async({SourceRecovery, default: Dialog})=>{
+      if(!active)return;
+      const reset=new SourceRecovery(manager.api,new RecoveryStorage(manager.storage.storage,key),caps,
+        ()=>update(n=>n+1),async()=>{await latest.current.refresh()},async ref=>{
+          const selected=latest.current.viewer.viewer?.selection;
+          if(selected?.camera_id===ref.camera_id&&selected.stream_id===ref.stream_id)await latest.current.recovered();
+        });
+      recovery.current={reset,Dialog};
+      await reset.init();
+      update(n=>n+1);
+    }).catch(()=>{});
+    return()=>{active=false};
+  },[manager,caps,storageReady,mayReconnect]);
+  const reset=recovery.current?.reset, RecoveryDialog=recovery.current?.Dialog;
   const {view}=manager,cameras=viewer.catalog.cameras,current=viewer.viewer;
   const hasViewpoints = Boolean(current?.presentation.actions?.onMove);
   useEffect(() => {
@@ -121,11 +131,11 @@ export default function ManagementHost({viewer,refresh,recovered,onChange}:Manag
   };
   // A Reconnect confirmation closes once the reset is known to have happened.
   const settle=(work:Promise<void>)=>{void work.then(()=>{if(reset&&!reset.unresolved&&!reset.error)setRecovering(undefined)})};
-  const canManage=Boolean(manager.capabilities?.can_manage_cameras);
+  const canManage=Boolean(caps?.can_manage_cameras);
   useEffect(()=>{onChange({watchSelection,
     viewpointPicker:Picker?{client,Picker}:undefined,
-    clipTools,
-    onAddCamera:manager.capabilities?.can_manage_cameras?next=>{manager.reset();setMode(next??"manual");setOpen(true)}:undefined,
+    playerTools,
+    onAddCamera:canManage?next=>{manager.reset();setMode(next??"manual");setOpen(true)}:undefined,
     cameraSettings:(item,remove)=>canManage||item.can_configure_movement||item.can_move?()=>openSettings(item.id,false,remove):undefined,
     onReconnect:reset?setRecovering:undefined,
     recoveryPending:reset?.unresolved?reset.ref:undefined,
@@ -145,13 +155,13 @@ export default function ManagementHost({viewer,refresh,recovered,onChange}:Manag
       }).catch(()=>{})},
       switchConnection:async()=>{if(!await manager.cancel())return false;manager.reset();return true},
     },mode,settings:{camera,viewers:viewers?.id===settingsID?viewers?.count:undefined,watching,state:shown?current?.presentation.state:camera?.availability,
-      movement:{client,live,onSaved:async revision=>{await latest.current.refresh(revision)}},
-      viewpointScope:manager.capabilities?.recovery_scope,catalogRevision:viewer.catalog.revision,
+      controls:{client,live,onSaved:async revision=>{await latest.current.refresh(revision)}},
+      viewpointScope:caps?.recovery_scope,catalogRevision:viewer.catalog.revision,
       stopWatching:watching&&canStop?()=>{void Promise.resolve(latest.current.viewer.viewer?.presentation.actions?.onStop?.()).catch(()=>{}).finally(()=>askAgain(n=>n+1))}:undefined,
       reconnect:reset&&camera&&needs?()=>setRecovering({camera_id:camera.id,stream_id:needs.id}):undefined}}:undefined,
   });},[version,open,mode,watchSelection,viewers,camera,watching,live,shown&&current?.presentation.state,canStop,needs?.id,canManage,Picker,
     viewer.catalog.revision?.runtime_epoch,viewer.catalog.revision?.generation]);
   const target=recovering&&cameras.find(item=>item.id===recovering.camera_id);
-  return recovering&&reset?<CameraRecovery name={target?.name??"this camera"} busy={reset.busy} unresolved={reset.unresolved} error={reset.error} disabled={!view.storageReady}
+  return recovering&&reset&&RecoveryDialog?<RecoveryDialog name={target?.name??"this camera"} busy={reset.busy} unresolved={reset.unresolved} error={reset.error} disabled={!view.storageReady}
     onConfirm={()=>settle(reset.confirm(recovering))} onCheck={()=>settle(reset.check())} onClose={()=>setRecovering(undefined)}/>:null;
 }

@@ -30,16 +30,13 @@ func (d *privacyFixtureDriver) ReadPrivacy(context.Context) (config.PrivacyPhase
 	return d.phase, nil
 }
 
-func (d *privacyFixtureDriver) SetPrivacy(_ context.Context, on bool) error {
+func (d *privacyFixtureDriver) WritePrivacy(ctx context.Context, on bool) (config.PrivacyPhase, error) {
 	d.writes++
 	d.phase = config.PrivacyOff
 	if on {
 		d.phase = config.PrivacyOn
 	}
-	if d.uncertain {
-		return context.DeadlineExceeded
-	}
-	return nil
+	return d.ReadPrivacy(ctx)
 }
 
 type privacyFixtureBackend struct {

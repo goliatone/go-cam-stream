@@ -52,9 +52,9 @@ type patrolPrivacyTestDriver struct {
 	turnedOn func()
 }
 
-func (d patrolPrivacyTestDriver) SetPrivacy(_ context.Context, _ bool) error {
+func (d patrolPrivacyTestDriver) WritePrivacy(_ context.Context, _ bool) (config.PrivacyPhase, error) {
 	d.turnedOn()
-	return nil
+	return config.PrivacyOn, nil
 }
 func (patrolPrivacyTestDriver) ReadPrivacy(context.Context) (config.PrivacyPhase, error) {
 	return config.PrivacyOn, nil

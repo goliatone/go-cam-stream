@@ -174,7 +174,7 @@ func (s *CameraService) motionBusy(key config.ControlDeviceKey) bool {
 }
 
 func (s *CameraService) deviceWorkInFlight(key config.ControlDeviceKey) bool {
-	return s.controlEdits[key] || s.movement.active[key]
+	return s.controlEdits[key] || s.movement.active[key] || (s.talk != nil && s.talk.busy[key])
 }
 
 func (s *CameraService) recoverMotion(ctx context.Context, key config.ControlDeviceKey, binding config.MovementBinding, observed config.MovementDevice, verifier movementVerifier) error {

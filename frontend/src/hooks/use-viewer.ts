@@ -62,7 +62,7 @@ export function useViewer(api: ViewerAPI): AppProps & { onReload: () => void; re
     const camera = mediaCamera.current;
     if (
       node && camera && node.srcObject && node.srcObject === mediaRef.current &&
-      catalogRef.current.cameras.some((item) => item.id === camera)
+      catalogRef.current.cameras.some((item) => item.id === camera && (!item.privacy || item.privacy === "off"))
     )
       frames.capture(camera, node);
   };
@@ -85,7 +85,7 @@ export function useViewer(api: ViewerAPI): AppProps & { onReload: () => void; re
         if (next && old && next.runtime_epoch === old.runtime_epoch && next.generation < old.generation) throw Error();
         if (minimum && next && next.runtime_epoch === minimum.runtime_epoch && next.generation < minimum.generation) throw Error();
         catalogRef.current = result; setCatalog(result); setCatalogStale(false);
-        frames.retain(result.cameras.map((camera) => camera.id));
+        frames.retain(result.cameras.flatMap(({ id, privacy }) => !privacy || privacy === "off" ? [id] : []));
       }
       const revision = catalogRef.current.revision;
       if (minimum && (!revision || (revision.runtime_epoch === minimum.runtime_epoch && revision.generation < minimum.generation))) throw Error();

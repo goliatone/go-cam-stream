@@ -85,6 +85,54 @@ storage can return `storage_unavailable`. Media and list responses are private
 and uncacheable. Media access is checked on each request and is canceled on
 device removal or access revocation.
 
+### Device privacy
+
+A verified, locally provisioned C260 exposes the current privacy phase in its
+camera summary as `privacy` (`off`, `on`, `pending` or `unknown`). Aliases show
+the same phase. `can_configure_privacy` identifies the authorized settings
+owner of the bound camera.
+
+- `GET /api/cameras/:camera_id/settings/privacy` reads the phase, revisions,
+  and the latest operation owned by the caller.
+- `PUT /api/cameras/:camera_id/settings/privacy` requires CSRF and
+  `runtime_epoch`, `operation_key`, `catalog_revision`, `expected_revision`,
+  and a boolean `enabled`. Use the revisions returned by GET. The API
+  journals intent and drains Camstream media before dispatching the camera
+  write. It reports an authoritative result as `applied` or `not_applied`.
+
+An unresolved write leaves the gate fenced. GET reports the latest receipt
+while background readback resolves it. Retrying the original request for the
+retained operation returns its receipt without issuing another device write.
+This works across service restart. Start any subsequent deliberate write with
+fresh revisions and a new operation key. After confirmed privacy off, clients
+can request new playback and talk sessions.
+
+### Camera talkback
+
+These routes share the authenticated camera API and its CSRF policy. Speaker
+setup requires camera management scope. A talk session requires its own grant
+and view access to the bound stream. The camera summary includes `can_talk` for
+the authorized caller after setup is enabled and `can_configure_speaker` for
+managers allowed to configure a provisioned speaker.
+
+| Method and path under `/api/cameras/:camera_id` | Request and result |
+| --- | --- |
+| GET `/settings/speaker` | Read `SpeakerSettings`. |
+| POST `/settings/speaker/drafts` | Send `CreateSpeakerDraftRequest` with the current catalog revision. Return `SpeakerDraft`. |
+| POST `/settings/speaker/drafts/:draft_id/check` | Send `SpeakerDraftAction`. Verify the device identity and sign-in. |
+| POST `/settings/speaker/drafts/:draft_id/verify` | Send the draft revision and `confirmed: true` to play the short test signal. |
+| POST `/settings/speaker/drafts/:draft_id/save` | Send the tested draft revision and `confirmed: true` after listening. Return `SpeakerSettings`. |
+| DELETE `/settings/speaker/drafts/:draft_id` | Send the draft revision and cancel. Return 204. |
+| POST `/settings/speaker/disable` | Send the catalog and current speaker settings revisions, then drain the speaker. Return `SpeakerSettings`. |
+| POST `/talk-sessions` | Send `StartTalkRequest` with the runtime epoch, operation key, and complete audio offer. Return `TalkSession`. |
+| POST `/talk-sessions/:session_id/keepalive` | Renew an owned session with an empty body. Return `TalkLease`. |
+| DELETE `/talk-sessions/:session_id` | End the owned session with an empty body. Return 204 after worker cleanup. |
+
+The SDP offer has one send-only audio section with payload 8 for PCMA/8000.
+Start with the same operation key and offer to recover an interrupted response.
+Renew every two seconds. The five-second lease cannot exceed the original
+30-second hard deadline. The server owns cleanup after expiry or revocation.
+
 Reconnect targets the canonical source selected by the route and reports all affected aliases. No redundant camera/stream IDs are accepted in its body. Diagnose without `stream_id` covers the authorized camera's configured streams and returns capabilities plus sanitized source/backend/media checks. Checks distinguish passed, failed and unknown; dispatch success does not establish a passing diagnosis. Operator requests map to `camera.diagnose.v1` and `camera.reconnect.v1` service-backed commands in T06; no handlers are implemented in T02. Read requests use focused services. The CLI uses these exact payloads through Serve and has no direct-backend fallback.
 
 A camera's `availability` summarizes the profiles the principal may view, from the service's latest background observations: `playing` when any plays, then `failed` (including a latched source fault), `offline`, `reconnecting` or `connecting` when any is; `idle` when all are idle; otherwise `unknown`, including an observation too old to trust. Listing performs no backend I/O and does not wait for a busy source. `idle` means no session or upstream, not that the camera can play.
