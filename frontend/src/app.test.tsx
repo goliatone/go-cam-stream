@@ -243,9 +243,10 @@ describe("states and controls", () => {
 
   it("distinguishes unknown observations from zero", () => {
     const viewer = input("idle");
-    const { rerender } = render(<App catalog={catalog} viewer={viewer} />);
-    const details = () =>
-      screen.getByRole("region", { name: "Camera details" }).textContent;
+    // A manager, who sees how many watch.
+    const add = vi.fn();
+    const { rerender } = render(<App catalog={catalog} viewer={viewer} onAddCamera={add} />);
+    const details = () => screen.getByRole("banner").textContent;
     // Nothing is said about viewers or freshness until the server answers.
     expect(details()).not.toMatch(/watching|update/i);
     viewer.status = {
@@ -255,7 +256,7 @@ describe("states and controls", () => {
       observed_at: "2026-11-14T14:30:00Z",
     };
     viewer.statusAt = performance.now();
-    rerender(<App catalog={catalog} viewer={{ ...viewer }} />);
+    rerender(<App catalog={catalog} viewer={{ ...viewer }} onAddCamera={add} />);
     expect(screen.getByText("No one watching")).toBeTruthy();
     expect(screen.getByText("Updated just now")).toBeTruthy();
     // A count observed before this page connected still includes it.
@@ -264,6 +265,7 @@ describe("states and controls", () => {
       <App
         catalog={catalog}
         viewer={{ ...playing, status: viewer.status, statusAt: viewer.statusAt }}
+        onAddCamera={add}
       />,
     );
     expect(screen.getByText("Only you watching")).toBeTruthy();
@@ -275,6 +277,7 @@ describe("states and controls", () => {
           status: { ...viewer.status, viewers: 3 },
           statusAt: viewer.statusAt,
         }}
+        onAddCamera={add}
       />,
     );
     expect(screen.getByText("3 watching")).toBeTruthy();
@@ -286,9 +289,45 @@ describe("states and controls", () => {
           ...viewer,
           status: { ...viewer.status, stream_id: "compact" },
         }}
+        onAddCamera={add}
       />,
     );
     expect(details()).not.toMatch(/watching|update/i);
+  });
+
+  it("names the camera above the video, with its viewers and settings for managers", () => {
+    const viewer = input();
+    viewer.status = { ...viewer.status!, viewers: 2, observed_at: "2026-11-14T14:30:00Z" };
+    viewer.statusAt = performance.now();
+    const { rerender } = render(<App catalog={catalog} viewer={viewer} />);
+    const strip = () => within(screen.getByRole("banner"));
+    // The strip, the video, then the panel, in the order a phone shows them.
+    expect([...document.querySelector(".app")!.children].map((child) => child.localName)).toEqual([
+      "header",
+      "main",
+      "nav",
+      "dialog",
+      "p",
+    ]);
+    expect(strip().getByRole("heading", { level: 1 }).textContent).toBe("Room 1");
+    expect(screen.getByRole("banner").querySelector(".pill")!.textContent).toBe("Live");
+    expect(strip().getByText("Updated just now")).toBeTruthy();
+    // How many watch is for those who manage cameras; everyone gets the
+    // camera's page.
+    expect(screen.getByRole("banner").textContent).not.toMatch(/watching/);
+    expect(strip().getByRole("link", { name: "Camera details" }).getAttribute("href")).toBe(
+      "/cameras/room1",
+    );
+    rerender(<App catalog={catalog} viewer={viewer} onAddCamera={vi.fn()} />);
+    expect(strip().getByText("2 watching")).toBeTruthy();
+    expect(strip().getByRole("link", { name: "Camera settings" }).getAttribute("href")).toBe(
+      "/cameras/room1",
+    );
+    // Single and Wall come with a second camera.
+    expect(within(strip().getByRole("navigation", { name: "View" })).getAllByRole("link")).toHaveLength(2);
+    rerender(<App catalog={{ cameras: [catalog.cameras[0]!] }} viewer={viewer} onAddCamera={vi.fn()} />);
+    expect(strip().queryByRole("navigation", { name: "View" })).toBeNull();
+    expect(strip().getByRole("link", { name: "Camera settings" })).toBeTruthy();
   });
 
   it("explains unsupported controls and invokes only supported callbacks", async () => {
@@ -1424,19 +1463,21 @@ describe("camera list upkeep", () => {
     expect(localStorage.getItem("camstream.rail")).toBe("open");
   });
 
-  it("ends the rail with Add Camera, named in a tooltip once collapsed", async () => {
+  it("holds only the cameras, leaving Add camera to the app's rail", async () => {
     const user = userEvent.setup();
     const add = vi.fn();
     render(<App catalog={catalog} onAddCamera={add} />);
-    const rail = screen.getByRole("navigation", { name: "Cameras" });
-    const button = within(rail).getByRole("button", { name: "Add Camera" });
-    expect(rail.lastElementChild).toBe(button);
-    expect(button.getAttribute("title")).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Camera list" }));
-    expect(button.getAttribute("title")).toBe("Add Camera");
-    await user.click(button);
+    const panel = screen.getByRole("navigation", { name: "Cameras" });
+    expect(within(panel).getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual([
+      "Camera list",
+      "Room 1 actions",
+      "Room 2 actions",
+    ]);
+    expect(panel.lastElementChild!.classList.contains("camera-list")).toBe(true);
+    await user.click(
+      within(screen.getByRole("navigation", { name: "Main" })).getByRole("button", { name: "Add camera" }),
+    );
     expect(add).toHaveBeenCalledOnce();
-    expect(screen.queryByText(/Switching cameras/)).toBeNull();
   });
 
   it("marks a stale list at the top of the rail and refreshes it on request", async () => {
@@ -1669,9 +1710,8 @@ describe("camera actions", () => {
     }
   });
 
-  it("ends the camera details with Reconnect and Settings", async () => {
+  it("ends the strip with Reconnect, then the camera's page and Single and Wall", async () => {
     const user = userEvent.setup();
-    const settings = vi.fn();
     const reconnect = vi.fn();
     // Only Room 1's default stream needs a reset.
     const failing = {
@@ -1682,27 +1722,32 @@ describe("camera actions", () => {
         recovery_required: item.id === "default",
       })),
     };
-    const props = { cameraSettings: (camera: CameraSummary) => () => settings(camera.id), onReconnect: reconnect };
+    const props = {
+      onAddCamera: vi.fn(),
+      cameraSettings: (camera: CameraSummary) => () => void camera,
+      onReconnect: reconnect,
+    };
     const { rerender } = render(
       <App catalog={{ cameras: [failing, room2!] }} {...props} />,
     );
-    const details = () =>
-      within(screen.getByRole("region", { name: "Camera details" }));
-    const buttons = () =>
-      details()
-        .queryAllByRole("button")
-        .map((button) => button.textContent);
-    expect(buttons()).toEqual(["Reconnect", "Settings"]);
-    await user.click(details().getByRole("button", { name: "Reconnect" }));
+    const strip = () => within(screen.getByRole("banner"));
+    const actions = () =>
+      [...screen.getByRole("banner").querySelector(".info-actions")!.children].map(
+        (item) => item.textContent,
+      );
+    expect(actions()).toEqual(["Reconnect", "Camera settings", "SingleWall"]);
+    await user.click(strip().getByRole("button", { name: "Reconnect" }));
     expect(reconnect).toHaveBeenCalledWith({
       camera_id: "room1",
       stream_id: "default",
     });
-    await user.click(details().getByRole("button", { name: "Settings" }));
-    expect(settings).toHaveBeenCalledWith("room1");
+    // The camera's page takes the place of the drawer's Settings.
+    expect(strip().getByRole("link", { name: "Camera settings" }).getAttribute("href")).toBe(
+      "/cameras/room1",
+    );
     // The shown stream decides; a reset not yet confirmed keeps it on offer.
-    await user.selectOptions(details().getByLabelText("Stream"), "compact");
-    expect(buttons()).toEqual(["Settings"]);
+    await user.selectOptions(strip().getByLabelText("Stream"), "compact");
+    expect(actions()).toEqual(["Camera settings", "SingleWall"]);
     rerender(
       <App
         catalog={{ cameras: [failing, room2!] }}
@@ -1710,9 +1755,9 @@ describe("camera actions", () => {
         recoveryPending={{ camera_id: "room1", stream_id: "compact" }}
       />,
     );
-    expect(buttons()).toEqual(["Reconnect", "Settings"]);
+    expect(actions()).toEqual(["Reconnect", "Camera settings", "SingleWall"]);
     rerender(<App catalog={{ cameras: [failing, room2!] }} />);
-    expect(buttons()).toEqual([]);
+    expect(actions()).toEqual(["Camera details", "SingleWall"]);
   });
 });
 
@@ -1741,20 +1786,25 @@ describe("the wall", () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();
     render(<App catalog={catalog} viewer={input()} onSelect={onSelect} />);
+    // The switch ends the strip on both views, so it stays put.
+    const last = () =>
+      screen.getByRole("banner").querySelector(".info-actions")!.lastElementChild;
     expect([current("Single"), current("Wall")]).toEqual(["page", null]);
+    expect(last()).toBe(views());
     expect(view("Wall").getAttribute("href")).toBe("/live/wall");
     expect(onSelect).toHaveBeenLastCalledWith(room1);
     expect(row("Room 1").querySelector(".pill")?.textContent).toBe("Live");
     await user.click(view("Wall"));
     expect(location.pathname).toBe("/live/wall");
     expect([current("Single"), current("Wall")]).toEqual([null, "page"]);
+    expect(last()).toBe(views());
     // Single returns to the camera that played.
     expect(view("Single").getAttribute("href")).toBe("/live?camera=room1");
     // The page gives up its viewer slot; the player, its details and the
     // camera list go.
     expect(onSelect).toHaveBeenLastCalledWith(undefined);
     expect(document.querySelector("video")).toBeNull();
-    expect(screen.queryByRole("region", { name: "Camera details" })).toBeNull();
+    expect(document.querySelector(".camera-facts")).toBeNull();
     expect(document.querySelector("#camera-rail")).toBeNull();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("All cameras");
     expect(document.title).toBe("All cameras · camstream");

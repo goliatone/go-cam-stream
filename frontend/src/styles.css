@@ -75,11 +75,12 @@ h1:focus,
   color: var(--text-2);
 }
 
-/* Live: a 56 px top bar, the camera list and a stage sized to the viewport.
-   The wall and messages leave out the list. */
+/* Live: the camera panel beside a strip and a stage sized to the viewport.
+   The wall and messages leave out the panel. */
 .app {
   --rail-w: var(--rail);
-  /* The 1 px spare keeps rounding from overflowing an exact fit. */
+  /* The strip may wrap to a second line, and the 1 px spare keeps rounding
+     from overflowing an exact fit. */
   --stage-w: min(
     100%,
     calc(
@@ -89,8 +90,8 @@ h1:focus,
   );
   display: grid;
   grid-template-columns: var(--rail-w) minmax(0, 1fr);
-  grid-template-rows: var(--topbar) auto auto minmax(0, 1fr);
-  grid-template-areas: "top top" "rail main" "rail info" "rail rest";
+  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-areas: "rail top" "rail main" "rail rest";
   height: var(--vh);
   /* Fits without scrolling; a zoomed or short window scrolls instead of
      clipping the stream details. */
@@ -101,24 +102,25 @@ h1:focus,
 }
 .app[data-norail] {
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "top" "main" "info" "rest";
+  grid-template-areas: "top" "main" "rest";
 }
 .topbar {
   grid-area: top;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px 16px;
   min-width: 0;
-  height: var(--topbar);
-  padding: 0 max(12px, env(safe-area-inset-right)) 0
-    max(12px, env(safe-area-inset-left));
+  min-height: var(--topbar);
+  padding: 6px max(var(--gutter), env(safe-area-inset-right)) 6px
+    max(var(--gutter), env(safe-area-inset-left));
   background: var(--panel);
   border-bottom: 1px solid var(--line);
 }
 .view-title {
   min-width: 0;
   overflow: hidden;
-  font-size: var(--fs-heading);
+  font-size: var(--fs-title);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -488,23 +490,8 @@ main:-webkit-full-screen {
   }
 }
 
-/* The camera on screen, under the stage: its facts, the stream choice when
-   there is one, and Reconnect and Settings in fixed slots at the end. */
-.info-bar {
-  grid-area: info;
-  display: flex;
-  justify-content: center;
-  min-width: 0;
-  padding: 10px var(--gutter) 0;
-}
-.info-bar-inner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 24px;
-  width: var(--stage-w);
-  min-height: calc(var(--info) - 10px);
-}
+/* The camera on screen, in the strip: its facts, the stream choice when there
+   is one, and its actions at the end. */
 .camera-facts {
   display: flex;
   flex-wrap: wrap;
@@ -574,7 +561,7 @@ select {
 .rail-heading {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 8px;
   padding: 0 8px 8px;
 }
 .rail-heading h2 {
@@ -583,6 +570,7 @@ select {
   color: var(--text-2);
 }
 .count {
+  margin-left: auto;
   padding: 1px 8px;
   border-radius: 5px;
   background: var(--raised);
@@ -613,16 +601,6 @@ a.camera-choice:hover {
 .camera-choice[aria-current="page"] {
   background: var(--accent-soft);
 }
-.camera-choice[aria-current="page"]::before {
-  content: "";
-  position: absolute;
-  top: 10px;
-  bottom: 10px;
-  left: 0;
-  width: 3px;
-  border-radius: 2px;
-  background: var(--accent);
-}
 .camera-choice[aria-disabled="true"] {
   color: var(--text-3);
 }
@@ -644,13 +622,14 @@ a.camera-choice:hover {
   border-radius: 50%;
   background: var(--panel);
 }
-/* The 1–9 shortcut shows beside a row under the pointer or keyboard focus. */
+/* The 1–9 shortcut shows beside the current row, and beside a row under the
+   pointer or keyboard focus. */
 .camera-key {
   margin-left: auto;
   color: var(--text-2);
   opacity: 0;
 }
-.camera-choice:is(:hover, :focus-visible) .camera-key {
+.camera-choice:is(:hover, :focus-visible, [aria-current]) .camera-key {
   opacity: 1;
 }
 /* Each row's ⋯ menu sits over the end of its link. */
@@ -704,36 +683,6 @@ a.camera-choice:hover {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-/* Add Camera ends the list as a row of its own, so the collapsed rail keeps
-   its tile in line with the camera icons. */
-.add-camera {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 56px;
-  margin-top: 2px;
-  padding: 8px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--accent);
-  font-size: var(--fs-body);
-  font-weight: 600;
-  text-align: left;
-}
-.add-camera:hover {
-  background: var(--sunken);
-}
-.add-camera-icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border: 1px dashed var(--line-strong);
-  border-radius: 8px;
-}
 /* The last list stays in view while refreshes fail, under a warning. */
 .rail-notice {
   margin-bottom: 8px;
@@ -744,10 +693,10 @@ a.camera-choice:hover {
 }
 /* Collapsed rail: icons only; names stay available to assistive technology. */
 @media (min-width: 768px) {
-  [data-rail="collapsed"] .rail :is(.camera-choice, .add-camera, .rail-notice) {
+  [data-rail="collapsed"] .rail :is(.camera-choice, .rail-heading, .rail-notice) {
     justify-content: center;
   }
-  [data-rail="collapsed"] .rail :is(.camera-label, .rail-heading h2, .add-camera-label, .rail-notice p, .rail-notice span) {
+  [data-rail="collapsed"] .rail :is(.camera-label, .rail-heading h2, .rail-notice p, .rail-notice span) {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -823,10 +772,6 @@ a.camera-choice:hover {
 .title-skeleton {
   width: 120px;
   height: 18px;
-}
-.line-skeleton {
-  width: 40%;
-  height: 14px;
 }
 .row-skeleton {
   display: flex;
@@ -1266,19 +1211,30 @@ a.grid-tile:hover {
     min-height: var(--vh);
     overflow: visible;
   }
+  /* The strip scrolls away; the player stays. Without a player, as on the
+     wall, the strip stays instead, keeping the switch in reach. The camera's
+     page shows as its icon, still named for screen readers. */
   .topbar {
+    padding-top: max(6px, env(safe-area-inset-top));
+  }
+  [data-norail] .topbar {
     position: sticky;
     top: 0;
     z-index: 20;
-    height: calc(var(--topbar) + env(safe-area-inset-top));
-    padding-top: env(safe-area-inset-top);
+  }
+  .topbar a.btn {
+    width: var(--control-h);
+    padding: 0;
+  }
+  .topbar a.btn span {
+    display: none;
   }
   .rail-toggle {
     display: none;
   }
   main {
     position: sticky;
-    top: calc(var(--topbar) + env(safe-area-inset-top));
+    top: env(safe-area-inset-top);
     z-index: 15;
     padding: 0;
     background: var(--stage);
@@ -1290,15 +1246,6 @@ a.grid-tile:hover {
   .video-stage,
   .stage-skeleton {
     border-radius: 0;
-  }
-  .info-bar {
-    padding: 8px var(--gutter);
-    border-bottom: 1px solid var(--line);
-    background: var(--surface);
-  }
-  .info-bar-inner {
-    width: 100%;
-    min-height: 0;
   }
   .rail {
     overflow: visible;
@@ -1359,10 +1306,7 @@ a.grid-tile:hover {
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .app:not([data-norail]) .topbar :is(a, button) {
-    display: none;
-  }
-  .info-bar,
+  .app:not([data-norail]) .topbar > :not(h1),
   .rail {
     display: none;
   }

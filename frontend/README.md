@@ -7,12 +7,14 @@ Fullscreen covers the viewer, video and controls, where the browser supports
 element fullscreen, and stays on when cameras switch; picture in picture uses
 detected browser APIs. See [browser behavior](../docs/browser-client-compatibility.md).
 
-The page puts the video first. A 56 px top bar names the camera, and the camera
-rail collapses to icons, starting that way below 1024 px until someone opens or
-collapses it; the browser then keeps that choice in local storage. The 16:9 stage takes
-the largest size that fits the window, so desktop views do not scroll. On a phone
-in portrait the player stays pinned while the camera details and camera list
-scroll beneath it. On a touch screen in landscape it fills the screen, and its
+The page puts the video first. A strip above it names the camera and gives its
+status, how many people watch it for those who can manage cameras, and how fresh
+that is, then Single and Wall and a link to the camera's page. The camera panel
+beside it collapses to icons, starting that way below 1024 px until someone opens
+or collapses it; the browser then keeps that choice in local storage. The 16:9
+stage takes the largest size that fits the window, so desktop views do not
+scroll. On a phone in portrait the strip scrolls away and the player stays pinned
+while the camera list scrolls beneath it. On a touch screen in landscape it fills the screen, and its
 **Cameras** button opens a sheet with the camera list and the camera's details; a
 zoomed or short desktop window keeps the regular layout and scrolls instead.
 Controls sit over the video and fade after 3 seconds of playback; moving the

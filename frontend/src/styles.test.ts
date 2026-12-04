@@ -205,8 +205,8 @@ function pairs(theme: Tokens): Pair[] {
     ["Unplayable camera name", "--text-3", token("--panel"), TEXT],
     // A phone's camera list has no panel of its own.
     ["Unplayable camera name on a phone", "--text-3", token("--bg"), TEXT],
-    ["Stale status beside the video", "--busy", token("--bg"), TEXT],
-    ["Stale status on a phone", "--busy", token("--surface"), TEXT],
+    ["Stale status in the strip", "--busy", token("--panel"), TEXT],
+    ["Stale status in the camera sheet", "--busy", token("--surface"), TEXT],
     ["Top bar icon on hover", "--text", token("--raised"), GRAPHIC],
     ["Chosen view in the top bar", "--accent", token("--accent-soft"), GRAPHIC],
     // A thumbnail without a frame, the collapsed rail's only content with its
@@ -221,8 +221,6 @@ function pairs(theme: Tokens): Pair[] {
     ["Danger button on hover, and Unavailable", "--danger", token("--danger-soft"), TEXT],
     ["Disabled button or choice", "--text-3", token("--raised"), TEXT],
     ["Disabled field", "--text-3", token("--sunken"), TEXT],
-    ["Add Camera", "--accent", token("--panel"), TEXT],
-    ["Add Camera on hover", "--accent", token("--sunken"), TEXT],
     ["Verified", "--accent", token("--accent-soft"), TEXT],
     // Fields: a hint, the edge on the field and around it, and an invalid edge.
     // A step to come and a waiting check take the hint's colour and the edge's.

@@ -1,72 +1,22 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import type {
-  CameraSummary,
-  ErrorBody,
-  StreamRef,
-  StreamStatus,
-  StreamSummary,
-} from "../../services/contracts";
+import type { CameraSummary, ErrorBody, StreamRef } from "../../services/contracts";
 import { CameraLinks, type CameraAction } from "../../components/camera-selector";
-import {
-  CameraIcon,
-  CloseIcon,
-  FocusIcon,
-  GridIcon,
-  PlusIcon,
-  RefreshIcon,
-  SettingsIcon,
-  SidebarIcon,
-} from "../../components/icon";
+import { CameraIcon, CloseIcon, RefreshIcon } from "../../components/icon";
 import { Player } from "../../components/player";
-import {
-  duration,
-  ErrorDetails,
-  useTick,
-  type ViewState,
-} from "../../components/status";
+import { ErrorDetails } from "../../components/status";
 import { errorCopy, stateLabels } from "../../services/copy";
 import { Button } from "../../ui/button";
-import { Callout } from "../../ui/callout";
-import { StatusPill } from "../../ui/status-pill";
 import { linkFor, parseLink, resolveSelection, withView } from "../../services/links";
 import { pageTitle, showPageState } from "../../services/page-meta";
 import { closeDialog, openDialog } from "../../services/shortcuts";
-import { liveQuery, navigate, place } from "../../shell/router";
+import { navigate, place } from "../../shell/router";
 import { stores, useStore } from "../../stores/store";
 import { sessionView } from "../../stores/status";
+import { CameraPanel, StaleNotice, usePanel } from "./camera-panel";
+import { CameraDetails, CameraPageLink, StatusStrip, ViewSwitch } from "./status-strip";
 
-/** Status updates that stop for this long, while the page asks, warn. */
-const STALE_MS = 10000;
 const sameStream = (a: StreamRef, b: StreamRef) =>
   a.camera_id === b.camera_id && a.stream_id === b.stream_id;
-// Below 1024 px the rail starts as icons, leaving the width to the video,
-// until someone opens or collapses it; this device then keeps that choice.
-const narrow = () =>
-  typeof matchMedia === "function" && matchMedia("(max-width: 1023px)").matches;
-const RAIL_KEY = "camstream.rail";
-function initialRail() {
-  try {
-    const saved = localStorage.getItem(RAIL_KEY);
-    if (saved) return saved === "open";
-  } catch {}
-  return !narrow();
-}
-
-/** Single and Wall, Live's two views. Single returns to the camera last played. */
-export function ViewSwitch({ wall = false }: { wall?: boolean }) {
-  return (
-    <nav class="segmented view-switch" aria-label="View">
-      <a class="segment" href={`/live${liveQuery}`} aria-current={wall ? undefined : "page"} aria-keyshortcuts="g">
-        <FocusIcon />
-        Single
-      </a>
-      <a class="segment" href="/live/wall" aria-current={wall ? "page" : undefined} aria-keyshortcuts="g">
-        <GridIcon />
-        Wall
-      </a>
-    </nav>
-  );
-}
 
 /**
  * What a screen of cameras shows instead when the list failed or is empty:
@@ -112,7 +62,10 @@ export function CatalogMessage({
   );
 }
 
-/** Live: one camera, chosen by the address, with the camera list beside it. */
+/**
+ * Live: one camera, chosen by the address, under the strip that names it and
+ * beside the panel of every camera.
+ */
 export function Live() {
   const { catalog: list, playback, management: manage } = stores;
   const { catalog, loading, error, stale } = useStore(list);
@@ -121,7 +74,7 @@ export function Live() {
   const {
     onAddCamera, cameraSettings, onReconnect, recoveryPending, viewpointPicker, clipTools,
   } = useStore(manage);
-  const [railOpen, setRailOpen] = useState(initialRail);
+  const [open, toggle] = usePanel();
   const [sheetOpen, setSheetOpen] = useState(false);
   const sheet = useRef<HTMLDialogElement>(null);
   const [notice, setNotice] = useState("");
@@ -147,6 +100,8 @@ export function Live() {
   // "Status unknown" adds nothing to a tab title.
   const word = view.label === stateLabels.unknown ? undefined : view.label;
   const noRail = Boolean(error) || (!loading && !cameras.length);
+  // Only those who can manage cameras see how many watch one.
+  const manager = Boolean(onAddCamera);
   const others = cameras.some(
     (item) => item.id !== camera?.id && item.streams.length > 0,
   );
@@ -258,61 +213,60 @@ export function Live() {
       ...(remove ? [["Remove camera…", () => { hideCameras(); remove(); }] as const] : []),
     ];
   };
-  // Reconnect and Settings end the details in fixed slots, so nothing else
-  // moves as they come and go.
+  // Reconnect comes and goes before the camera's page and the switch, which
+  // end the strip and the sheet in fixed places. The switch ends the strip on
+  // the wall too, so it stays put between the two views.
   const reconnect = camera && onReconnect && needsReconnect(camera);
-  const settings = camera && cameraSettings?.(camera);
-  const actions = () => (
-    <div class="info-actions">
+  const actions = (views: boolean) => (
+    <>
       {reconnect && (
         <Button icon={RefreshIcon} onClick={() => { hideCameras(); onReconnect(reconnect); }}>
           Reconnect
         </Button>
       )}
-      {settings && (
-        <Button icon={SettingsIcon} onClick={() => { hideCameras(); settings(); }}>
-          Settings
-        </Button>
-      )}
-    </div>
+      {camera && <CameraPageLink camera={camera} manager={manager} />}
+      {views && cameras.length > 1 && <ViewSwitch />}
+    </>
   );
+  const details = (id: string, named = false) =>
+    camera &&
+    stream && (
+      <CameraDetails
+        id={id}
+        named={named}
+        camera={camera}
+        stream={stream}
+        view={view}
+        mine={mine}
+        manager={manager}
+        status={status}
+        statusAt={statusAt}
+        observingSince={observingSince}
+        onChange={chooseStream}
+      />
+    );
 
   return (
     <div
       class="app"
-      data-rail={railOpen ? "open" : "collapsed"}
+      data-rail={open ? "open" : "collapsed"}
       {...(noRail ? { "data-norail": "" } : {})}
     >
-      <header class="topbar">
-        {!noRail && (
-          <Button
-            kind="ghost"
-            icon={SidebarIcon}
-            class="rail-toggle"
-            aria-label="Camera list"
-            aria-controls="camera-rail"
-            aria-expanded={railOpen}
-            title={railOpen ? "Hide camera names" : "Show camera names"}
-            onClick={() => {
-              setRailOpen(!railOpen);
-              try {
-                localStorage.setItem(RAIL_KEY, railOpen ? "collapsed" : "open");
-              } catch {}
-            }}
-          />
-        )}
-        <h1 class="view-title">
-          {loading ? (
+      <StatusStrip
+        heading={
+          loading ? (
             <>
               <span class="skeleton title-skeleton" aria-hidden="true" />
               <span class="sr-only">Camera viewer</span>
             </>
           ) : (
             (camera?.name ?? "Camera viewer")
-          )}
-        </h1>
-        {cameras.length > 1 && <ViewSwitch />}
-      </header>
+          )
+        }
+        actions={actions(true)}
+      >
+        {details("stream-select")}
+      </StatusStrip>
       <main id="viewer" ref={viewerRoot} tabIndex={-1} data-player-root="">
         {loading && !error ? (
           // The same layout as the player, so nothing jumps when cameras arrive.
@@ -348,37 +302,14 @@ export function Live() {
           </div>
         )}
       </main>
-      {camera && stream ? (
-        <section class="info-bar" aria-label="Camera details">
-          <div class="info-bar-inner">
-            <CameraDetails
-              id="stream-select"
-              camera={camera}
-              stream={stream}
-              view={view}
-              mine={mine}
-              status={status}
-              statusAt={statusAt}
-              observingSince={observingSince}
-              onChange={chooseStream}
-            />
-            {actions()}
-          </div>
-        </section>
-      ) : loading ? (
-        <div class="info-bar" aria-hidden="true">
-          <div class="info-bar-inner">
-            <span class="skeleton line-skeleton" />
-          </div>
-        </div>
-      ) : null}
       {!noRail && (
-        <nav id="camera-rail" class="rail" aria-labelledby="rail-title">
-          <div class="rail-heading">
-            <h2 id="rail-title">Cameras</h2>
-            {!loading && <span class="count">{cameras.length}</span>}
-          </div>
-          {stale && <StaleNotice refresh={list.refresh} titled={!railOpen} />}
+        <CameraPanel
+          open={open}
+          onToggle={toggle}
+          count={loading ? undefined : cameras.length}
+          stale={stale}
+          refresh={list.refresh}
+        >
           {loading ? (
             <div aria-hidden="true">
               {[0, 1, 2].map((row) => (
@@ -394,25 +325,12 @@ export function Live() {
               selected={selected}
               view={view}
               onSelect={choose}
-              titles={!railOpen}
+              titles={!open}
               actions={menu}
               previewFor={playback.previewFor}
             />
           )}
-          {onAddCamera && (
-            <button
-              type="button"
-              class="add-camera"
-              title={railOpen ? undefined : "Add Camera"}
-              onClick={() => onAddCamera()}
-            >
-              <span class="add-camera-icon">
-                <PlusIcon />
-              </span>
-              <span class="add-camera-label">Add Camera</span>
-            </button>
-          )}
-        </nav>
+        </CameraPanel>
       )}
       <dialog
         ref={sheet}
@@ -440,18 +358,8 @@ export function Live() {
               its details live here too. */}
           {sheetOpen && camera && stream && (
             <div class="sheet-stream">
-              <CameraDetails
-                id="sheet-stream-select"
-                camera={camera}
-                stream={stream}
-                view={view}
-                mine={mine}
-                status={status}
-                statusAt={statusAt}
-                observingSince={observingSince}
-                onChange={chooseStream}
-              />
-              {actions()}
+              {details("sheet-stream-select", true)}
+              <div class="info-actions">{actions(false)}</div>
             </div>
           )}
           {sheetOpen && stale && <StaleNotice refresh={list.refresh} />}
@@ -470,126 +378,4 @@ export function Live() {
       <p class="toast" role="status">{notice}</p>
     </div>
   );
-}
-
-// A failed refresh keeps the last list. The collapsed rail shows only the
-// refresh icon, so its tooltip names the problem.
-export function StaleNotice({
-  refresh,
-  titled = false,
-}: {
-  refresh: () => Promise<unknown>;
-  titled?: boolean;
-}) {
-  const [busy, setBusy] = useState(false);
-  return (
-    <Callout
-      tone="warning"
-      class="rail-notice"
-      action={
-        <Button
-          icon={RefreshIcon}
-          title={titled ? "Camera list may be out of date. Refresh" : undefined}
-          disabled={busy}
-          onClick={() => {
-            setBusy(true);
-            void refresh()
-              .catch(() => {})
-              .finally(() => setBusy(false));
-          }}
-        >
-          <span>{busy ? "Refreshing…" : "Refresh"}</span>
-        </Button>
-      }
-    >
-      <p role="status">Camera list may be out of date.</p>
-    </Callout>
-  );
-}
-
-// The camera on screen: its name and status, its viewers once the server
-// reports them, how fresh that is, and the stream choice when there is one.
-function CameraDetails({
-  id,
-  camera,
-  stream,
-  view,
-  mine,
-  status,
-  statusAt,
-  observingSince,
-  onChange,
-}: {
-  id: string;
-  camera: CameraSummary;
-  stream: StreamSummary;
-  view: ViewState;
-  mine: boolean;
-  status: StreamStatus | undefined;
-  statusAt: number | undefined;
-  observingSince: number | undefined;
-  onChange: (stream_id: string) => void;
-}) {
-  // A count observed before this page connected still includes it.
-  const viewers =
-    status?.viewers == null
-      ? undefined
-      : mine
-        ? Math.max(status.viewers, 1)
-        : status.viewers;
-  return (
-    <>
-      <div class="camera-facts">
-        <strong>{camera.name}</strong>
-        {view.label !== stateLabels.unknown && <StatusPill view={view} />}
-        {viewers !== undefined && (
-          <span>
-            {!viewers
-              ? "No one watching"
-              : mine && viewers === 1
-                ? "Only you watching"
-                : `${viewers} watching`}
-          </span>
-        )}
-        <Freshness at={statusAt} since={observingSince} />
-      </div>
-      {camera.streams.length > 1 && (
-        <div class="stream-select">
-          <label for={id}>Stream</label>
-          <select
-            id={id}
-            value={stream.id}
-            onChange={(event) => onChange(event.currentTarget.value)}
-          >
-            {camera.streams.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-    </>
-  );
-}
-
-// How current the status is, timed on this device: server observation times
-// may be skewed against its clock. It warns only once the page has asked for a
-// whole window without an update, so a page shown again does not warn while
-// its first new request runs.
-function Freshness({
-  at,
-  since,
-}: {
-  at: number | undefined;
-  since: number | undefined;
-}) {
-  useTick(at !== undefined || since !== undefined);
-  const now = performance.now();
-  const age = at === undefined ? undefined : now - at;
-  const quiet = since === undefined ? 0 : now - Math.max(at ?? since, since);
-  if (quiet >= STALE_MS)
-    return <span class="stale">No update for {duration(age ?? quiet)}</span>;
-  if (age === undefined) return null;
-  return <span>Updated {age < 3000 ? "just now" : `${duration(age)} ago`}</span>;
 }

@@ -63,7 +63,9 @@ it('opens startup movement recovery for an operator with management disabled',as
   return <><ManagementHost viewer={viewer} refresh={refresh} recovered={async()=>{}} onChange={set}/><App {...viewer} {...props}/></>;
  }
  render(<Bound/>);
- fireEvent.click(await screen.findByRole('button',{name:'Settings'}));
+ // The drawer opens from the camera's menu in the panel.
+ fireEvent.click(await screen.findByRole('button',{name:'Startup camera actions'}));
+ fireEvent.click(await screen.findByRole('menuitem',{name:'Settings'}));
  fireEvent.click(await screen.findByRole('button',{name:'Open movement setup'}));
  expect(await screen.findByText('Temporarily unavailable')).toBeTruthy();
  fireEvent.click(screen.getByRole('button',{name:'Check pan and tilt'}));

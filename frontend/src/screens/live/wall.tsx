@@ -2,7 +2,9 @@ import { CameraGrid } from "../../components/camera-grid";
 import { linkFor, parseLink, resolveSelection } from "../../services/links";
 import { liveQuery, navigate } from "../../shell/router";
 import { stores, useStore } from "../../stores/store";
-import { CatalogMessage, StaleNotice, ViewSwitch } from "./live";
+import { StaleNotice } from "./camera-panel";
+import { CatalogMessage } from "./live";
+import { StatusStrip, ViewSwitch } from "./status-strip";
 
 /**
  * The wall: every camera as a tile with the last frame this page played of
@@ -19,10 +21,7 @@ export function Wall() {
   const last = resolveSelection(cameras, parseLink(liveQuery));
   return (
     <div class="app" data-norail="" data-view="grid">
-      <header class="topbar">
-        <h1 class="view-title">All cameras</h1>
-        {cameras.length > 1 && <ViewSwitch wall />}
-      </header>
+      <StatusStrip heading="All cameras" actions={cameras.length > 1 && <ViewSwitch wall />} />
       <main id="viewer" tabIndex={-1}>
         {stale && <StaleNotice refresh={list.refresh} />}
         {loading && !error ? (
