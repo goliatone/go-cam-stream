@@ -190,6 +190,51 @@ checks production microphone usage text/entitlement selection through mocked
 assembly, preserving the camera-only proof identity. Production builds select
 `CameraApp/entitlements.plist`; no permission grant is requested by packaging.
 
+### Window snapshots
+
+The window redesign's visual QA draws the main window from fixtures, not from
+screenshots of the running app:
+
+```sh
+bash scripts/snapshot-camera-app.sh <out-dir> [--appearance dark|light] [<state-id>…]
+```
+
+`CameraAppTests/Snapshots/main.swift` builds with the app's sources, as the
+native tests do, and writes `<out-dir>/<state-id>.png` for each state of the
+redesign's `qa/window.yaml`: 02a, 02b, 02d, 03b, 03c, 03d and 04, dark unless
+`--appearance light`. Each state drives `CameraModel` over the in-memory
+`SnapshotHelper` with the proposal's sample values: FaceTime HD Camera, macbook
+at `rtsp://192.168.1.20:8554/macbook`, a server at `http://localhost:8081`, live
+for 12:41, a link that 2 of 3 viewers watch and that ends in 47 minutes, and a
+call of 8:12. The clock is fixed at 8:54 PM UTC and a drawn still picture stands
+in for the preview. The window is built as `main.swift` builds it, at the
+reference's size in points, and its frame view, title bar included, is drawn
+offscreen at 1x. The harness never starts the camera service, opens a capture
+device, asks for a permission, loads the call page or needs Screen Recording
+access, and two runs give identical PNGs on the same Mac.
+
+A window draws as the person sees it only while it is key, so the harness shows
+in the Dock and takes focus for the 20 seconds or so it runs. It stops with a
+message if another app keeps taking focus. It hides the title bar's glass
+platters, which can't draw offscreen; their items still draw. The call page is a
+web page and draws black. The accent color, Increase Contrast and Reduce
+Transparency settings change the renders, so compare runs made with the same
+settings. Each run prints a note for what a render can't show as the reference
+does, such as a window smaller than the content's minimum, which keeps the top
+and cuts the bottom.
+
+For a report, render into the scenario's current folder, then run webcap from
+the `macos-redesign` folder of the window spec's support proposals:
+
+```sh
+cd .ctx/specs/macos-redesign-window/support/proposals/macos-redesign
+bash ../../../../../../scripts/snapshot-camera-app.sh artifacts/window/current
+webcap report scenario qa/window.yaml
+```
+
+The report of today's window, before the redesign, is in the spec's
+`support/evidence/ui-qa/baseline/`.
+
 <a id="conversations"></a>
 
 ### Calls

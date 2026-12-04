@@ -413,9 +413,10 @@ struct StatusPillView: View {
     var showsTooltip = true
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
+        // The timeline redraws each second; the time comes from the model's clock.
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
             let pill = model.statusPill
-            let label = pill.label(at: context.date)
+            let label = pill.label(at: model.clock())
             HStack(spacing: 6) {
                 Image(systemName: symbol(pill.tone)).imageScale(.small).foregroundStyle(color(pill.tone))
                 Text(label).font(.callout.weight(.medium)).monospacedDigit().lineLimit(1)

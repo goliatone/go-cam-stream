@@ -66,6 +66,9 @@ final class CameraModel: ObservableObject {
     /// When the stream went live and when the call connected, for elapsed time.
     private(set) var streamingSince: Date?
     private(set) var callConnectedSince: Date?
+    /// The time those count from and the status pill reads. The snapshot
+    /// harness fixes it, so a render always shows the same elapsed time.
+    var clock: () -> Date = Date.init
     private var applyRequested = false
     private var applyWaiters: [(Bool) -> Void] = []
     private var devicesStale = false
@@ -1659,9 +1662,9 @@ final class CameraModel: ObservableObject {
         }
         syncPreview()
         let live = capture.phase == .streaming
-        if live != (streamingSince != nil) { streamingSince = live ? Date() : nil }
+        if live != (streamingSince != nil) { streamingSince = live ? clock() : nil }
         let connected = conversationActivity?.phase == .connected
-        if connected != (callConnectedSince != nil) { callConnectedSince = connected ? Date() : nil }
+        if connected != (callConnectedSince != nil) { callConnectedSince = connected ? clock() : nil }
         sharing.observe(captureLive: live, captureStopped: capture.phase == .stopped || capture.phase == .error)
         flushCaptureReleaseWaiters()
         flushApply()
