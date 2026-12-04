@@ -49,6 +49,8 @@ const managementState = ({
   onReconnect,
   recoveryPending,
   management,
+  openCamera,
+  cameraPage,
   viewpointPicker,
   playerTools,
 }: FixtureProps): ManagementState => ({
@@ -58,6 +60,8 @@ const managementState = ({
   onReconnect,
   recoveryPending,
   management,
+  openCamera,
+  cameraPage,
   viewpointPicker,
   playerTools,
 });

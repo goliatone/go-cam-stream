@@ -170,7 +170,7 @@ export default function PatrolSettings({ camera, client: transport, revision, ca
   }
 
   return <section class="drawer-section" aria-labelledby="settings-patrol">
-    <h3 id="settings-patrol">Patrol</h3>
+    <h2 id="settings-patrol">Patrol</h2>
     {!status && !error && <p role="status">Loading patrol…</p>}
     {error && <Callout tone="danger" role="alert">{managementMessage(error)}</Callout>}
     {status && <div role="status">

@@ -1,0 +1,24 @@
+/* Tabs over a line, the current one in the text colour and underlined. On a
+   narrow screen they scroll sideways rather than wrap. The line is drawn
+   inside the bar, so the current tab's underline covers it. */
+.tabs {
+  display: flex;
+  gap: var(--space-2);
+  overflow-x: auto;
+  background: linear-gradient(to top, var(--line) 1px, transparent 1px);
+}
+.tab {
+  flex: none;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 2px solid transparent;
+  color: var(--text-2);
+  font: 600 var(--fs-body) / var(--lh-body) var(--font);
+  text-decoration: none;
+}
+.tab:hover {
+  color: var(--text);
+}
+.tab[aria-current="page"] {
+  border-bottom-color: var(--text);
+  color: var(--text);
+}

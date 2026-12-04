@@ -35,21 +35,32 @@ export function Shell() {
   useEffect(() => {
     if (entry.title) showPageState(pageTitle(entry.title), null);
   }, [entry]);
-  const shown = useRef(at.name);
+  // Another screen, or another camera's page, is a new screen. A camera page's
+  // tabs are one screen, so focus stays on the tab chosen.
+  const shown = useRef({ view: entry.view, camera: at.camera });
   const moved = useRef(false);
-  if (shown.current !== at.name) {
-    shown.current = at.name;
+  if (shown.current.view !== entry.view || shown.current.camera !== at.camera) {
+    shown.current = { view: entry.view, camera: at.camera };
     moved.current = true;
   }
   useEffect(() => {
-    if (!moved.current) return;
+    const root = outlet.current;
+    if (!moved.current || !root) return;
     document.documentElement.scrollTop = 0;
-    const heading = outlet.current?.querySelector("h1");
-    if (heading) {
-      moved.current = false;
-      heading.tabIndex = -1;
-      heading.focus({ preventScroll: true });
-    }
+    const focus = () => {
+      const heading = root.querySelector("h1");
+      if (heading) {
+        moved.current = false;
+        heading.tabIndex = -1;
+        heading.focus({ preventScroll: true });
+      }
+      return heading;
+    };
+    if (focus()) return;
+    // A screen that loads on its first visit shows its heading once loaded.
+    const wait = new MutationObserver(() => focus() && wait.disconnect());
+    wait.observe(root, { childList: true, subtree: true });
+    return () => wait.disconnect();
   });
 
   // Opens a camera on Live; the one on Live, or last played, keeps its stream.

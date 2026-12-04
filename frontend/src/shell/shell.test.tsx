@@ -65,7 +65,7 @@ describe("screens", () => {
     expect(icon()).toContain("favicon-idle");
     expect(document.activeElement).toBe(heading());
     expect(heading().textContent).toBe("Cameras");
-    await user.click(screen.getByRole("link", { name: "Open Live" }));
+    await user.click(area("Live"));
     expect(document.title).toBe("Room 1 · camstream");
     expect(document.activeElement).toBe(heading());
     expect(heading().textContent).toBe("Room 1");

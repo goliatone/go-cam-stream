@@ -4,6 +4,7 @@ import { useEffect, useState } from "preact/hooks";
 import "../ui/index.css";
 import "../styles.css";
 import { FixtureApp } from "../stores/fixtures";
+import { href, navigate } from "../shell/router";
 import type { ViewerInput } from "../stores/playback";
 import type {
   CameraList,
@@ -14,6 +15,7 @@ import type {
 import type { PlayerControls } from "../components/player";
 import type { PreviewSource } from "../components/tile-preview";
 import type { ManagementActions, ManagementView } from "../components/camera-management";
+import type { ManagementClient } from "../services/management-api";
 import { CameraRecovery } from "../components/camera-recovery";
 import type { CameraSettings, DraftReview, TestResult } from "../services/contracts";
 import samples from "../../../data/api/examples.json";
@@ -252,6 +254,11 @@ const managing = {
   reconnect: undefined,
 } satisfies Record<string, Omit<ManagementView, "storageReady"> | undefined>;
 type Managing = keyof typeof managing;
+// The page's movement, viewpoint and patrol sections ask the server for their
+// settings; here every request waits, so they show how they load.
+const pending = new Proxy({}, { get: () => () => new Promise(() => {}) }) as ManagementClient;
+/** A camera's settings, which show on its page rather than in a dialog. */
+const onPage = (state: Managing) => state === "camera-settings" || state.startsWith("settings-");
 /** A manager may change each listed camera's credentials; a failed source can be reset. */
 const canManage = (list: CameraList, manager: boolean, reset: boolean): CameraList =>
   manager
@@ -300,7 +307,18 @@ function Preview() {
   });
   const [event, setEvent] = useState("No action yet");
   const [attempt, setAttempt] = useState(0);
-  const [manage, setManage] = useState<Managing>("viewer");
+  const [manage, setManaging] = useState<Managing>("viewer");
+  // Room 1's page shows its settings, at Connection for a change; Room 2's
+  // stands in for a server camera, whose settings are read-only.
+  const setManage = (next: Managing) => {
+    setManaging(next);
+    if (onPage(next))
+      navigate(
+        next === "settings-read-only"
+          ? href("camera", "room2")
+          : href(next === "settings-removed" ? "camera" : "camera_connection", "room1"),
+      );
+  };
   const [recovering, setRecovering] = useState<StreamRef>();
   const dialog = managing[manage];
   const back = (what: string) => () => {
@@ -447,8 +465,6 @@ function Preview() {
     manage !== "viewer",
     manage === "reconnect",
   );
-  const watching = selection.camera_id === "room1" && state === "playing";
-  // Room 2 stands in for a server camera, whose settings are read-only.
   const readOnly = manage === "settings-read-only";
   const shown = cameras.cameras.find((camera) => camera.id === (readOnly ? "room2" : "room1"));
   return (
@@ -509,21 +525,31 @@ function Preview() {
               cameraSettings: () => () => setManage("camera-settings"),
               onReconnect: setRecovering,
             })}
-        {...(dialog
+        {...(dialog && !onPage(manage)
           ? {
               management: {
                 view: { storageReady: true, ...dialog },
                 actions: managementActions,
                 mode: manage === "import-camera" ? "import" : "manual",
-                // Room 1 has a second viewer while it plays here.
-                settings: {
-                  camera: shown && (readOnly ? { ...shown, can_update_credentials: false } : shown),
-                  viewers: watching ? 2 : 0,
-                  watching,
-                  state,
-                  stopWatching: () => {
-                    show("stopped");
-                    setEvent("Stop watching callback; no network request");
+              },
+            }
+          : {})}
+        {...(dialog && onPage(manage) && shown
+          ? {
+              openCamera: () => () => () => {},
+              cameraPage: {
+                id: shown.id,
+                sections: {
+                  view: { storageReady: true, ...dialog },
+                  actions: managementActions,
+                  // Two people watch Room 1 while the state plays.
+                  settings: {
+                    camera: readOnly ? { ...shown, can_update_credentials: false } : shown,
+                    viewers: state === "playing" ? 2 : 0,
+                    controls: {
+                      client: pending,
+                      onSaved: async () => setEvent("Saved callback; no refresh"),
+                    },
                   },
                 },
               },

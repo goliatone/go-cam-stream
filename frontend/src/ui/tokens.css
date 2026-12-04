@@ -92,8 +92,6 @@
    120 and Safari 17.4, so its token is set on the backdrop itself. */
 ::backdrop {
   --backdrop: rgb(5 6 7 / 0.5);
-  /* The settings drawer keeps the video beside it in view. */
-  --backdrop-soft: rgb(5 6 7 / 0.2);
 }
 /* The page follows the system's dark setting: neutral graphite with the same
    blue accent. On a dark page a line marks the stage. */

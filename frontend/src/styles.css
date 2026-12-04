@@ -749,6 +749,12 @@ a.camera-choice:hover {
 .screen > .catalog-message {
   margin: var(--gutter) auto;
 }
+/* Screens other than Live scroll with the page, on the page's background:
+   the player's rules for main on a phone stay with Live. */
+.screen > main {
+  position: static;
+  background: none;
+}
 .catalog-message :is(h1, h2) {
   font-size: var(--fs-title);
   font-weight: 500;
@@ -922,7 +928,7 @@ kbd {
 }
 /* An empty live region keeps its place in the accessibility tree, not in the
    layout. */
-.management-dialog :is(.dialog-inner, .drawer-section) > [role="status"]:empty {
+:is(.management-dialog .dialog-inner, .camera-body, .drawer-section) > [role="status"]:empty {
   position: absolute;
 }
 /* The actions stay in view while the dialog scrolls. */
@@ -934,7 +940,7 @@ kbd {
   border-top: 1px solid var(--line);
   background: var(--surface);
 }
-.management-dialog fieldset {
+:is(.management-dialog, .camera-body) fieldset {
   display: grid;
   gap: 16px;
   min-width: 0;
@@ -947,40 +953,38 @@ kbd {
 fieldset > .hint {
   margin-top: -8px;
 }
-.management-dialog :is(.dialog-inner, fieldset, section) > button {
+:is(.management-dialog, .camera-body) :is(.dialog-inner, fieldset, section) > button {
   justify-self: start;
 }
 .management-intro {
   margin-top: -12px;
   color: var(--text-2);
 }
-/* Settings slide in from the right over the page's empty side, under a light
-   backdrop, so the video stays in view. Below 768 px they fill the screen. */
-.drawer {
-  width: min(400px, 100vw);
-  height: var(--vh);
-  max-height: none;
-  margin: 0 0 0 auto;
-  border-width: 0 0 0 1px;
-  border-radius: 0;
-  animation: drawer-in 0.2s ease-out;
+/* The Cameras area's pages: a heading row with the page's main step at its
+   end, then the page in a column. A camera page keeps every tab's sections,
+   showing one tab's. */
+.camera-page {
+  display: grid;
+  /* One column as wide as the page, whatever the tab on show holds. */
+  justify-content: stretch;
+  align-content: start;
+  gap: 16px;
+  max-width: 760px;
+  padding: var(--gutter);
 }
-.drawer::backdrop {
-  background: var(--backdrop-soft);
-}
-.drawer .dialog-inner {
+.page-head {
   display: flex;
-  flex-direction: column;
-  min-height: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
 }
-.drawer .dialog-inner > .dialog-actions {
-  margin-top: auto;
+.page-head > :is(a, button) {
+  margin-left: auto;
 }
-@keyframes drawer-in {
-  from {
-    transform: translateX(32px);
-    opacity: 0;
-  }
+.camera-body,
+.camera-tab:not([hidden]) {
+  display: grid;
+  gap: 16px;
 }
 .drawer-section {
   display: grid;
@@ -988,12 +992,17 @@ fieldset > .hint {
   padding-top: 16px;
   border-top: 1px solid var(--line);
 }
-.drawer-section h3 {
+/* The tabs' line already sets off a tab's first section. */
+.camera-tab > .drawer-section:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.drawer-section h2 {
   margin: 0;
   font-size: var(--fs-heading);
   font-weight: 600;
 }
-/* A field and its button, or a row of buttons, inside a drawer section. */
+/* A field and its button, or a row of buttons, inside a section. */
 .drawer-row {
   display: flex;
   flex-wrap: wrap;
@@ -1049,7 +1058,7 @@ fieldset > .hint {
   display: grid;
   gap: 12px;
 }
-/* The drawer keeps its check, and the preview it needs, until a check starts. */
+/* A page keeps its check, and the preview it needs, until a check starts. */
 .management-preview[hidden] {
   display: none;
 }
