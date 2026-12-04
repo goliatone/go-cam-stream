@@ -1,4 +1,4 @@
-import type { StreamRef, StreamStatus } from "../services/contracts";
+import type { CameraSummary, StreamRef, StreamStatus } from "../services/contracts";
 import type { ViewerAPI } from "../services/api";
 import { PlaybackController, type PlaybackSnapshot } from "../services/playback";
 import { detachVideo, fullscreen, mediaControls, pictureInPicture } from "../services/browser-media";
@@ -7,6 +7,9 @@ import type { PlayerPresentation } from "../components/player";
 import type { PreviewSource } from "../components/tile-preview";
 import type { CatalogStore } from "./catalog";
 import { createStore, type Store } from "./store";
+
+/** A camera with a privacy mode keeps frames only while that mode is off. */
+const keepsFrames = ({ privacy }: CameraSummary) => !privacy || privacy === "off";
 
 /** A playing camera's tile frame is kept this long after it starts, then this often. */
 export const FIRST_FRAME_MS = 2000;
@@ -54,10 +57,11 @@ export function createPlaybackStore(api: ViewerAPI, catalog: CatalogStore): Play
   let live: string | undefined;
   let liveTimer: ReturnType<typeof setTimeout> | undefined;
   let denied = false;
-  // Nothing is kept of a camera that left the list, or once the page unloads.
+  // Nothing is kept of a camera that left the list or keeps no frames, or once
+  // the page unloads.
   const keepFrame = (node: HTMLVideoElement | null) => {
     const camera = mediaCamera;
-    if (node && camera && node.srcObject && node.srcObject === media && cameras().some((item) => item.id === camera))
+    if (node && camera && node.srcObject && node.srcObject === media && cameras().some((item) => item.id === camera && keepsFrames(item)))
       frames.capture(camera, node);
   };
   // The video shows the session's media. The player binds its video once the
@@ -220,12 +224,12 @@ export function createPlaybackStore(api: ViewerAPI, catalog: CatalogStore): Play
 
   // Each frame kept publishes a new state, so thumbnails render again.
   frames.subscribe(publish);
-  // Frames go with the cameras that leave the list, and all of them when
-  // access is denied. A failed refresh keeps them.
+  // Frames go with the cameras that leave the list or turn privacy on, and all
+  // of them when access is denied. A failed refresh keeps them.
   catalog.subscribe(() => {
     const { catalog: list, error } = catalog.get();
     if (error?.code === "access_denied") frames.clear();
-    else if (!error) frames.retain(list.cameras.map((camera) => camera.id));
+    else if (!error) frames.retain(list.cameras.flatMap((camera) => (keepsFrames(camera) ? [camera.id] : [])));
     // Moving depends on the camera's catalog entry.
     if (snapshot) publish();
   });

@@ -101,6 +101,10 @@ func (b *Backend) workerConfig(w *worker, input Input) ([]byte, error) {
 // launch returns ownership even on failure. The caller must stop a returned
 // worker before releasing it; API responsiveness alone never establishes readiness.
 func (b *Backend) launch(ctx context.Context, ingest bool, input Input) (*worker, error) {
+	return b.launchConfigured(ctx, ingest, func(w *worker) ([]byte, error) { return b.workerConfig(w, input) })
+}
+
+func (b *Backend) launchConfigured(ctx context.Context, ingest bool, configuration func(*worker) ([]byte, error)) (*worker, error) {
 	w, err := b.allocate(ingest)
 	if err != nil {
 		return nil, err
@@ -110,7 +114,8 @@ func (b *Backend) launch(ctx context.Context, ingest bool, input Input) (*worker
 		b.free(w)
 		return nil, failure(camstream.CodeBackendUnavailable, err)
 	}
-	body, err := b.workerConfig(w, input)
+	body, err := configuration(w)
+	defer clear(body)
 	if err == nil {
 		err = os.WriteFile(filepath.Join(w.dir, "config.json"), body, 0600)
 	}

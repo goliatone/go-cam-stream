@@ -837,6 +837,42 @@ describe("tile frames", () => {
     expect(host.previewFor!("room2")).toEqual({ kind: "none" });
   });
 
+  it("keeps no frame of a camera while its privacy mode is on", async () => {
+    drawFrames();
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    let host!: ReturnType<typeof useViewer>;
+    function Bound() {
+      host = useViewer(api);
+      return <Shell />;
+    }
+    render(<Bound />);
+    await waitFor(() => expect(control.select).toHaveBeenCalled());
+    const list = (privacy: string) => ({ cameras: [{ ...catalog.cameras[0]!, privacy }, catalog.cameras[1]!] });
+    const refresh = (privacy: string) => {
+      api.list.mockResolvedValueOnce(list(privacy));
+      return act(async () => {
+        await host.refreshCatalog();
+      });
+    };
+    const stopAfterPlaying = () => {
+      const live = { selection: ref, state: "playing" as const, media: {} as MediaStream };
+      act(() => control.changed!(live));
+      picture(document.querySelector("video")!);
+      act(() => control.changed!({ ...live, state: "closed", media: null }));
+    };
+    await refresh("on");
+    stopAfterPlaying();
+    await act(async () => {});
+    expect(host.previewFor!("room1")).toEqual({ kind: "none" });
+    expect(made).toBe(0);
+    // With privacy off the frame is kept, and it goes once privacy is on again.
+    await refresh("off");
+    stopAfterPlaying();
+    await waitFor(() => expect(host.previewFor!("room1")).toMatchObject({ kind: "frame" }));
+    await refresh("on");
+    expect(host.previewFor!("room1")).toEqual({ kind: "none" });
+  });
+
   it("keeps no frame of a camera that left the list, or of a page entering the back-forward cache", async () => {
     drawFrames();
     vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);

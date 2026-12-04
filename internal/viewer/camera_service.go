@@ -16,6 +16,8 @@ import (
 // CameraService adds immutable startup catalog/access policy to the public
 // coordinator. It owns principal bindings, not another media lifecycle engine.
 type CameraService struct {
+	talk                 *TalkService
+	privacy              *PrivacyService
 	core                 *cs.Service
 	clips                *ClipService
 	deviceRecordings     *DeviceRecordingService
@@ -74,6 +76,11 @@ func (s *CameraService) CreateSession(ctx context.Context, camera cs.CameraID, s
 	}
 	if s.privacyBlocked[s.snapshot(ctx).deviceKeys[camera]] {
 		s.mu.Unlock()
+		if s.privacy != nil {
+			// The caller can view this camera. Privacy interrupts its stream
+			// without turning the viewer's credential into an access failure.
+			return api.Session{}, cs.NewError(cs.CodeStreamUnavailable, nil)
+		}
 		return api.Session{}, denied()
 	}
 	if s.updating[camera] {

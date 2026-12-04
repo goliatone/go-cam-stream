@@ -50,7 +50,7 @@ const managementState = ({
   recoveryPending,
   management,
   viewpointPicker,
-  clipTools,
+  playerTools,
 }: FixtureProps): ManagementState => ({
   onAddCamera,
   cameraSettings,
@@ -59,7 +59,7 @@ const managementState = ({
   recoveryPending,
   management,
   viewpointPicker,
-  clipTools,
+  playerTools,
 });
 
 /** Stores that hold the values `props()` gives and report actions to it. */

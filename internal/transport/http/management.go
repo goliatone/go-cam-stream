@@ -17,6 +17,8 @@ import (
 )
 
 type ManagementRoutes struct {
+	Talk             *viewer.TalkService
+	Privacy          *viewer.PrivacyService
 	DeviceRecordings *viewer.DeviceRecordingService
 	Clips            *viewer.ClipService
 	Service          viewer.CameraManagement

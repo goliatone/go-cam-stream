@@ -163,6 +163,13 @@ main:-webkit-full-screen {
 .stage-skeleton {
   width: var(--stage-w);
 }
+.player-talk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
 .video-stage {
   container-type: inline-size;
   position: relative;

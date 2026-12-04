@@ -72,7 +72,7 @@ export function Live() {
   const { viewer } = useStore(playback);
   const { search } = useStore(place);
   const {
-    onAddCamera, cameraSettings, onReconnect, recoveryPending, viewpointPicker, clipTools,
+    onAddCamera, cameraSettings, onReconnect, recoveryPending, viewpointPicker, playerTools,
   } = useStore(manage);
   const [open, toggle] = usePanel();
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -292,8 +292,8 @@ export function Live() {
             onCameras={showCameras}
             {...(others ? { onChooseCamera: showCameras } : {})}
           >
-            {clipTools?.(camera, stream, catalog.revision?.runtime_epoch,
-              status?.state === "playing" && presentation.state === "playing" && !presentation.paused)}
+            {playerTools?.(camera, stream, catalog.revision?.runtime_epoch,
+              status?.state === "playing" && presentation.state === "playing" && !presentation.paused, stale)}
           </Player>
         ) : (
           <div class="catalog-message" role="status">

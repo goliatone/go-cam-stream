@@ -21,7 +21,8 @@ export interface ManagementState {
   /** The open management dialog. */
   management?: ManagementDialogProps | undefined;
   viewpointPicker?: PlayerViewpoints | undefined;
-  clipTools?: ((camera: CameraSummary, stream: StreamSummary, epoch: string | undefined, live: boolean) => ComponentChildren) | undefined;
+  /** Clips and talk under the player; talk waits while the list is stale. */
+  playerTools?: ((camera: CameraSummary, stream: StreamSummary, epoch: string | undefined, live: boolean, stale: boolean) => ComponentChildren) | undefined;
 }
 /** main.tsx starts it empty. */
 export type ManagementStore = Store<ManagementState>;

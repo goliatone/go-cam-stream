@@ -104,6 +104,14 @@ func (s *CameraService) summary(ctx context.Context, id cs.CameraID) (api.Camera
 		return api.CameraSummary{}, false
 	}
 	summary := api.CameraSummary{ID: id, Name: camera.Camera.Name, Streams: []api.StreamSummary{}, CanUpdateCredentials: s.canUpdateCredentials(ctx, id)}
+	if s.privacy != nil {
+		summary.Privacy, summary.CanConfigurePrivacy = s.privacy.catalogStatus(s.snapshot(ctx), id, principal(ctx))
+	}
+	if s.talk != nil {
+		state, login := s.snapshot(ctx), principal(ctx)
+		summary.CanTalk = s.talk.canTalk(state, id, login)
+		summary.CanConfigureSpeaker = s.talk.bindings[id].Check != nil && s.talk.speakerOwner(state, id, login)
+	}
 	if s.deviceRecordings != nil {
 		summary.CanReplayDeviceRecordings = s.deviceRecordings.bindings[id].allowed(s.snapshot(ctx), principal(ctx))
 	}
@@ -223,6 +231,18 @@ func (s *CameraService) Status(ctx context.Context, id cs.CameraID, stream cs.St
 	item, err := s.require(ctx, id, stream, view)
 	if err != nil {
 		return api.StreamStatus{}, err
+	}
+	if s.privacy != nil {
+		s.mu.Lock()
+		private := s.privacyBlocked[s.snapshot(ctx).deviceKeys[id]]
+		s.mu.Unlock()
+		if private {
+			// A browser can detach its last frame immediately on the next
+			// status poll, even if it has not detected transport loss yet.
+			reason := api.PublicError(cs.NewError(cs.CodeStreamUnavailable, nil)).Error
+			reason.Retryable = true
+			return api.StreamStatus{StreamID: stream, State: cs.StateClosed, Error: &reason}, nil
+		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()

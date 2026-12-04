@@ -10,8 +10,8 @@ import (
 
 // A verified driver is bound to its control connection before entering this
 // service. Reading device privacy must work while the media source is down.
-type privacyDriver interface {
-	SetPrivacy(context.Context, bool) error
+type PrivacyDriver interface {
+	WritePrivacy(context.Context, bool) (config.PrivacyPhase, error)
 	ReadPrivacy(context.Context) (config.PrivacyPhase, error)
 }
 
@@ -27,7 +27,7 @@ func (s *CameraService) restorePrivacyFence(snapshot *catalogSnapshot) {
 // resolveDevicePrivacy performs a write followed by readback when desired is
 // set, or a read-only recovery otherwise. The host supplies the durable phase
 // writer for the same verified binding and operation.
-func (s *CameraService) resolveDevicePrivacy(ctx context.Context, id cs.CameraID, desired *bool, driver privacyDriver, persist func(context.Context, config.PrivacyPhase) error) error {
+func (s *CameraService) resolveDevicePrivacy(ctx context.Context, id cs.CameraID, desired *bool, driver PrivacyDriver, persist func(context.Context, config.PrivacyPhase) error) error {
 	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
 	if err := ctx.Err(); err != nil {
@@ -64,11 +64,13 @@ func (s *CameraService) resolveDevicePrivacy(ctx context.Context, id cs.CameraID
 	if !s.ownsPrivacy(s.captureCatalog(ctx), id, key) {
 		return denied()
 	}
-	var writeErr error
+	var phase config.PrivacyPhase
+	var readErr error
 	if desired != nil {
-		writeErr = driver.SetPrivacy(ctx, *desired)
+		phase, readErr = driver.WritePrivacy(ctx, *desired)
+	} else {
+		phase, readErr = driver.ReadPrivacy(ctx)
 	}
-	phase, readErr := driver.ReadPrivacy(ctx)
 	if readErr != nil || phase != config.PrivacyOn && phase != config.PrivacyOff {
 		phase = config.PrivacyUnknown
 	}
@@ -87,9 +89,6 @@ func (s *CameraService) resolveDevicePrivacy(ctx context.Context, id cs.CameraID
 		delete(s.privacyBlocked, key)
 	}
 	if desired != nil && *desired != (phase == config.PrivacyOn) {
-		if writeErr != nil {
-			return safeError(writeErr)
-		}
 		return cs.NewError(cs.CodeConflict, nil)
 	}
 	return nil
@@ -97,6 +96,10 @@ func (s *CameraService) resolveDevicePrivacy(ctx context.Context, id cs.CameraID
 
 func (s *CameraService) ownsPrivacy(ctx context.Context, id cs.CameraID, key config.ControlDeviceKey) bool {
 	state := s.snapshot(ctx)
+	if s.privacy != nil && s.privacy.entries[id] != nil {
+		current, _ := s.privacy.target(state, s.privacy.entries[id])
+		return key != "" && key == current && s.privacy.authorized(state, id, principal(ctx))
+	}
 	return key != "" && state.deviceKeys[id] == key &&
 		!state.ambiguousControls[id] && state.cameras[id].Privacy.Valid() && s.canUpdateCredentials(ctx, id)
 }
@@ -112,8 +115,11 @@ func (s *CameraService) fenceDevicePrivacy(ctx context.Context, id cs.CameraID) 
 	if s.privacyChanging[key] || s.controlEdits[key] {
 		return "", nil, cs.NewError(cs.CodeCameraBusy, nil)
 	}
-	s.privacyBlocked[key] = true
-	s.privacyChanging[key] = true
+	return key, s.fencePrivacyLocked(key), nil
+}
+
+func (s *CameraService) fencePrivacyLocked(key config.ControlDeviceKey) []*deviceWork {
+	s.privacyBlocked[key], s.privacyChanging[key] = true, true
 	var work []*deviceWork
 	for running := range s.activeWork {
 		if running.device == key || running.alternate == key {
@@ -121,7 +127,7 @@ func (s *CameraService) fenceDevicePrivacy(ctx context.Context, id cs.CameraID) 
 			work = append(work, running)
 		}
 	}
-	return key, work, nil
+	return work
 }
 
 func (s *CameraService) drainPrivateDevice(ctx context.Context, key config.ControlDeviceKey, work []*deviceWork) error {

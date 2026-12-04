@@ -279,3 +279,57 @@ to 60 seconds. Camstream transcodes supported video to H.264 MP4 for browser
 replay. Media is temporary and independent of the Camstream clip library.
 List and replay require the explicit archive grant and view access to the
 bound stream. These operations use the camera's read-only LAN interface.
+
+## C260 speaker
+
+`talkback` provisions an optional C260 speaker candidate. The pinned go2rtc
+worker uses the private LAN media port 8800. The `python` interpreter must
+have `pytapo==3.4.43` to verify hardware 1.0 and firmware 1.2.3 Build 260805
+Rel.20715n. The TP-Link owner password stays in the service environment.
+Use the same camera ID, physical ID and private address as the configured
+playback source. The identity digest uses the same format as the archive.
+
+```yaml
+talkback:
+  python: /opt/camstream/tapo-venv/bin/python
+  tapo:
+    - camera_id: room1
+      physical_id: rtsp-room-001
+      stream_id: default
+      address: 192.168.1.42
+      identity: '<64-character SHA-256 digest>'
+      owner_password_ref: env://TAPO_C260_OWNER_PASSWORD
+      talk: [operator@example.test]
+```
+
+After provisioning, a manager checks the candidate, sends a short test signal
+and confirms it before saving. Speaker verification is private state under
+`backend.runtime_dir/speaker-settings`. A speaker grant also requires view
+access to the bound stream. Playback and sharing stay receive-only.
+
+### Tapo C260 privacy mode
+
+`device_privacy` provisions verified local privacy control over TCP 443. Use
+the same pinned device address, identity digest, camera and stream IDs, owner
+password reference, and Python dependency as the corresponding C260 speaker
+or archive binding. The camera account continues to handle RTSP playback.
+
+```yaml
+device_privacy:
+  python: /opt/camstream/tapo-venv/bin/python
+  tapo:
+    - camera_id: room1
+      stream_id: default
+      physical_id: rtsp-room-001
+      address: 192.168.1.42
+      identity: '<64-character SHA-256 digest>'
+      owner_password_ref: env://TAPO_C260_OWNER_PASSWORD
+```
+
+Configure a manager with view access to the bound profile. For a managed camera
+the manager must be its owner. The service initially fences the configured
+camera and its aliases until the camera answers an authenticated privacy read.
+Camstream stores the latest operation under `backend.runtime_dir/device-privacy`.
+It polls ten seconds after each probe ends, with up to twelve seconds for a
+probe. A verified off observation expires after 23 seconds. On an
+inconclusive or expired read, Camstream blocks and drains live work.

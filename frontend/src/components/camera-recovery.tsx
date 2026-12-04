@@ -29,3 +29,4 @@ export function CameraRecovery({ name, busy, unresolved, error, disabled, onConf
 }
 
 export default CameraRecovery;
+export { SourceRecovery } from "../services/source-recovery";

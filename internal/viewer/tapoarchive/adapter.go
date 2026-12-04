@@ -51,6 +51,19 @@ func Bindings(cfg config.DeviceRecordings, resolver viewer.SecretResolver) ([]vi
 	return bindings, nil
 }
 
+// SpeakerCheck uses the same read-only local identity check as the archive.
+func SpeakerCheck(python string, cfg config.TapoSpeaker, resolver viewer.SecretResolver) (func(context.Context) error, error) {
+	ref, err := secrets.ParseReference(cfg.OwnerPassword)
+	if err != nil || ref.Scheme() != "env" || resolver == nil {
+		return nil, cs.NewError(cs.CodeInvalidArgument, nil)
+	}
+	a := &adapter{python: python, address: cfg.Address, identity: cfg.Identity, password: ref, resolver: resolver}
+	return func(ctx context.Context) error {
+		_, err := a.run(ctx, request{Operation: "identify"})
+		return err
+	}, nil
+}
+
 type request struct {
 	Operation string    `json:"operation"`
 	Address   string    `json:"address"`
@@ -63,11 +76,13 @@ type request struct {
 	Limit     int       `json:"limit"`
 	AsOf      int64     `json:"as_of,omitempty"`
 	Before    *[2]int64 `json:"before,omitempty"`
+	Enabled   *bool     `json:"enabled,omitempty"`
 }
 
 type response struct {
-	Error        string `json:"error"`
-	RetrySeconds int    `json:"retry_seconds"`
+	Privacy      config.PrivacyPhase `json:"privacy"`
+	Error        string              `json:"error"`
+	RetrySeconds int                 `json:"retry_seconds"`
 	Recordings   []struct {
 		Start int64 `json:"start"`
 		End   int64 `json:"end"`

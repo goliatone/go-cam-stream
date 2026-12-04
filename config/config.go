@@ -20,6 +20,8 @@ import (
 )
 
 type Config struct {
+	Talkback         Talkback         `koanf:"talkback"`
+	DevicePrivacy    DevicePrivacy    `koanf:"device_privacy"`
 	ClipsEnabled     bool             `koanf:"clips_enabled"`
 	ClipAccess       []ClipAccess     `koanf:"clip_access"`
 	DeviceRecordings DeviceRecordings `koanf:"device_recordings"`
@@ -120,6 +122,12 @@ func ValidLogin(value string) bool {
 }
 
 func (c Config) Validate() error {
+	if err := c.DevicePrivacy.validate(); err != nil {
+		return err
+	}
+	if err := c.Talkback.validate(); err != nil {
+		return err
+	}
 	if err := c.DeviceRecordings.validate(); err != nil {
 		return err
 	}

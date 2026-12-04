@@ -1512,6 +1512,15 @@ describe("camera list upkeep", () => {
         ?.querySelector("h2")?.textContent,
     ).toBe("No cameras yet");
   });
+
+  it("tells the player's tools when the list is stale, so talk can wait", () => {
+    const tools = vi.fn((..._args: unknown[]) => <p>Player tools</p>);
+    const { rerender } = render(<App catalog={catalog} playerTools={tools} />);
+    expect(screen.getByRole("main").textContent).toContain("Player tools");
+    expect(tools.mock.lastCall?.[4]).toBe(false);
+    rerender(<App catalog={catalog} playerTools={tools} catalogStale />);
+    expect(tools.mock.lastCall?.[4]).toBe(true);
+  });
 });
 
 describe("camera actions", () => {
