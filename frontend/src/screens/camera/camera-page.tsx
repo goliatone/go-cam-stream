@@ -1,0 +1,104 @@
+import { useEffect, useRef } from "preact/hooks";
+import { CameraAbout, CameraStatus, cameraTabs, tabLabels, type CameraTab } from "../../components/camera-tabs";
+import { useOptional } from "../../components/lazy-management";
+import { linkFor } from "../../services/links";
+import { pageTitle, showPageState } from "../../services/page-meta";
+import type { CameraScreenProps } from "../../shell/lazy-screen";
+import { href, place } from "../../shell/router";
+import { stores, useStore } from "../../stores/store";
+import { statusFor } from "../../stores/status";
+import { buttonClass } from "../../ui/button";
+import { Callout } from "../../ui/callout";
+import { StatusPill } from "../../ui/status-pill";
+import { Tabs } from "../../ui/tabs";
+import { NotAvailable } from "./not-available";
+
+const loadSections = () => import("../../components/camera-sections").then((module) => ({ default: module.default }));
+
+/**
+ * A camera's page: its name and status above its tabs, each tab at its own
+ * address. For those who can change the camera the tabs hold the Settings
+ * drawer's sections, which load on the first visit; anyone else reads what
+ * the camera list already tells them. A camera outside that list shows the
+ * not-available view, as it does once removed while its page is open.
+ */
+export default function CameraPage({ notice }: CameraScreenProps) {
+  const { name, camera: id } = useStore(place);
+  const { catalog, loading } = useStore(stores.catalog);
+  const { viewer } = useStore(stores.playback);
+  const { openCamera, cameraPage } = useStore(stores.management);
+  const camera = loading ? undefined : catalog.cameras.find((item) => item.id === id);
+  const page = camera && cameraPage?.id === camera.id ? cameraPage : undefined;
+  const sections = page?.sections;
+  const tabs = camera ? cameraTabs(camera, sections?.view) : [];
+  // An address for a tab the camera does not have shows Overview.
+  const tab = tabs.includes(name as CameraTab) ? (name as CameraTab) : "camera";
+  const open = camera && openCamera?.(camera);
+  const { Content: Sections, failed } = useOptional(loadSections, Boolean(open));
+  const seen = useRef(false);
+  if (camera) seen.current = true;
+
+  useEffect(() => open?.(), [camera?.id, Boolean(open)]);
+  useEffect(() => {
+    showPageState(
+      pageTitle(camera?.name ?? (loading ? "Cameras" : "Camera not available"), camera && tabLabels[tab]),
+      null,
+    );
+  }, [camera?.name, tab, loading]);
+
+  if (loading)
+    return (
+      <main id="viewer" class="camera-page" tabIndex={-1} aria-busy="true">
+        <h1>
+          <span class="skeleton title-skeleton" aria-hidden="true" />
+          <span class="sr-only">Camera</span>
+        </h1>
+      </main>
+    );
+  if (!camera) return <NotAvailable focus={seen.current} />;
+  const { badge, shown } = statusFor(camera, viewer);
+  const held = page?.held && catalog.cameras.find((item) => item.id === page.held);
+  const retry = location.pathname + location.search;
+  return (
+    <main id="viewer" class="camera-page" tabIndex={-1}>
+      <div class="page-head">
+        <h1 class="view-title">{camera.name}</h1>
+        {shown && <StatusPill view={badge} />}
+        {camera.streams.length > 0 && (
+          <a class={buttonClass("primary")} href={linkFor(camera)}>
+            Watch
+          </a>
+        )}
+      </div>
+      {notice}
+      {tabs.length > 1 && (
+        <Tabs
+          label="Camera"
+          tabs={tabs.map((item) => ({ href: href(item, camera.id), label: tabLabels[item], current: item === tab }))}
+        />
+      )}
+      {sections && Sections ? (
+        <Sections key={camera.id} tab={tab} statusLabel={badge.label} {...sections} />
+      ) : open && !failed && !page?.held ? (
+        <p class="sr-only" role="status">
+          Loading the camera’s settings…
+        </p>
+      ) : (
+        <>
+          {failed && (
+            <Callout tone="danger" role="alert" action={<a class={buttonClass()} href={retry} target="_self">Try again</a>}>
+              Couldn’t load this camera’s settings.
+            </Callout>
+          )}
+          {held && (
+            <Callout tone="warning" action={<a class={buttonClass()} href={href("camera", held.id)}>Open {held.name}</a>}>
+              {`A change to ${held.name} is still open. Finish or cancel it before changing this camera.`}
+            </Callout>
+          )}
+          <CameraStatus label={badge.label} />
+          <CameraAbout camera={camera} />
+        </>
+      )}
+    </main>
+  );
+}

@@ -13,20 +13,24 @@ export function parseLink(search: string): Partial<StreamRef> {
   };
 }
 
-/** Relative link to a view. The stream is omitted when it is the camera's first. */
+/** A camera's address on Live. The stream is omitted when it is the camera's first. */
 export function linkFor(camera: CameraSummary, streamId?: string) {
   const query = new URLSearchParams({ camera: camera.id });
   if (streamId && camera.streams[0]?.id !== streamId)
     query.set("stream", streamId);
-  return `?${query.toString()}`;
+  return `/live?${query}`;
 }
 
-/** `href` with its view parameters taken from `link`; other parameters and the hash stay. */
+/**
+ * `href` at the path and view of `link`, an address on Live; other parameters
+ * and the hash stay.
+ */
 export function withView(href: string, link: string) {
   const url = new URL(href);
-  const view = new URLSearchParams(link);
+  const view = new URL(link, href);
+  url.pathname = view.pathname;
   for (const key of ["camera", "stream"]) {
-    const value = view.get(key);
+    const value = view.searchParams.get(key);
     if (value) url.searchParams.set(key, value);
     else url.searchParams.delete(key);
   }

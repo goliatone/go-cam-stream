@@ -157,7 +157,7 @@ export default function SpeakerSettingsPanel({ camera, client, disabled, onSaved
 
   const available = settings?.state === "needs_check" || settings?.state === "verified";
   return <section class="drawer-section" aria-labelledby="settings-speaker">
-    <h3 id="settings-speaker">Speaker</h3>
+    <h2 id="settings-speaker">Speaker</h2>
     {settings && <p role="status">{labels[settings.state]}</p>}
     {busy && <p role="status">{{ read: "Loading speaker settings…", check: "Checking the speaker…", tone: "Playing a short tone…", save: "Saving speaker settings…", disable: "Disabling the speaker…" }[busy]}</p>}
     {error && <Callout tone="warning" role="alert">{error}</Callout>}

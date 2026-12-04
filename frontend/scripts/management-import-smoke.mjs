@@ -10,7 +10,7 @@ try{
  if(!catalog.cameras.length)throw Error('Expected persisted camera catalog');
  const click=name=>page.getByRole('button',{name,exact:true}).click();
  const files=()=>page.locator('.drop-zone input[type=file]');
- const open=async()=>{await click('Add Camera');await page.getByRole('radio',{name:'Camstream Mac app',exact:true}).check();await files().setInputFiles(yaml);await page.getByText(/· connection$/).waitFor()};
+ const open=async()=>{await click('Add camera');await page.getByRole('radio',{name:'Camstream Mac app',exact:true}).check();await files().setInputFiles(yaml);await page.getByText(/· connection$/).waitFor()};
  // Intercept the response, not the upload: request replay omits Chromium's files.
  const cdp=await page.context().newCDPSession(page);let responses=0,status;
  await cdp.send('Fetch.enable',{patterns:[{urlPattern:'*/api/camera-drafts/import',requestStage:'Response'}]});

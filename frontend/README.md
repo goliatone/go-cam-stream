@@ -1,26 +1,28 @@
 # Camera viewer
 
-The Preact/TypeScript viewer at `/` uses the published [HTTP contract](../data/api/README.md)
+The Preact/TypeScript viewer uses the published [HTTP contract](../data/api/README.md)
 and T07 API for catalog, status, WebRTC negotiation and owned-session release.
 It starts muted and offers Play when autoplay is denied or live video is paused.
 Fullscreen covers the viewer, video and controls, where the browser supports
 element fullscreen, and stays on when cameras switch; picture in picture uses
 detected browser APIs. See [browser behavior](../docs/browser-client-compatibility.md).
 
-The page puts the video first. A 56 px top bar names the camera, and the camera
-rail collapses to icons, starting that way below 1024 px until someone opens or
-collapses it; the browser then keeps that choice in local storage. The 16:9 stage takes
-the largest size that fits the window, so desktop views do not scroll. On a phone
-in portrait the player stays pinned while the camera details and camera list
-scroll beneath it. On a touch screen in landscape it fills the screen, and its
+The page puts the video first. A strip above it names the camera and gives its
+status, how many people watch it for those who can manage cameras, and how fresh
+that is, then Single and Wall and a link to the camera's page. The camera panel
+beside it collapses to icons, starting that way below 1024 px until someone opens
+or collapses it; the browser then keeps that choice in local storage. The 16:9
+stage takes the largest size that fits the window, so desktop views do not
+scroll. On a phone in portrait the strip scrolls away and the player stays pinned
+while the camera list scrolls beneath it. On a touch screen in landscape it fills the screen, and its
 **Cameras** button opens a sheet with the camera list and the camera's details; a
 zoomed or short desktop window keeps the regular layout and scrolls instead.
 Controls sit over the video and fade after 3 seconds of playback; moving the
 pointer, a tap or keyboard focus brings them back. **Stop** ends this page's
 session and frees its viewer slot, also while a view is still connecting, and
 Play starts a new one.
-Press <kbd>?</kbd> for keyboard shortcuts. Loading shows a skeleton of the same
-layout.
+On Live and the wall, press <kbd>?</kbd> for keyboard shortcuts. Loading shows a
+skeleton of the same layout.
 
 When the connection drops, the last frame stays in view under a compact
 **Reconnecting** badge that counts down its 15-second recovery window. If it does
@@ -54,30 +56,36 @@ focus shows its key. Each row's ⋯ menu offers **Copy link** and, where they
 apply, **Settings** and **Reconnect**; the arrow keys, Home and End move through
 it and Esc closes it.
 
-With two or more cameras, the top bar switches between **One camera**, the player
-above, and **All cameras**, a grid of tiles; <kbd>G</kbd> switches too. The page
-starts with one camera and keeps the choice until it reloads. Each tile shows the
-camera's name and status as its rail row does, over the last frame this page
+With two or more cameras, the strip's **Single** and **Wall** switch between Live
+and the wall, a tile for each camera; <kbd>G</kbd> switches too. Each tile shows
+the camera's name and status as its row in the camera panel does, over the last frame this page
 played of it and how long ago that was ("Seen 2 min ago"), or over the
 placeholder with the camera icon and its number key. A frame is captured two
 seconds after a camera starts playing, every 15
 seconds while it plays and when playback leaves it, at most 480 px wide. Frames
 stay in the page's memory: they are never stored or sent, a reload starts without
-them, and a camera that leaves the list loses its frame. Opening the grid keeps
-the playing camera's frame and ends this page's session, so the grid holds no
-viewer slot. Choosing a tile, a rail row or a number key opens that camera with
-one camera on screen and plays it. The grid runs from one column on a phone to as
-many as fit on a wide screen; on a phone the app's mark stands in for its name in
-the top bar.
+them, and a camera that leaves the list loses its frame. Leaving Live, for the
+wall or any other screen, keeps the playing camera's frame and ends this page's
+session, so only Live holds a viewer slot. Choosing a tile, a camera row or a
+number key opens that camera on Live and plays it. The wall runs from one column
+on a phone to as many as fit on a wide screen.
 
-Each view has an address: `?camera=<id>&stream=<id>`, with the stream omitted for a
-camera's first stream. Opening it selects that view when the catalog lists it.
-Otherwise an unknown stream falls back to the camera's first stream, and an
-unknown camera to the first playable camera, without an error. A plain click on a
-camera switches in place and updates only these parameters without adding
-history; Back across the page's own fragment entries keeps the address on the
-view shown. A modified or middle click opens that camera in a new tab, which
-connects only to that camera. The tab title and icon show the camera and its state.
+Each screen has an address. `/live` plays one camera, chosen by
+`?camera=<id>&stream=<id>` with the stream omitted for a camera's first stream;
+`/live/wall` is the wall; `/cameras` lists the cameras; and `/cameras/<id>` is a
+camera's page, with its other tabs at `/cameras/<id>/connection` and
+`/cameras/<id>/pan-tilt`. `/` opens `/live` with the same query, so saved links
+keep working. Opening, reloading or opening an address in a new tab shows the
+same screen, and Back and Forward move between screens and between the cameras
+chosen on Live. On Live an unknown stream falls back to the camera's first
+stream, and an unknown camera to the first playable camera, without an error.
+Links are real links: a plain click changes the screen without reloading the
+page, and a modified or middle click opens a new tab, which connects only to the
+camera it shows. The tab title and icon show the camera and its state on Live,
+and the screen's name, or the camera's name and tab, elsewhere. The rail, or the
+bottom tabs on a phone, offers Live, **Cameras** and, for those who can manage
+cameras, **Add camera**. Cameras lists every camera with its status, each a link
+to its page.
 
 ## Run locally
 
@@ -99,6 +107,16 @@ production page and API at the same origin; the production Go handler now embeds
 For a presentation-only preview, open `/preview.html`. It uses labeled synthetic
 inputs and callbacks, never live media or operator requests. The preview and test
 fixtures are excluded from `npm run build` output.
+
+The preview's State list also holds the web redesign proposal's screens, by their
+IDs in the proposal's `screens.json`. They show the proposal's sample
+installation: six cameras seen by a manager at 18:41 on 14 November 2026, with the
+page's clocks held at that time while a screen shows. The screens built so far
+show through the app at their routes; the rest are listed under Later phases with
+the spec that builds them. `/preview.html?scenario=<id>` opens a state or a screen
+without the preview's bar, so a capture needs no clicks, and a screen not built
+yet opens a page naming its spec. The preview keeps its own address while the app
+moves between routes, so a reload opens the same state again.
 
 The separate `/prototype.html` entry explores a proposed player UI using a local
 simulator and canvas-generated video. Start `npm run dev` without an API origin,
@@ -202,10 +220,11 @@ Each state is captured at three sizes, in light and in dark:
 - a 375×812 phone's whole page;
 - a 667×330 phone held sideways.
 
-The shortcuts dialog and the collapsed rail are captured too, the camera grid at
-the desktop and phone sizes, and the camera sheet at all three sizes. That makes
-140 views of each version, in about a minute for both. The preview's own bar is
-hidden, so the app fills each size.
+The shortcuts dialog and the collapsed rail are captured too, the wall at the
+desktop and phone sizes, and the camera sheet at all three sizes. The proposal's
+screens that the app builds are states like any other; those listed under Later
+phases are skipped. That makes 170 views of each version. The preview's own bar
+is hidden, so the app fills each size.
 
 The project's Vite serves both versions with the working tree's dependencies; the
 script notes when the ref's lock file differs. A local Chrome or Chromium captures
@@ -242,9 +261,10 @@ exactly.
 
 ## Ownership and recovery
 
-`useViewer` owns one `PlaybackController` per page. It receives filtered catalog
-entries, selects only published profiles, gathers a complete receive-only offer,
-and attaches the returned answer to that page's peer. Browser media events,
+The playback store (`src/stores/playback.ts`) owns one `PlaybackController` per
+page. It receives filtered catalog entries from the catalog store
+(`src/stores/catalog.ts`), selects only published profiles, gathers a complete
+receive-only offer, and attaches the returned answer to that page's peer. Browser media events,
 not catalog state or successful signaling, establish playing state.
 
 Switching immediately detaches local media. A serialized cleanup/create chain
@@ -356,47 +376,62 @@ other viewers of that source; **Reconnect camera** starts the reset. It remains
 available with management disabled when reconnect grants remain. **Try again**
 only retries this page's session.
 
-A camera's **Settings**, beside the camera details or in its ⋯ menu, opens in a
-drawer beside the video, or fills the screen below 768 px; an authorized
-duplicate-address error offers the same. For a dashboard-added camera, **Name**
-renames it with **Save name**: other pages show the new name on their next
-refresh, and playback goes on. **Connection** changes its address, its sign-in or
-both. Leave the username blank to keep the saved one; with a new address, a
+A camera's page names it and its status, with **Watch** to play it on Live. The
+strip's link and **Settings** in a camera's ⋯ menu open it; an authorized
+duplicate-address error offers the same. For those who can manage cameras, and
+anyone who can set up or use a camera's movement, the page's tabs hold the
+camera's settings; anyone else sees only the status and streams the camera list
+already gives. A camera that is not in the list, whether it never existed, was
+removed or isn't shared, shows **Camera not available** with a link to Cameras.
+**Overview** gives the camera's status, with **Reconnect** when its source needs
+it, the speaker's settings where the camera has one, About with its streams and
+media, and **Remove camera**. A tab keeps what was typed while another is shown.
+For a dashboard-added camera, the **Connection** tab renames it with **Save
+name**: other pages show the new name on their next refresh, and playback goes
+on. Its Connection section changes the camera's address, its sign-in or both. Leave the username blank to keep the saved one; with a new address, a
 blank password keeps the saved password too, and a camera that connects without
 a sign-in keeps doing so when both are blank. **Check and save** checks the
 connection with the new settings and applies them to the existing camera once
-the check passes; **Watch now** then plays the camera.
+the check passes; **Watch now** then plays the camera, and **Done** returns to
+its settings.
 
 The server refuses a new address or sign-in while anyone watches the camera, from
-any browser. Connection says how many do and offers **Stop watching here** while
-this page plays it; once no one watches, **Check and save** is available. When
-others watch, **Stop everyone’s playback…** asks first, then stops playback in
+any browser. The page plays nothing itself; Connection says how many watch and
+asks the server again every 4 seconds, and once no one watches, **Check and
+save** is available. While anyone watches, **Stop everyone’s playback…** asks
+first, then stops playback in
 every browser and checks and saves. That playback stays stopped until the change
 is saved or canceled, and a page that tries to play meanwhile is told the camera
 is busy. **Remove camera** asks first too: the camera leaves every camera list and
 its saved address and sign-in are deleted, and while people watch it, **Stop
 playback and remove** ends their playback as well. A page showing a removed
 camera moves to the next one and says why. A rename or removal whose reply was
-lost is checked again, also after a reload, and the drawer reopens to say how it
-ended. Connection shows the camera's state, with **Reconnect** when its source
-needs it, and About lists its streams and media. Cameras configured by the server
-use the [service’s private environment](../config/README.md#mixed-setup).
+lost is checked again, also after a reload, and the camera's page reopens to say
+how it ended; a removed camera's page says it is not available. Cameras
+configured by the server use the [service’s private
+environment](../config/README.md#mixed-setup).
 
-For an RTSP camera with a local ONVIF control service, open **Settings → Pan
-and tilt → Open movement setup**. Check the control connection, choose a
+For an RTSP camera with a local ONVIF control service, open the camera's **Pan &
+tilt** tab and **Open movement setup**. Check the control connection, choose a
 direction and select **Test move**. Confirm that the camera moved as expected
-and stopped, then save. Use **Reverse left and right** when the horizontal
-test moves in the opposite direction. A matching live stream appears in the
-drawer during the test. Saved settings enable the directional controls for
-authorized viewers. Startup-configured movement is read-only in the drawer.
+and stopped, then save; the page plays no video, so watch the camera on Live in
+another tab or on the camera itself. Use **Reverse left and right** when the
+horizontal test moves in the opposite direction. Saved settings enable the
+directional controls for authorized viewers. Startup-configured movement is
+read-only on the page. Pan & tilt also holds the camera's viewpoints and patrol.
 
 Select **Take snapshot** in the player toolbar to download a full-resolution
 JPEG from the selected live feed. The browser downloads it while playback
 continues.
 
-`npm run build` enforces gzip budgets from the manifest: 23,200 bytes for the
-initial JavaScript dependency closure, 17,400 for separately loaded management,
-and 7,700 for all CSS. Total JavaScript and SVG sizes are reported separately.
+`npm run build` enforces gzip budgets from the manifest: 24,600 bytes for the
+initial JavaScript dependency closure, 17,400 for separately loaded management
+and for each screen loaded on its first visit (Cameras, and a camera's page with
+its settings), and 7,700 for all CSS. Total JavaScript and SVG sizes are reported separately.
+The build also fails if Vite's preload helper reaches it: the
+`plain-dynamic-imports` plugin in `vite.config.ts` replaces the helper, which
+would add about 620 bytes to the first load, and stops matching if a Vite or
+Rolldown upgrade renames the helper's module.
 The management smoke drivers under `scripts/` require an explicitly isolated host,
 an unsaved RTSP source and a locally installed browser driver; they never start
 camera capture or store screenshots. Safari is also checked with its native

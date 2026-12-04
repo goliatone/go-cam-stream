@@ -8,13 +8,14 @@ import {
   within,
 } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { App } from "../app";
-import {
-  AVAILABILITY_MS,
-  FIRST_FRAME_MS,
-  FRAME_EVERY_MS,
-  useViewer,
-} from "./use-viewer";
+import { useEffect, useState } from "preact/hooks";
+import { openRoute } from "../shell/router";
+import { Shell } from "../shell/shell";
+import { AVAILABILITY_MS, createCatalogStore } from "./catalog";
+import type { ManagementState } from "./management";
+import { createPlaybackStore, FIRST_FRAME_MS, FRAME_EVERY_MS } from "./playback";
+import { createStore, provideStores, useStore } from "./store";
+import type { ViewerAPI } from "../services/api";
 import { FramePreviews } from "../services/frame-previews";
 import type { PlaybackSnapshot } from "../services/playback";
 import type { CameraList } from "../services/contracts";
@@ -55,8 +56,26 @@ const api = {
   create: vi.fn(),
   close: vi.fn(),
 };
+// The page's stores as main.tsx creates them, started while the component is
+// mounted, and what the tests read of them.
+function useViewer(api: ViewerAPI) {
+  const [stores] = useState(() => {
+    // As main.tsx, which reads the address before the first render.
+    openRoute();
+    const catalog = createCatalogStore(api);
+    return { catalog, playback: createPlaybackStore(api, catalog), management: createStore<ManagementState>({}) };
+  });
+  provideStores(stores);
+  useEffect(() => {
+    const stops = [stores.catalog.start(), stores.playback.start()];
+    return () => stops.forEach((stop) => stop());
+  }, []);
+  const { catalog } = useStore(stores.catalog);
+  return { catalog, refreshCatalog: stores.catalog.refresh, previewFor: stores.playback.previewFor };
+}
 function Live() {
-  return <App {...useViewer(api)} />;
+  useViewer(api);
+  return <Shell />;
 }
 const ref = { camera_id: "room1", stream_id: "default" };
 function snapshot(
@@ -447,7 +466,7 @@ describe("camera availability", () => {
 });
 
 describe("addresses and paused video", () => {
-  it("opens the linked camera without connecting to the first one", async () => {
+  it("opens a saved link at Live without connecting to the first camera, and Back returns to it", async () => {
     history.replaceState(null, "", "/?camera=room2");
     vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
     render(<Live />);
@@ -456,10 +475,17 @@ describe("addresses and paused video", () => {
       expect(control.select).toHaveBeenLastCalledWith(room2, expect.anything()),
     );
     expect(control.select).not.toHaveBeenCalledWith(ref, expect.anything());
-    expect(location.search).toBe("?camera=room2");
+    expect(location.pathname + location.search).toBe("/live?camera=room2");
+    // Each camera chosen adds a history entry.
+    const entries = history.length;
     fireEvent.click(screen.getByRole("link", { name: /Room 1/ }));
     await waitFor(() => expect(location.search).toBe("?camera=room1"));
-    expect(history.length).toBe(1);
+    expect(history.length).toBe(entries + 1);
+    history.back();
+    await waitFor(() =>
+      expect(control.select).toHaveBeenLastCalledWith(room2, expect.anything()),
+    );
+    expect(location.search).toBe("?camera=room2");
   });
 
   it("shows Paused and offers Play when live video pauses", async () => {
@@ -590,7 +616,7 @@ describe("addresses and paused video", () => {
     expect(control.playing).toHaveBeenCalledOnce();
   });
 
-  it("keeps other address parts and restores the view's address on Back", async () => {
+  it("keeps other address parts, and plays the camera of an older entry on Back", async () => {
     history.replaceState(null, "", "/?camera=room1&lang=en#viewer");
     vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
     render(<Live />);
@@ -602,9 +628,12 @@ describe("addresses and paused video", () => {
     expect(location.hash).toBe("#viewer");
     // Back reaches an older same-document entry that still names Room 1, as
     // after following the skip link.
-    history.replaceState(null, "", "/?camera=room1");
+    history.replaceState(null, "", "/live?camera=room1&lang=en");
     fireEvent(window, new PopStateEvent("popstate"));
-    expect(location.search).toBe("?camera=room2");
+    await waitFor(() =>
+      expect(control.select).toHaveBeenLastCalledWith(ref, expect.anything()),
+    );
+    expect(location.search).toBe("?camera=room1&lang=en");
   });
 
   it("switches cameras even when the browser refuses an address update", async () => {
@@ -613,9 +642,11 @@ describe("addresses and paused video", () => {
     await waitFor(() =>
       expect(control.select).toHaveBeenCalledWith(ref, expect.anything()),
     );
-    vi.spyOn(history, "replaceState").mockImplementation(() => {
+    const refuse = () => {
       throw new DOMException("Too many calls", "SecurityError");
-    });
+    };
+    vi.spyOn(history, "replaceState").mockImplementation(refuse);
+    vi.spyOn(history, "pushState").mockImplementation(refuse);
     fireEvent.click(screen.getByRole("link", { name: /Room 2/ }));
     await waitFor(() =>
       expect(control.select).toHaveBeenLastCalledWith(
@@ -675,7 +706,7 @@ it("fences older lists behind Save and preserves the selected video on membershi
  const rev=(generation:number)=>({runtime_epoch:"epoch",generation});
  api.list.mockResolvedValue({...catalog,revision:rev(1)});
  let host!:ReturnType<typeof useViewer>;
- function Bound(){host=useViewer(api);return <App {...host}/>}
+ function Bound(){host=useViewer(api);return <Shell/>}
  render(<Bound/>);await waitFor(()=>expect(control.select).toHaveBeenCalled());act(()=>control.changed!(snapshot("playing")));
  const video=document.querySelector("video"),selectionCalls=control.select.mock.calls.length;
  let old!:(list:CameraList)=>void;
@@ -745,15 +776,15 @@ describe("tile frames", () => {
     }
   });
 
-  it("stops playback for the grid and shows the frame it kept on the camera's tile", async () => {
+  it("stops playback for the wall and shows the frame it kept on the camera's tile", async () => {
     drawFrames();
     vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
     render(<Live />);
     await waitFor(() => expect(control.select).toHaveBeenCalledWith(ref, { audio: true, video: true }));
     act(() => control.changed!(snapshot("playing")));
     const video = picture(document.querySelector("video")!);
-    fireEvent.click(screen.getByRole("button", { name: "All cameras" }));
-    // The grid plays nothing, so the page holds no viewer slot.
+    fireEvent.click(screen.getByRole("link", { name: "Wall" }));
+    // The wall plays nothing, so the page holds no viewer slot.
     await waitFor(() => expect(control.select.mock.lastCall?.[0]).toBeUndefined());
     expect(video.srcObject).toBeNull();
     expect(document.querySelector("video")).toBeNull();
@@ -761,7 +792,7 @@ describe("tile frames", () => {
     const room1 = await within(tiles).findByRole("link", { name: /^Room 1.*Seen just now$/ });
     expect(room1.querySelector("img")?.getAttribute("src")).toBe("data:image/jpeg;base64,frame-1");
     expect(within(tiles).getByRole("link", { name: /Room 2/ }).querySelector("img")).toBeNull();
-    // Choosing the other tile plays it in Focus view.
+    // Choosing the other tile plays it on Live.
     fireEvent.click(within(tiles).getByRole("link", { name: /Room 2/ }));
     await waitFor(() =>
       expect(control.select).toHaveBeenLastCalledWith(
@@ -778,7 +809,7 @@ describe("tile frames", () => {
     let host!: ReturnType<typeof useViewer>;
     function Bound() {
       host = useViewer(api);
-      return <App {...host} />;
+      return <Shell />;
     }
     render(<Bound />);
     await waitFor(() => expect(control.select).toHaveBeenCalled());
@@ -806,13 +837,49 @@ describe("tile frames", () => {
     expect(host.previewFor!("room2")).toEqual({ kind: "none" });
   });
 
+  it("keeps no frame of a camera while its privacy mode is on", async () => {
+    drawFrames();
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    let host!: ReturnType<typeof useViewer>;
+    function Bound() {
+      host = useViewer(api);
+      return <Shell />;
+    }
+    render(<Bound />);
+    await waitFor(() => expect(control.select).toHaveBeenCalled());
+    const list = (privacy: string) => ({ cameras: [{ ...catalog.cameras[0]!, privacy }, catalog.cameras[1]!] });
+    const refresh = (privacy: string) => {
+      api.list.mockResolvedValueOnce(list(privacy));
+      return act(async () => {
+        await host.refreshCatalog();
+      });
+    };
+    const stopAfterPlaying = () => {
+      const live = { selection: ref, state: "playing" as const, media: {} as MediaStream };
+      act(() => control.changed!(live));
+      picture(document.querySelector("video")!);
+      act(() => control.changed!({ ...live, state: "closed", media: null }));
+    };
+    await refresh("on");
+    stopAfterPlaying();
+    await act(async () => {});
+    expect(host.previewFor!("room1")).toEqual({ kind: "none" });
+    expect(made).toBe(0);
+    // With privacy off the frame is kept, and it goes once privacy is on again.
+    await refresh("off");
+    stopAfterPlaying();
+    await waitFor(() => expect(host.previewFor!("room1")).toMatchObject({ kind: "frame" }));
+    await refresh("on");
+    expect(host.previewFor!("room1")).toEqual({ kind: "none" });
+  });
+
   it("keeps no frame of a camera that left the list, or of a page entering the back-forward cache", async () => {
     drawFrames();
     vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
     let host!: ReturnType<typeof useViewer>;
     function Bound() {
       host = useViewer(api);
-      return <App {...host} />;
+      return <Shell />;
     }
     render(<Bound />);
     await waitFor(() => expect(control.select).toHaveBeenCalledWith(ref, { audio: true, video: true }));

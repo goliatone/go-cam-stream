@@ -139,6 +139,41 @@ A camera's `availability` summarizes the profiles the principal may view, from t
 
 Success collections are `[]`, never `null`. `viewers: null` and `observed_at: null` mean unknown; observed zero is distinct. Status errors use the safe `ErrorBody`, not raw backend text. Unknown/denied resources must not reveal catalog or session ownership; T07 must normalize those responses consistently. Unauthenticated or invalid-principal requests return 403 without a login redirect. Errors use `ErrorResponse` and `ErrorStatus`; a canceled transport may have no response at all. Cleanup failure returns `cleanup_incomplete` (503), retains reservations and is never a successful 204. A repeat DELETE is successful only when no owned resources remain; process-local bookkeeping alone cannot establish that.
 
+## Web app routes
+
+`web_routes.json` lists the web app's addresses and `web_routes.go` embeds it.
+The Go web handler (`data.Web`) and the frontend router read the same table,
+so neither can add an address the other does not know.
+
+| Name | Path |
+| --- | --- |
+| `live` | `/live` |
+| `wall` | `/live/wall` |
+| `cameras` | `/cameras` |
+| `camera` | `/cameras/{camera_id}` |
+| `camera_connection` | `/cameras/{camera_id}/connection` |
+| `camera_pan_tilt` | `/cameras/{camera_id}/pan-tilt` |
+
+`data.Web` answers GET and HEAD at `/` and at each address with the embedded
+`index.html` and the same headers: `no-store`, `nosniff`, `no-referrer` and
+the viewer's policy. Other methods get 405 with `Allow: GET, HEAD`, as at `/`.
+`api.AppRoute` matches `r.URL.EscapedPath()` segment by segment, and
+`{camera_id}` accepts any value `config.ValidID` accepts. It never reads the
+catalog, so the answer is the same whether the camera exists or the requester
+may see it; the page resolves the ID against the requester's catalog. A
+trailing slash, an extra segment, an encoded slash or percent sign and every
+other path reach the next handler as before. The app replaces `/` with
+`/live` in the browser, keeping the query, so saved `/?camera=&stream=` links
+keep working.
+
+`data.Web` refuses to start with a table that fails `api.ValidateWebRoutes`.
+Names are unique snake_case words. Paths are lowercase kebab-case literals
+with at most one `{camera_id}` after a literal first segment, end without a
+slash and never start with a segment another handler owns: `api`, `admin`,
+`assets`, `s`, `share-api`, `share-assets`, `r`, `conversation-api`,
+`conversation-assets`, `healthz` or `readyz`. No address may match two
+routes. Each web-redesign phase adds its addresses to the table.
+
 ## Negotiation and lifecycle
 
 MVP uses one complete SDP offer/answer exchange per session, with ICE gathering complete before POST. Offer type is `offer`, answer type `answer`, playback protocol `webrtc`. Audio/video media in viewer offers uses `recvonly`; the T03 backend parses and rejects malformed/non-viewer SDP before allocating workers. The request envelope limits SDP to 64 KiB; the backend validates the actual SDP. No trickle-ICE or WebSocket signaling endpoint is required by the proven path. Media candidates may contain approved reachable media addresses; no camera credentials, upstream URLs or management listeners may escape in SDP.

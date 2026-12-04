@@ -58,6 +58,7 @@ a {
   color: inherit;
 }
 main:focus,
+h1:focus,
 .player:focus {
   outline: none;
 }
@@ -74,10 +75,12 @@ main:focus,
   color: var(--text-2);
 }
 
-/* Shell: a 56 px top bar, a camera rail and a stage sized to the viewport. */
+/* Live: the camera panel beside a strip and a stage sized to the viewport.
+   The wall and messages leave out the panel. */
 .app {
   --rail-w: var(--rail);
-  /* The 1 px spare keeps rounding from overflowing an exact fit. */
+  /* The strip may wrap to a second line, and the 1 px spare keeps rounding
+     from overflowing an exact fit. */
   --stage-w: min(
     100%,
     calc(
@@ -87,8 +90,8 @@ main:focus,
   );
   display: grid;
   grid-template-columns: var(--rail-w) minmax(0, 1fr);
-  grid-template-rows: var(--topbar) auto auto minmax(0, 1fr);
-  grid-template-areas: "top top" "rail main" "rail info" "rail rest";
+  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-areas: "rail top" "rail main" "rail rest";
   height: var(--vh);
   /* Fits without scrolling; a zoomed or short window scrolls instead of
      clipping the stream details. */
@@ -99,69 +102,45 @@ main:focus,
 }
 .app[data-norail] {
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "top" "main" "info" "rest";
+  grid-template-areas: "top" "main" "rest";
 }
 .topbar {
   grid-area: top;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px 16px;
   min-width: 0;
-  height: var(--topbar);
-  padding: 0 max(12px, env(safe-area-inset-right)) 0
-    max(12px, env(safe-area-inset-left));
+  min-height: var(--topbar);
+  padding: 6px max(var(--gutter), env(safe-area-inset-right)) 6px
+    max(var(--gutter), env(safe-area-inset-left));
   background: var(--panel);
   border-bottom: 1px solid var(--line);
-}
-.brand {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  text-decoration: none;
-  font-size: var(--fs-title);
-  font-weight: 700;
-  letter-spacing: -0.5px;
-}
-/* The app icon carries its own tile, so the mark needs no background. */
-.brand-mark {
-  display: block;
-  flex: none;
-  width: 32px;
-  height: 32px;
-}
-.topbar-divider {
-  flex: none;
-  width: 1px;
-  height: 24px;
-  background: var(--line);
 }
 .view-title {
   min-width: 0;
   overflow: hidden;
-  font-size: var(--fs-heading);
+  font-size: var(--fs-title);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.shortcuts-button {
-  margin-left: auto;
-}
-/* The view switch: one camera, or all of them. It ends the bar, before the
-   shortcuts button. */
+/* Single and Wall end the bar, as links styled as a segmented control. */
 .view-switch {
-  display: flex;
   flex: none;
-  gap: 2px;
   margin-left: auto;
 }
-.view-switch + .shortcuts-button {
-  margin-left: 0;
+.view-switch a {
+  grid-auto-flow: column;
+  gap: 6px;
+  border-radius: var(--radius-sm);
+  text-decoration: none;
 }
-.view-switch [aria-pressed="true"] {
-  color: var(--accent);
-  background: var(--accent-soft);
+.view-switch [aria-current] {
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-weight: 600;
 }
 main {
   grid-area: main;
@@ -518,23 +497,8 @@ main:-webkit-full-screen {
   }
 }
 
-/* The camera on screen, under the stage: its facts, the stream choice when
-   there is one, and Reconnect and Settings in fixed slots at the end. */
-.info-bar {
-  grid-area: info;
-  display: flex;
-  justify-content: center;
-  min-width: 0;
-  padding: 10px var(--gutter) 0;
-}
-.info-bar-inner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 24px;
-  width: var(--stage-w);
-  min-height: calc(var(--info) - 10px);
-}
+/* The camera on screen, in the strip: its facts, the stream choice when there
+   is one, and its actions at the end. */
 .camera-facts {
   display: flex;
   flex-wrap: wrap;
@@ -604,7 +568,7 @@ select {
 .rail-heading {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 8px;
   padding: 0 8px 8px;
 }
 .rail-heading h2 {
@@ -613,6 +577,7 @@ select {
   color: var(--text-2);
 }
 .count {
+  margin-left: auto;
   padding: 1px 8px;
   border-radius: 5px;
   background: var(--raised);
@@ -643,16 +608,6 @@ a.camera-choice:hover {
 .camera-choice[aria-current="page"] {
   background: var(--accent-soft);
 }
-.camera-choice[aria-current="page"]::before {
-  content: "";
-  position: absolute;
-  top: 10px;
-  bottom: 10px;
-  left: 0;
-  width: 3px;
-  border-radius: 2px;
-  background: var(--accent);
-}
 .camera-choice[aria-disabled="true"] {
   color: var(--text-3);
 }
@@ -674,13 +629,14 @@ a.camera-choice:hover {
   border-radius: 50%;
   background: var(--panel);
 }
-/* The 1–9 shortcut shows beside a row under the pointer or keyboard focus. */
+/* The 1–9 shortcut shows beside the current row, and beside a row under the
+   pointer or keyboard focus. */
 .camera-key {
   margin-left: auto;
   color: var(--text-2);
   opacity: 0;
 }
-.camera-choice:is(:hover, :focus-visible) .camera-key {
+.camera-choice:is(:hover, :focus-visible, [aria-current]) .camera-key {
   opacity: 1;
 }
 /* Each row's ⋯ menu sits over the end of its link. */
@@ -734,36 +690,6 @@ a.camera-choice:hover {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-/* Add Camera ends the list as a row of its own, so the collapsed rail keeps
-   its tile in line with the camera icons. */
-.add-camera {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 56px;
-  margin-top: 2px;
-  padding: 8px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--accent);
-  font-size: var(--fs-body);
-  font-weight: 600;
-  text-align: left;
-}
-.add-camera:hover {
-  background: var(--sunken);
-}
-.add-camera-icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border: 1px dashed var(--line-strong);
-  border-radius: 8px;
-}
 /* The last list stays in view while refreshes fail, under a warning. */
 .rail-notice {
   margin-bottom: 8px;
@@ -774,10 +700,10 @@ a.camera-choice:hover {
 }
 /* Collapsed rail: icons only; names stay available to assistive technology. */
 @media (min-width: 768px) {
-  [data-rail="collapsed"] .rail :is(.camera-choice, .add-camera, .rail-notice) {
+  [data-rail="collapsed"] .rail :is(.camera-choice, .rail-heading, .rail-notice) {
     justify-content: center;
   }
-  [data-rail="collapsed"] .rail :is(.camera-label, .rail-heading h2, .add-camera-label, .rail-notice p, .rail-notice span) {
+  [data-rail="collapsed"] .rail :is(.camera-label, .rail-heading h2, .rail-notice p, .rail-notice span) {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -820,7 +746,16 @@ a.camera-choice:hover {
   background: var(--surface);
   text-align: center;
 }
-.catalog-message h2 {
+.screen > .catalog-message {
+  margin: var(--gutter) auto;
+}
+/* Screens other than Live scroll with the page, on the page's background:
+   the player's rules for main on a phone stay with Live. */
+.screen > main {
+  position: static;
+  background: none;
+}
+.catalog-message :is(h1, h2) {
   font-size: var(--fs-title);
   font-weight: 500;
 }
@@ -850,10 +785,6 @@ a.camera-choice:hover {
 .title-skeleton {
   width: 120px;
   height: 18px;
-}
-.line-skeleton {
-  width: 40%;
-  height: 14px;
 }
 .row-skeleton {
   display: flex;
@@ -997,7 +928,7 @@ kbd {
 }
 /* An empty live region keeps its place in the accessibility tree, not in the
    layout. */
-.management-dialog :is(.dialog-inner, .drawer-section) > [role="status"]:empty {
+:is(.management-dialog .dialog-inner, .camera-body, .drawer-section) > [role="status"]:empty {
   position: absolute;
 }
 /* The actions stay in view while the dialog scrolls. */
@@ -1009,7 +940,7 @@ kbd {
   border-top: 1px solid var(--line);
   background: var(--surface);
 }
-.management-dialog fieldset {
+:is(.management-dialog, .camera-body) fieldset {
   display: grid;
   gap: 16px;
   min-width: 0;
@@ -1022,40 +953,38 @@ kbd {
 fieldset > .hint {
   margin-top: -8px;
 }
-.management-dialog :is(.dialog-inner, fieldset, section) > button {
+:is(.management-dialog, .camera-body) :is(.dialog-inner, fieldset, section) > button {
   justify-self: start;
 }
 .management-intro {
   margin-top: -12px;
   color: var(--text-2);
 }
-/* Settings slide in from the right over the page's empty side, under a light
-   backdrop, so the video stays in view. Below 768 px they fill the screen. */
-.drawer {
-  width: min(400px, 100vw);
-  height: var(--vh);
-  max-height: none;
-  margin: 0 0 0 auto;
-  border-width: 0 0 0 1px;
-  border-radius: 0;
-  animation: drawer-in 0.2s ease-out;
+/* The Cameras area's pages: a heading row with the page's main step at its
+   end, then the page in a column. A camera page keeps every tab's sections,
+   showing one tab's. */
+.camera-page {
+  display: grid;
+  /* One column as wide as the page, whatever the tab on show holds. */
+  justify-content: stretch;
+  align-content: start;
+  gap: 16px;
+  max-width: 760px;
+  padding: var(--gutter);
 }
-.drawer::backdrop {
-  background: var(--backdrop-soft);
-}
-.drawer .dialog-inner {
+.page-head {
   display: flex;
-  flex-direction: column;
-  min-height: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
 }
-.drawer .dialog-inner > .dialog-actions {
-  margin-top: auto;
+.page-head > :is(a, button) {
+  margin-left: auto;
 }
-@keyframes drawer-in {
-  from {
-    transform: translateX(32px);
-    opacity: 0;
-  }
+.camera-body,
+.camera-tab:not([hidden]) {
+  display: grid;
+  gap: 16px;
 }
 .drawer-section {
   display: grid;
@@ -1063,12 +992,17 @@ fieldset > .hint {
   padding-top: 16px;
   border-top: 1px solid var(--line);
 }
-.drawer-section h3 {
+/* The tabs' line already sets off a tab's first section. */
+.camera-tab > .drawer-section:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.drawer-section h2 {
   margin: 0;
   font-size: var(--fs-heading);
   font-weight: 600;
 }
-/* A field and its button, or a row of buttons, inside a drawer section. */
+/* A field and its button, or a row of buttons, inside a section. */
 .drawer-row {
   display: flex;
   flex-wrap: wrap;
@@ -1124,7 +1058,7 @@ fieldset > .hint {
   display: grid;
   gap: 12px;
 }
-/* The drawer keeps its check, and the preview it needs, until a check starts. */
+/* A page keeps its check, and the preview it needs, until a check starts. */
 .management-preview[hidden] {
   display: none;
 }
@@ -1228,6 +1162,9 @@ fieldset > .hint {
 /* Grid view: every camera as a tile, from one column on phones to as many as
    fit on wide screens. */
 [data-view="grid"] main {
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
   padding-bottom: var(--gutter);
 }
 .camera-grid {
@@ -1290,24 +1227,30 @@ a.grid-tile:hover {
     min-height: var(--vh);
     overflow: visible;
   }
+  /* The strip scrolls away; the player stays. Without a player, as on the
+     wall, the strip stays instead, keeping the switch in reach. The camera's
+     page shows as its icon, still named for screen readers. */
   .topbar {
+    padding-top: max(6px, env(safe-area-inset-top));
+  }
+  [data-norail] .topbar {
     position: sticky;
     top: 0;
     z-index: 20;
-    height: calc(var(--topbar) + env(safe-area-inset-top));
-    padding-top: env(safe-area-inset-top);
   }
-  .rail-toggle,
-  .shortcuts-button {
+  .topbar a.btn {
+    width: var(--control-h);
+    padding: 0;
+  }
+  .topbar a.btn span {
     display: none;
   }
-  /* The view switch takes the wordmark's room; the mark still names the app. */
-  .has-views .brand-name {
+  .rail-toggle {
     display: none;
   }
   main {
     position: sticky;
-    top: calc(var(--topbar) + env(safe-area-inset-top));
+    top: env(safe-area-inset-top);
     z-index: 15;
     padding: 0;
     background: var(--stage);
@@ -1320,15 +1263,6 @@ a.grid-tile:hover {
   .stage-skeleton {
     border-radius: 0;
   }
-  .info-bar {
-    padding: 8px var(--gutter);
-    border-bottom: 1px solid var(--line);
-    background: var(--surface);
-  }
-  .info-bar-inner {
-    width: 100%;
-    min-height: 0;
-  }
   .rail {
     overflow: visible;
     padding: 12px max(8px, env(safe-area-inset-right))
@@ -1336,7 +1270,7 @@ a.grid-tile:hover {
     border-right: 0;
     background: none;
   }
-  .app:is([data-norail], [data-view="grid"]) main {
+  .app[data-norail] main {
     position: static;
     padding: var(--gutter);
     background: none;
@@ -1373,6 +1307,12 @@ a.grid-tile:hover {
     height: var(--vh);
     overflow: hidden;
   }
+  .shell:has(.app:not([data-norail])) {
+    padding: 0;
+  }
+  .shell:has(.app:not([data-norail])) .nav {
+    display: none;
+  }
   /* The camera name stays the page heading for screen readers. */
   .app:not([data-norail]) .topbar {
     position: absolute;
@@ -1382,10 +1322,7 @@ a.grid-tile:hover {
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .app:not([data-norail]) .topbar :is(a, button) {
-    display: none;
-  }
-  .info-bar,
+  .app:not([data-norail]) .topbar > :not(h1),
   .rail {
     display: none;
   }
@@ -1424,10 +1361,10 @@ a.grid-tile:hover {
   .player-toolbar {
     padding-bottom: max(8px, env(safe-area-inset-bottom));
   }
-  .app:is([data-norail], [data-view="grid"]) {
+  .app[data-norail] {
     overflow: auto;
   }
-  .app:is([data-norail], [data-view="grid"]) main {
+  .app[data-norail] main {
     position: static;
     padding: 16px;
     background: none;

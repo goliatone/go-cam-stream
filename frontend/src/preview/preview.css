@@ -35,3 +35,12 @@
     max-width: 200px;
   }
 }
+
+/* A proposal screen a later spec builds, opened with ?scenario=. */
+.preview-later {
+  padding: 48px 24px;
+}
+.preview-later h1 {
+  margin: 0 0 8px;
+  font-size: 20px;
+}

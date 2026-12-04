@@ -5,8 +5,7 @@ import type { SetupPreset } from "../services/management-storage";
 import { openDialog } from "../services/shortcuts";
 import { ConnectionCheck } from "./connection-check";
 import { CloseIcon } from "./icon";
-import { lazyDialog } from "./lazy-management";
-import type { CameraSettingsContext } from "./settings-drawer";
+import type { CameraSettingsContext } from "./camera-sections";
 import { Button } from "../ui/button";
 import { Callout } from "../ui/callout";
 import { Checkbox, Segmented } from "../ui/choice";
@@ -30,7 +29,7 @@ export interface ManagementView {
   checkingSave?: boolean;
   canAbandon?: boolean;
   canRetrySave?: boolean;
-  /** The saved camera the settings drawer shows. */
+  /** The saved camera whose page shows its settings, and what a link to it asked for. */
   credentialTarget?: { id: string; name?: string | undefined; movement?: boolean; remove?: boolean } | undefined;
   /** That camera's saved name and address, for the manager who added it. */
   settings?: CameraSettings | undefined;
@@ -64,19 +63,12 @@ export interface ManagementActions {
 export type ManagementMode = "manual" | SetupPreset | "import";
 export interface ManagementDialogProps { view: ManagementView; actions: ManagementActions; mode?: ManagementMode | undefined; settings?: CameraSettingsContext | undefined }
 export { managementMessage } from "../services/management-copy";
+// A camera page's sections take it from here, so both stay in this chunk.
+export { ConnectionCheck };
 
-const LazySettings = lazyDialog<ManagementDialogProps>(
-  () => import("./settings-drawer").then(module => ({default: module.SettingsDrawer})),
-  props => props.actions.close(),
-);
-
-export function isCameraSettings(view: ManagementView) {
-  return Boolean(view.credentialTarget || view.draft?.credential_update || view.saved?.credentials_updated);
-}
-
-/** A saved camera's settings open the drawer; anything else, Add Camera. */
+/** The management dialog is Add Camera; a saved camera's settings are on its page. */
 export default function CameraManagement(props: ManagementDialogProps) {
-  return isCameraSettings(props.view) ? <LazySettings {...props} /> : <AddCameraDialog {...props} />;
+  return <AddCameraDialog {...props} />;
 }
 
 export function AddCameraDialog({ view, actions, mode: initialMode = "manual" }: ManagementDialogProps) {

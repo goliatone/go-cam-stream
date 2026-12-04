@@ -123,7 +123,7 @@ export default function ViewpointSettings({ camera, client: transport, revision,
 
   if (unavailableViewpoints(error) || list && !list.can_manage) return null;
   return <section ref={section} tabIndex={-1} class="drawer-section" aria-labelledby="settings-viewpoints">
-    <h3 id="settings-viewpoints">Viewpoints</h3>
+    <h2 id="settings-viewpoints">Viewpoints</h2>
     <p role="status">{busy || message || (loading ? "Loading viewpoints…" : "")}</p>
     {/* Keys keep each note's own element, and the focus in it, as others come and go. */}
     {failure && <Callout key="failure" tone="danger" role="alert">{failure}</Callout>}

@@ -1,17 +1,30 @@
 import { render } from "preact";
-import { useState } from "preact/hooks";
-import { useOptional } from "./components/lazy-management";
-import { App, type AppProps } from "./app";
-import { useViewer, viewerAPI } from "./hooks/use-viewer";
+// The shared components' styles, then the layout's; the shell's own follow
+// with its module.
 import "./ui/index.css";
 import "./styles.css";
+import { useOptional } from "./components/lazy-management";
+import { APIClient } from "./services/api";
+import { openRoute } from "./shell/router";
+import { Shell } from "./shell/shell";
+import { createCatalogStore } from "./stores/catalog";
+import type { ManagementState } from "./stores/management";
+import { createPlaybackStore } from "./stores/playback";
+import { createStore, provideStores } from "./stores/store";
 
 const loadManagement = () => import("./hooks/use-management");
+const api = new APIClient();
+const catalog = createCatalogStore(api);
+const playback = createPlaybackStore(api, catalog);
+provideStores({ catalog, playback, management: createStore<ManagementState>({}) });
+// The stores live as long as the page.
+catalog.start();
+playback.start();
+// `/` and saved links without a route open Live before the first render.
+openRoute();
 
-function LiveViewer() {
-  const props=useViewer(viewerAPI);
-  const [management,setManagementProps]=useState<Partial<AppProps>>({});
+function Page() {
   const { Content: Management } = useOptional(loadManagement);
-  return <><App {...props} {...management}/>{Management&&<Management viewer={props} refresh={props.refreshCatalog} recovered={props.onRecovered} onChange={setManagementProps}/>}</>;
+  return <><Shell />{Management && <Management />}</>;
 }
-render(<LiveViewer />, document.getElementById("app")!);
+render(<Page />, document.getElementById("app")!);

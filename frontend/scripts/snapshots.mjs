@@ -57,13 +57,13 @@ const SIZES = [
 
 /** Views reached with a click after their state is shown: a selector or a button's text. */
 const EXTRAS = [
-  { size: "desktop", scenario: "playing", name: "dialog", click: ".shortcuts-button" },
+  { size: "desktop", scenario: "playing", name: "dialog", click: ".nav-help" },
   { size: "desktop", scenario: "playing", name: "rail-collapsed", click: ".rail-toggle" },
   { size: "desktop", scenario: "busy", name: "sheet", click: "Choose another camera" },
   { size: "phone", scenario: "busy", name: "sheet", click: "Choose another camera" },
   { size: "landscape", scenario: "playing", name: "sheet", click: ".overlay-cameras" },
-  { size: "desktop", scenario: "playing", name: "grid", click: ".view-switch button:last-child" },
-  { size: "phone", scenario: "playing", name: "grid", click: ".view-switch button:last-child" },
+  { size: "desktop", scenario: "playing", name: "grid", click: ".view-switch a:last-child" },
+  { size: "phone", scenario: "playing", name: "grid", click: ".view-switch a:last-child" },
 ];
 
 /** What the preview needs from outside its folder: the API examples it imports. */
@@ -169,7 +169,10 @@ const SETTLE = `(async () => {
   }
 })()`;
 
-const SCENARIOS = `[...document.getElementById("scenario").options].map((option) => option.value)`;
+// A state a later spec builds is listed but cannot be chosen.
+const SCENARIOS = `[...document.getElementById("scenario").options]
+  .filter((option) => !option.disabled)
+  .map((option) => option.value)`;
 
 /** Chooses a state in the preview's select; false when the preview has no such state. */
 const choose = (scenario) => `(() => {
