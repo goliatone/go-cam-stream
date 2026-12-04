@@ -100,15 +100,19 @@ let snapshotStates: [SnapshotState] = [
         scene.permissions.audio = "not_determined"
         try await scene.launch()
     }, expect: { model in
-        if case .needsAccess = model.stage { return status(model) == "Setup needed" && showsDimmedBar(model) }
+        // The stage's one fix.
+        if case .needsAccess(let feedback) = model.stage {
+            return feedback.actions == [.allowCamera] && status(model) == "Setup needed" && showsDimmedBar(model)
+        }
         return false
     }),
     SnapshotState(id: "03c-small-needs-attention", size: smallestWindow, details: false, prepare: { scene in
         try await scene.launch()
         try await scene.loseService()
     }, expect: { model in
-        if case .serviceDown = model.stage {
-            return model.canRetryHelper && status(model) == "Needs attention" && showsDimmedBar(model)
+        if case .serviceDown(let feedback) = model.stage {
+            return feedback.actions == [.retryHelper] && model.canRetryHelper && status(model) == "Needs attention" &&
+                showsDimmedBar(model)
         }
         return false
     }),
@@ -118,8 +122,9 @@ let snapshotStates: [SnapshotState] = [
         try await scene.goLive(for: 3600 + 2 * 60 + 9)
     }, expect: { model in
         model.capture.phase == .streaming && elapsed(model, since: model.streamingSince) == 3729 &&
-            model.banner?.source == .call && model.banner?.problem == true && status(model) == "Live for 1:02:09" &&
-            showsLiveBar(model, sharing: false)
+            model.banner?.source == .call && model.banner?.problem == true &&
+            model.banner?.title == "Guests can't reach this Mac" && model.banner?.dismissible == true &&
+            status(model) == "Live for 1:02:09" && showsLiveBar(model, sharing: false)
     }),
     SnapshotState(id: "04-call", size: mainWindow,
                   note: "The call page is a web page that the harness doesn't load, so its area draws black.",

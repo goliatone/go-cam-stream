@@ -90,8 +90,9 @@ struct StatusLine: Equatable {
     }
 }
 
-/// The console's one message slot. Camera and service problems draw on the
-/// stage instead, beside their fix; call problems bring their fixes here.
+/// The notice over the top of the picture: one at a time, problems first.
+/// Camera and service problems draw on the stage instead, with their fix;
+/// call problems bring their fixes here.
 struct ConsoleBanner: Equatable {
     enum Source: Equatable { case camera, sharing, call }
     let source: Source
@@ -104,6 +105,9 @@ struct ConsoleBanner: Equatable {
     /// A condition that clears by itself, such as an unreachable guest link,
     /// stays until it does.
     var dismissible = true
+
+    /// What VoiceOver says when the notice appears.
+    var announcement: String { title.map { $0 + ". " + text } ?? text }
 }
 
 extension CameraModel {
@@ -123,6 +127,16 @@ extension CameraModel {
         case .stopped:
             if let feedback = cameraAccessFeedback { return .needsAccess(feedback) }
             return .off(webcam: webcamName, name: shownConfig.path)
+        }
+    }
+
+    /// A problem that stops the camera, which the stage shows with its fix
+    /// and VoiceOver announces. Camera access is set up, not a failure, so
+    /// the stage shows it without an announcement.
+    var stageProblem: Feedback? {
+        switch stage {
+        case .serviceDown(let feedback), .problem(let feedback): return feedback
+        default: return nil
         }
     }
 

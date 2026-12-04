@@ -78,17 +78,19 @@ Denial leaves video-only use available by turning microphone audio off. Choose
 so a returning user goes live in one click. While Start is unavailable, a line
 under the control bar names the step that blocks it, for example an invalid
 port, with a link to the Settings pane that fixes it, and VoiceOver reads the
-same reason as the button's hint. A stream problem appears on
-the stage with the actions that apply: **Allow Camera**, **Open Camera
-Settings**, **Try Again** or **Choose Webcam…**. Permission advice appears only
-while access is not allowed. Webcams and microphones that are connected or
-removed show up in Settings without a refresh; while the camera is live the lists
-wait until it stops. Results and problems share one banner above the stage,
-problems first, and × dismisses it. If the helper stops, the app offers only
-**Quit Camstream Camera**; reopen it to continue. The window opens at 1,120 ×
-600 pt and narrows to 680 × 476 pt, where the stage and the control bar fit
-with the details panel closed. Opening the panel in a narrower window widens
-the window to make room for it.
+same reason as the button's hint. A stream problem appears on the stage with its
+fix: **Allow Camera**, **Open Camera Settings**, **Try Again** or **Choose
+Webcam…**, and a second action, when there is one, as a link under it.
+Permission advice appears only while access is not allowed. Webcams and
+microphones that are connected or removed show up in Settings without a refresh;
+while the camera is live the lists wait until it stops. Results, and problems
+that leave the stream running, show as one notice over the top of the picture,
+problems first, with at most two actions, and × dismisses it. While a notice
+shows, the **LIVE** and watching badges move to the picture's bottom corners. If
+the helper stops, the app offers only **Quit Camstream Camera**; reopen it to
+continue. The window opens at 1,120 × 600 pt and narrows to 680 × 476 pt, where
+the stage and the control bar fit with the details panel closed. Opening the
+panel in a narrower window widens the window to make room for it.
 
 The menu-bar icon, its popover and menu, its tooltip and the window's status
 line share one status summary: the camera stream, any share link (public or
@@ -313,7 +315,7 @@ joins without devices. An ended, expired or invalid link says so, stops offering
 Join and asks for a new invitation. A guest whose call ends is told to ask the
 host for a new invitation. A browser guest who leaves can **Rejoin** while the
 host keeps the call open. A host whose call stops starts a new one from the
-app's banner with **Start New Call**. While hosting in the browser, the stage
+notice over the stage with **Start New Call**. While hosting in the browser, the stage
 shows the room state and the details panel offers **Copy Invitation**. If the call
 ends while the browser may still hold the camera and microphone, the window and
 the menu-bar popover ask you to close the call tab; choose **Browser Tab Closed**
@@ -335,7 +337,7 @@ the helper to confirm cleanup first and never stops a live stream. The stream er
 on the stage until **Start Camera** succeeds or settings apply.
 
 During startup the stage shows which call check is running. Call problems show
-in the banner above the stage with their fixes. Free a conflicting port,
+in the notice over the stage with their fixes. Free a conflicting port,
 then choose **Try Again**. For a public link failure, check the tunnel or choose
 **Test on This Mac** and open the resulting invitation in a browser on this Mac.
 You can also start a local test from **Settings → Calls → Test on This Mac**. **Show Settings Folder**

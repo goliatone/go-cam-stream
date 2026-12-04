@@ -1,17 +1,23 @@
 import SwiftUI
 
-/// The camera at 16:9 with one overlay per state, a problem's fixes under it,
-/// and the control bar, whose Start or Stop Camera is the window's one
-/// prominent button. A call takes the stage while it opens, runs or ends,
-/// with its own controls under it in place of the control bar.
+/// The camera at 16:9 with one overlay per state, and the control bar, whose
+/// Start or Stop Camera is the window's one prominent button. A problem that
+/// stops the camera draws on the stage with its fix, and a notice floats over
+/// the top of the picture. A call takes the stage while it opens, runs or
+/// ends, with its own controls under it in place of the control bar.
+/// `CameraView` announces problems and notices as they appear.
 struct StageView: View {
     @ObservedObject var model: CameraModel
     @ObservedObject var preview: PreviewController
 
     var body: some View {
         let state = model.stage
+        let notice = model.banner
         VStack(spacing: 12) {
-            screen(state)
+            screen(state, notice: notice != nil)
+                .overlay(alignment: .top) {
+                    if let notice { NoticeView(notice: notice, model: model).padding(10) }
+                }
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(Self.isCall(state) ? "Call" : "Camera")
@@ -19,11 +25,12 @@ struct StageView: View {
                 .frame(maxWidth: .infinity)
                 // The stage takes the column's height first; the controls keep theirs.
                 .layoutPriority(1)
-            actions(for: state)
-            if !Self.isCall(state) { ControlBar(model: model, sharing: model.sharing) }
+            if case .call(let call) = state {
+                HStack(alignment: .center, spacing: 10) { callControls(call) }.controlSize(.large)
+            } else {
+                ControlBar(model: model, sharing: model.sharing)
+            }
         }
-        .onAppear { announce(Self.announced(state)) }
-        .onChange(of: Self.announced(state)) { _, new in announce(new) }
     }
 
     private static func isCall(_ state: StageState) -> Bool {
@@ -31,27 +38,13 @@ struct StageView: View {
         return false
     }
 
-    /// Failures are announced, as the recovery cards were; other states show
-    /// in the status line, and `CameraView` announces each change.
-    private static func announced(_ state: StageState) -> Feedback? {
-        switch state {
-        case .serviceDown(let feedback), .problem(let feedback): return feedback
-        default: return nil
-        }
-    }
-
-    private func announce(_ feedback: Feedback?) {
-        guard let feedback else { return }
-        AccessibilityNotification.Announcement(feedback.announcement).post()
-    }
-
-    @ViewBuilder private func screen(_ state: StageState) -> some View {
+    @ViewBuilder private func screen(_ state: StageState, notice: Bool) -> some View {
         if case .call(.page) = state, let surface = model.conversationSurface {
             callPage(surface)
         } else {
             ZStack {
                 Color.black
-                overlay(state)
+                overlay(state, notice: notice)
             }
             .aspectRatio(16 / 9, contentMode: .fit)
             .environment(\.colorScheme, .dark)
@@ -65,20 +58,16 @@ struct StageView: View {
             .frame(minHeight: 300, maxHeight: .infinity)
     }
 
-    @ViewBuilder private func overlay(_ state: StageState) -> some View {
+    @ViewBuilder private func overlay(_ state: StageState, notice: Bool) -> some View {
         switch state {
         case .serviceStarting(let text):
-            message(progress: true, title: text)
-                .accessibilityIdentifier("camera-service-progress")
+            message(progress: true, title: text, id: "camera-service-progress")
         case .serviceDown(let feedback):
-            message(symbol: "exclamationmark.triangle.fill", tint: .orange, title: feedback.title, detail: feedback.message)
-                .accessibilityIdentifier("camera-service-error")
+            problem(feedback, symbol: "exclamationmark.triangle", tint: .orange, id: "camera-service-error")
         case .needsAccess(let feedback):
-            message(symbol: "video.slash", title: feedback.title, detail: feedback.message)
-                .accessibilityIdentifier("camera-access")
+            problem(feedback, symbol: "video.slash", id: "camera-access")
         case .problem(let feedback):
-            message(symbol: "exclamationmark.triangle.fill", tint: .orange, title: feedback.title, detail: feedback.message)
-                .accessibilityIdentifier("camera-error")
+            problem(feedback, symbol: "exclamationmark.triangle", tint: .orange, id: "camera-error")
         case .off(let webcam, let name):
             message(symbol: "video.slash", title: "Camera off", detail: "\(webcam) · \(name)")
         case .starting:
@@ -86,17 +75,31 @@ struct StageView: View {
         case .stopping:
             message(progress: true, title: "Stopping camera…")
         case .live:
-            live
+            live(badgesAtBottom: notice)
         case .call(let call):
             callOverlay(call)
+        }
+    }
+
+    /// A problem that stops the camera: its symbol, title and cause, then its
+    /// one fix. A second action, when the problem has one, follows as a link.
+    private func problem(_ feedback: Feedback, symbol: String, tint: Color = .white, id: String) -> some View {
+        message(symbol: symbol, tint: tint, title: feedback.title, detail: feedback.message, id: id) {
+            if let fix = feedback.actions.first {
+                Button(fix.title) { model.perform(fix) }
+                    .buttonStyle(.borderedProminent).controlSize(.large)
+            }
+            if feedback.actions.count > 1 {
+                let other = feedback.actions[1]
+                Button(other.title) { model.perform(other) }.buttonStyle(.link)
+            }
         }
     }
 
     @ViewBuilder private func callOverlay(_ call: CallStage) -> some View {
         switch call {
         case .opening(let text):
-            message(progress: true, title: text)
-                .accessibilityIdentifier("call-progress")
+            message(progress: true, title: text, id: "call-progress")
         case .page:
             // The page replaces this as soon as its view exists.
             message(progress: true, title: "Opening the call…")
@@ -105,22 +108,27 @@ struct StageView: View {
                     detail: host ? "Join it here, or host it from your browser." : "Join again to open it here.")
         case .browser(let status):
             message(symbol: "safari", title: status,
-                    detail: "The host controls are open in your browser. Turn on your camera and mic there.")
-                .accessibilityIdentifier("browser-room")
+                    detail: "The host controls are open in your browser. Turn on your camera and mic there.", id: "browser-room")
         case .ending:
             message(progress: true, title: "Ending the call…")
         }
     }
 
-    private var live: some View {
-        ZStack(alignment: .top) {
+    /// The picture with LIVE and who's watching in its top corners, or in
+    /// its bottom ones while a notice takes the top.
+    private func live(badgesAtBottom: Bool) -> some View {
+        ZStack(alignment: badgesAtBottom ? .bottom : .top) {
             Group {
                 if let image = preview.image {
                     Image(decorative: image, scale: 1).resizable().scaledToFit()
                         .accessibilityLabel("Live camera preview")
                 } else {
                     message(progress: preview.phase == .connecting, symbol: preview.phase == .connecting ? nil : "video",
-                            title: previewTitle, detail: previewDetail)
+                            title: previewTitle, detail: previewDetail) {
+                        if preview.phase == .unavailable {
+                            Button("Retry Preview", action: preview.retry).controlSize(.large)
+                        }
+                    }
                 }
             }
             // Fills the stage, so the badges sit in its corners rather than the message's.
@@ -186,44 +194,37 @@ struct StageView: View {
     }
 
     private func message(progress: Bool = false, symbol: String? = nil, tint: Color = .white,
-                         title: String, detail: String? = nil) -> some View {
-        VStack(spacing: 10) {
-            if progress {
-                ProgressView().controlSize(.large)
-            } else if let symbol {
-                Image(systemName: symbol).font(.system(size: 34)).foregroundStyle(tint).accessibilityHidden(true)
+                         title: String, detail: String? = nil, id: String? = nil) -> some View {
+        message(progress: progress, symbol: symbol, tint: tint, title: title, detail: detail, id: id) { EmptyView() }
+    }
+
+    /// A symbol or progress, a title and a line, read as one, then the
+    /// message's actions.
+    private func message<Actions: View>(progress: Bool = false, symbol: String? = nil, tint: Color = .white,
+                                        title: String, detail: String? = nil, id: String? = nil,
+                                        @ViewBuilder actions: () -> Actions) -> some View {
+        VStack(spacing: 16) {
+            VStack(spacing: 10) {
+                if progress {
+                    ProgressView().controlSize(.large)
+                } else if let symbol {
+                    Image(systemName: symbol).font(.system(size: 34)).foregroundStyle(tint).accessibilityHidden(true)
+                }
+                Text(title).font(.title3.weight(.semibold)).foregroundStyle(.white)
+                if let detail {
+                    Text(detail).foregroundStyle(.white.opacity(0.75)).fixedSize(horizontal: false, vertical: true)
+                }
             }
-            Text(title).font(.title3.weight(.semibold)).foregroundStyle(.white)
-            if let detail {
-                Text(detail).foregroundStyle(.white.opacity(0.75)).fixedSize(horizontal: false, vertical: true)
-            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier(id ?? "")
+            actions()
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: 440)
         .padding(24)
-        .accessibilityElement(children: .combine)
     }
 
-    // MARK: Actions under the stage
-
-    /// A problem's fixes, Retry Preview, or the call's controls. Start and
-    /// Stop Camera are in the control bar.
-    @ViewBuilder private func actions(for state: StageState) -> some View {
-        switch state {
-        case .serviceDown(let feedback), .needsAccess(let feedback), .problem(let feedback):
-            if !feedback.actions.isEmpty { row { fixes(feedback.actions) } }
-        case .live where preview.phase == .unavailable:
-            row { Button("Retry Preview", action: preview.retry) }
-        case .call(let call):
-            row { callControls(call) }
-        default:
-            EmptyView()
-        }
-    }
-
-    private func row<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        HStack(alignment: .center, spacing: 10, content: content).controlSize(.large)
-    }
+    // MARK: A call's controls under the stage
 
     /// End Call is the call's one prominent action; a call that isn't open
     /// yet offers Join Here first.
@@ -257,14 +258,55 @@ struct StageView: View {
         return Button(guest ? "Leave Call" : "End Call", action: model.endCall)
             .help(guest ? "Leave the call. The host stays in it." : "End the call for everyone in it.")
     }
+}
 
-    @ViewBuilder private func fixes(_ actions: [Feedback.Action]) -> some View {
-        ForEach(Array(actions.enumerated()), id: \.offset) { index, action in
-            if index == 0 {
-                Button(action.title) { model.perform(action) }.buttonStyle(.borderedProminent)
-            } else {
+/// A result, or a problem that leaves the stream running, over the top of
+/// the picture: its symbol, its name in bold and its cause, at most two
+/// actions and a close button, on a dark translucent fill.
+private struct NoticeView: View {
+    let notice: ConsoleBanner
+    @ObservedObject var model: CameraModel
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: notice.problem ? "exclamationmark.triangle" : "info.circle")
+                .foregroundStyle(notice.problem ? Color.orange : Color.white.opacity(0.75))
+                .accessibilityHidden(true)
+            message
+                .foregroundStyle(.white)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier(identifier)
+            ForEach(Array(notice.actions.prefix(2).enumerated()), id: \.offset) { _, action in
                 Button(action.title) { model.perform(action) }
+                    .buttonStyle(QuietButtonStyle(foreground: .white))
+            }
+            if notice.dismissible {
+                Button { model.dismissBanner() } label: {
+                    Image(systemName: "xmark").foregroundStyle(.white.opacity(0.7))
+                }
+                .buttonStyle(.borderless)
+                .help("Dismiss")
+                .accessibilityLabel("Dismiss")
             }
         }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.black.opacity(0.72)))
+        .environment(\.colorScheme, .dark)
+        .accessibilityElement(children: .contain)
+    }
+
+    private var identifier: String {
+        switch notice.source {
+        case .camera: return "camera-notice"
+        case .sharing: return notice.problem ? "sharing-error" : "sharing-notice"
+        case .call: return "conversation-status"
+        }
+    }
+
+    /// A problem's name in bold, then its cause.
+    private var message: Text {
+        guard let title = notice.title else { return Text(notice.text) }
+        return Text("\(Text(title + ".").bold()) \(notice.text)")
     }
 }

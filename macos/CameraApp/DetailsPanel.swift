@@ -238,7 +238,7 @@ struct DetailsPanel: View {
             Button(action: model.copyEndpoint) {
                 Image(systemName: "doc.on.doc").font(.subheadline).accessibilityHidden(true)
             }
-            .buttonStyle(PanelButtonStyle(icon: true))
+            .buttonStyle(QuietButtonStyle(width: .icon))
             .help("Copies the address without the password. Players also need the stream password from the exported .env file.")
             .accessibilityLabel("Copy Address")
             .accessibilityHint("Copies the RTSP address, without the password.")
@@ -271,7 +271,7 @@ struct DetailsPanel: View {
                         .accessibilityHint("Ends the link and every viewer's video. The camera keeps running.")
                         .accessibilityIdentifier("stop-sharing")
                 }
-                .buttonStyle(PanelButtonStyle())
+                .buttonStyle(QuietButtonStyle(width: .fill))
             }
             help(details.help, settings: details.settings, underGroup: !details.rows.isEmpty || details.controls)
         }
@@ -285,7 +285,7 @@ struct DetailsPanel: View {
             }
             if details.copiesInvitation {
                 Button("Copy Invitation", action: model.copyConversationInvitation)
-                    .buttonStyle(PanelButtonStyle())
+                    .buttonStyle(QuietButtonStyle(width: .fill))
                     .help("Copies the link your guest opens to join.")
                     .accessibilityIdentifier("copy-invitation")
             }
@@ -356,29 +356,34 @@ struct DetailsPanel: View {
     }
 }
 
-/// The panel's buttons: the board's quiet fill. In the glass column
-/// `.bordered` draws as glass, unlike the board, and a window drawn
-/// offscreen can't blend it.
-private struct PanelButtonStyle: ButtonStyle {
-    /// A 26 × 24 point icon; otherwise the button fills its row, 26 points tall.
-    var icon = false
+/// The board's quiet button, a 10% fill of the label color with a 6-point
+/// radius: the details panel's buttons and the notice's actions. In the
+/// panel's glass column `.bordered` draws as glass, unlike the board, and a
+/// window drawn offscreen can't blend it.
+struct QuietButtonStyle: ButtonStyle {
+    enum Width { case fit, fill, icon }
+    /// Fits its title, fills its row, or is a 26 × 24 point icon.
+    var width = Width.fit
+    var foreground = DetailsPanel.label
 
     func makeBody(configuration: Configuration) -> some View {
-        PanelButton(configuration: configuration, icon: icon)
+        QuietButton(configuration: configuration, width: width, foreground: foreground)
     }
 
-    private struct PanelButton: View {
+    private struct QuietButton: View {
         let configuration: ButtonStyleConfiguration
-        let icon: Bool
+        let width: Width
+        let foreground: Color
         @Environment(\.isEnabled) private var enabled
 
         var body: some View {
             let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
             configuration.label
-                .foregroundStyle(DetailsPanel.label)
+                .foregroundStyle(foreground)
                 .lineLimit(1)
-                .frame(maxWidth: icon ? nil : .infinity)
-                .frame(width: icon ? 26 : nil, height: icon ? 24 : 26)
+                .padding(.horizontal, width == .fit ? 10 : 0)
+                .frame(maxWidth: width == .fill ? .infinity : nil)
+                .frame(width: width == .icon ? 26 : nil, height: width == .icon ? 24 : 26)
                 .background(shape.fill(Color.primary.opacity(configuration.isPressed ? 0.16 : 0.1)))
                 .contentShape(shape)
                 .opacity(enabled ? 1 : 0.45)

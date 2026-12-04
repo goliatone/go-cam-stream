@@ -211,7 +211,7 @@ extension CameraModel {
         case .retryConversation, .retryRelay: retryConversation()
         case .retryConversationClose: retryConversationClose()
         case .retryConversationInvitation: retryConversationInvitation()
-        // As the Call card does: the Settings → Calls choice, asking before
+        // As the Call menu does: the Settings → Calls choice, asking before
         // it stops a stream.
         case .startNewConversation: startCall()
         case .checkConversationRoute: checkConversationRoute()
