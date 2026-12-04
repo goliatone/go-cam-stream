@@ -1,7 +1,7 @@
 import type { CameraSummary, StreamRef } from "../services/contracts";
 import { CameraChoice, cameraStatus } from "./camera-selector";
-import { StatusBadge } from "./status";
 import { TilePreview, type PreviewSource } from "./tile-preview";
+import { StatusPill } from "../ui/status-pill";
 
 /**
  * Every camera as a tile: its name and status, as the rail shows them, over its
@@ -40,7 +40,7 @@ export function CameraGrid({
                 {!camera.streams.length ? (
                   <span class="small">No supported streams</span>
                 ) : (
-                  shown && <StatusBadge view={badge} />
+                  shown && <StatusPill view={badge} />
                 )}
               </span>
               <TilePreview source={previewFor(camera.id)} tile={i % 8} />

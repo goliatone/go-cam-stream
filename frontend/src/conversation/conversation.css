@@ -1,4 +1,6 @@
-/* The viewer's stage tokens (frontend/src/styles.css), plus call-only ones. */
+/* The call's own copy of the viewer's stage tokens from before
+   ui/tokens.css, plus call-only ones. The page moves onto ui/tokens.css when
+   it is redesigned. */
 :root {
   color-scheme: dark;
   --font: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;

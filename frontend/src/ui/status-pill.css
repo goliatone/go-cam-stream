@@ -1,0 +1,69 @@
+/* Status and setup pills. A tone fills the pill and draws its mark, whose shape
+   tells the tones apart without colour: a dot for live, a ring for busy and a
+   triangle for danger. Idle shows its words alone. */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--raised);
+  color: var(--text-2);
+  font: 600 var(--fs-caption) / var(--lh-caption) var(--font);
+  white-space: nowrap;
+}
+.tone-live {
+  background: var(--live-soft);
+  color: var(--live);
+}
+.tone-busy {
+  background: var(--busy-soft);
+  color: var(--busy);
+}
+.tone-danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.verified {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.tone-live::before,
+.tone-busy::before,
+.tone-danger::before {
+  content: "";
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+/* A 9 px ring: pseudo-elements keep content-box sizing. */
+.tone-busy::before {
+  width: 5px;
+  height: 5px;
+  border: 2px solid;
+  background: none;
+}
+.tone-danger::before {
+  width: 10px;
+  height: 10px;
+  border-radius: 0;
+  clip-path: polygon(50% 8%, 96% 90%, 4% 90%);
+}
+/* On the video the pill sits on glass and its mark keeps a signal colour.
+   This follows the tones, so it outranks their fills. */
+.on-stage {
+  border: 1px solid var(--stage-line);
+  background: var(--glass);
+  color: var(--on-stage);
+}
+.on-stage.tone-live::before {
+  color: var(--stage-live);
+}
+.on-stage.tone-busy::before {
+  color: var(--stage-busy);
+}
+.on-stage.tone-danger::before {
+  color: var(--stage-danger);
+}

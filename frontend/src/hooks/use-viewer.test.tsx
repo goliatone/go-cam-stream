@@ -156,8 +156,8 @@ describe("live media binding", () => {
     );
     expect(await screen.findByText("Updated just now")).toBeTruthy();
     expect(document.querySelector(".countdown")!.textContent).toBe("9 s");
-    // The badge opens on the transport and media.
-    expect(document.querySelector(".badge-details")!.textContent).toBe(
+    // The pill opens on the transport and media.
+    expect(document.querySelector(".stage-status p")!.textContent).toBe(
       "WebRTC UDP · Video + audio",
     );
     // Without them, no countdown, no transport and no freshness.
@@ -166,7 +166,7 @@ describe("live media binding", () => {
       expect(screen.queryByText("Updated just now")).toBeNull(),
     );
     expect(document.querySelector(".countdown")).toBeNull();
-    expect(document.querySelector(".stage-badge summary")).toBeNull();
+    expect(document.querySelector(".stage-status summary")).toBeNull();
     expect(screen.queryByText(/^(Updated|No update)/)).toBeNull();
     // Asking for status a whole window without an answer warns.
     act(() =>
@@ -265,7 +265,7 @@ describe("camera availability", () => {
       const row = (name: string) =>
         within(rail).getByRole("link", { name: new RegExp(name) });
       const badge = (name: string) =>
-        row(name).querySelector(".status-badge")?.textContent;
+        row(name).querySelector(".pill")?.textContent;
       expect(badge("Room 2")).toBe("Live");
       const [room1, room2] = catalog.cameras;
       api.list.mockResolvedValue({
@@ -346,7 +346,7 @@ describe("camera availability", () => {
     const badge = (name: string) =>
       within(document.querySelector<HTMLElement>("#camera-rail")!)
         .getByRole("link", { name: new RegExp(name) })
-        .querySelector(".status-badge")?.textContent;
+        .querySelector(".pill")?.textContent;
     expect(api.list).toHaveBeenCalledOnce();
     expect(badge("Room 2")).toBe("Live");
     return { view, advance, badge };

@@ -3,6 +3,7 @@ import type { CatalogRevision, MoveDirection, MovementDraft, MovementSettings, M
 import { ManagementFailure, managementCode, type ManagementClient } from "../services/management-api";
 import { managementMessage } from "../services/management-copy";
 import { operationKey } from "../services/management-storage";
+import { SetupPill } from "../ui/setup-pill";
 
 export interface MovementSettingsProps {
   camera: string;
@@ -12,14 +13,6 @@ export interface MovementSettingsProps {
   onSaved(revision: CatalogRevision): Promise<void>;
   onClose(): void;
 }
-
-const stateLabels = {
-  unconfigured: "Not set up",
-  needs_check: "Needs a new check",
-  verified: "Verified",
-  unsupported: "Unavailable for this camera",
-  temporarily_unavailable: "Temporarily unavailable",
-};
 
 export default function MovementSettingsPanel({ camera, client, disabled, live, onSaved, onClose }: MovementSettingsProps) {
   const [settings, setSettings] = useState<MovementSettings>();
@@ -192,7 +185,7 @@ export default function MovementSettingsPanel({ camera, client, disabled, live, 
   const blocked = disabled || Boolean(busy);
   const saving = Boolean(pendingSave.current);
   return <>
-    {settings && <p ref={connection} tabIndex={-1}>{stateLabels[settings.state]}{settings.state === "verified" && (settings.enabled ? " · Enabled" : " · Disabled")}</p>}
+    {settings && <p ref={connection} tabIndex={-1}><SetupPill state={settings.state} />{settings.state === "verified" && (settings.enabled ? " · Enabled" : " · Disabled")}</p>}
     {settings?.read_only && <p>These movement settings come from the server configuration.</p>}
     {settings && !draft && <form onSubmit={event => {
       event.preventDefault();

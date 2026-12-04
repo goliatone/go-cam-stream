@@ -1,7 +1,7 @@
 import sprite from "./icons.svg?no-inline";
 // Static geometry lives in one authenticated, hashed SVG asset. Stroke and fill
 // inherit from each use, preserving the same currentColor icons in both themes.
-const icon = (name:string, size=20) => () => <svg width={size} height={size} aria-hidden="true" focusable="false"><use href={`${sprite}#${name}`} /></svg>;
+export const icon = (name:string, size=20) => () => <svg width={size} height={size} aria-hidden="true" focusable="false"><use href={`${sprite}#${name}`} /></svg>;
 export const CameraIcon = icon("camera",24);
 export const PlayIcon = icon("play");
 export const PauseIcon = icon("pause");

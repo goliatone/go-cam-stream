@@ -29,11 +29,11 @@ import {
   describeView,
   duration,
   ErrorDetails,
-  StatusBadge,
   useTick,
   type ViewState,
 } from "./components/status";
 import { errorCopy, stateLabels } from "./services/copy";
+import { StatusPill } from "./ui/status-pill";
 import { linkFor, resolveSelection } from "./services/links";
 import { pageTitle, showPageState } from "./services/page-meta";
 import { closeDialog, openDialog, useShortcuts } from "./services/shortcuts";
@@ -135,7 +135,11 @@ export function App({
   const statusAt = status && current?.statusAt;
   const observingSince = current?.observingSince;
   const presentation = current?.presentation ?? { state: "unknown" as const };
-  const view = describeView(presentation);
+  // A lost connection that is tried again on its own counts down to the try.
+  const view: ViewState = {
+    ...describeView(presentation),
+    retryAt: presentation.error && presentation.retryAt,
+  };
   // "Status unknown" adds nothing to a tab title.
   const word = view.label === stateLabels.unknown ? undefined : view.label;
   const noRail = Boolean(error) || (!loading && !cameras.length);
@@ -640,7 +644,7 @@ function CameraDetails({
     <>
       <div class="camera-facts">
         <strong>{camera.name}</strong>
-        {view.label !== stateLabels.unknown && <StatusBadge view={view} />}
+        {view.label !== stateLabels.unknown && <StatusPill view={view} />}
         {viewers !== undefined && (
           <span>
             {!viewers

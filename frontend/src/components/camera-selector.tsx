@@ -4,7 +4,8 @@ import type { CameraSummary, StreamRef } from "../services/contracts";
 import { stateLabels } from "../services/copy";
 import { linkFor } from "../services/links";
 import { CameraIcon, MoreIcon } from "./icon";
-import { describeView, StatusBadge, type ViewState } from "./status";
+import { StatusPill } from "../ui/status-pill";
+import { describeView, type ViewState } from "./status";
 
 /** An entry of a camera's ⋯ menu: its label and what it does. */
 export type CameraAction = readonly [label: string, run: () => void];
@@ -110,20 +111,20 @@ export function CameraLinks({
         const { badge, shown, dim } = cameraStatus(camera, current ? view : undefined);
         const items = first ? (actions?.(camera) ?? []) : [];
         // The tile's colour follows the camera's place in the list, so the
-        // first eight never share one. Its dot repeats the status, which is all
-        // the collapsed rail shows.
+        // first eight never share one. Its mark repeats the status, which is
+        // all the collapsed rail shows; idle has none.
         const content = (
           <>
-            <span class={`camera-tile tile-${i % 8} tone-${badge.tone}`}>
+            <span class={`camera-tile tile-${i % 8}`}>
               <CameraIcon />
-              {first && shown && <span class="status-dot" />}
+              {first && shown && badge.tone !== "idle" && <span class={`tone-${badge.tone}`} />}
             </span>
             <span class="camera-label">
               <strong>{camera.name}</strong>
               {!first ? (
                 <span class="small">No supported streams</span>
               ) : (
-                shown && <StatusBadge view={badge} />
+                shown && <StatusPill view={badge} />
               )}
             </span>
             {first && i < 9 && (

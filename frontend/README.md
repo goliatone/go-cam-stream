@@ -26,9 +26,11 @@ When the connection drops, the last frame stays in view under a compact
 **Reconnecting** badge that counts down its 15-second recovery window. If it does
 not recover, the player says **Connection lost** and tries again on its own, up
 to twice, counting down each wait; **Try again** starts at once and **Stop** ends
-the wait. The badge over the video names the state; once media is connected it
-opens a panel with the WebRTC transport and the stream's media. Under the video,
-the camera details give the camera's name, its state and, once the server reports
+the wait. The status pill over the video names the state, and while the player
+waits to try again it counts down to the try ("Reconnecting · 12 s"); once media
+is connected it opens the WebRTC transport and the stream's media below it.
+Under the video,
+the camera details give the camera's name, the same pill and, once the server reports
 them, how many people watch and how fresh that is ("Updated 4 s ago"); they warn
 when updates stop while the page is visible. A camera with more than one stream
 offers the stream choice there, and **Reconnect** and **Settings** end the
@@ -40,9 +42,12 @@ may be the cause. The selected camera row shows this page's own state. Other row
 show the server's status of that camera when it says something: **Live**,
 **Connecting**, **Reconnecting**, **Offline** or **Unavailable**. An offline or
 failed camera is dimmed but stays a link. An idle camera shows no status, because
-idle does not establish that it can play. Each camera's tile takes a colour from
-its place in the list and carries a dot with that status, which is all the
-collapsed rail shows; there each camera's tooltip adds the status to its name.
+idle does not establish that it can play. A status pill's mark tells its tone
+by shape as well as colour: a dot for Live, a ring while it works and a triangle
+for a problem; an idle state such as **Paused** shows its words alone. Each
+camera's tile takes a colour from its place in the list and carries the mark of
+its status, which is all the collapsed rail shows; there each camera's tooltip
+adds the status to its name.
 Keys 1–9 open the first nine cameras, and a row under the pointer or keyboard
 focus shows its key. Each row's ⋯ menu offers **Copy link** and, where they
 apply, **Settings** and **Reconnect**; the arrow keys, Home and End move through
@@ -119,14 +124,32 @@ runner builds these assets inside its Docker image automatically.
 
 ## Styles
 
-`src/styles.css` defines each colour, font and font size once, as a custom
-property in its first `:root` rule, and its other rules use only these tokens. The
-dialog backdrop's token is set on `::backdrop` itself, because older browsers do
-not let a backdrop inherit custom properties. The page tokens (`--text`,
-`--surface`, `--accent` and the rest) set the page's look. The stage tokens
-(`--stage`, `--on-stage` and the rest) and the backings for what sits on the video
-(`--glass`, `--scrim`, `--tip`, `--toolbar-shade`) stay dark, because they sit
-around and on the video.
+`src/ui/tokens.css` defines each colour, font and font size once, as a custom
+property in its first `:root` rule, and the viewer's other rules use only these
+tokens. `src/ui/index.css` imports the tokens and each shared component's
+stylesheet, and `main.tsx` loads it before `src/styles.css`, which holds the
+layout of the current screens. A token arrives with the first rule that uses it.
+The dialog backdrop's token is set on `::backdrop` itself, because older browsers
+do not let a backdrop inherit custom properties. The page tokens (`--bg`,
+`--panel`, `--surface`, `--raised`, `--sunken`, `--field`, the text levels
+`--text`, `--text-2` and `--text-3`, one blue `--accent`, and `--live`, `--busy`
+and `--danger`, each signal with a `-soft` fill tinted over the surface) set the
+page's look; green marks only Live. The stage tokens (`--stage`, `--on-stage`,
+the signal colours `--stage-live`, `--stage-busy` and `--stage-danger`, and the
+rest) and the backings for what sits on the video (`--glass`, `--stage-scrim`,
+`--stage-tip`, `--stage-shade`) stay dark, because they sit around and on the
+video. Text uses the type roles `--fs-title`, `--fs-heading`, `--fs-body`,
+`--fs-small` and `--fs-caption` (with `--lh-caption`), mono text `--fs-mono` with
+`--lh-mono`, and fields `--fs-touch`. Space follows a 4 px base (`--space-1`,
+`--space-2`) and pills are fully round (`--radius-full`). The share and
+conversation pages keep their own copies of the earlier values until they are
+redesigned.
+
+Shared components live in `src/ui/`, each with its stylesheet:
+`status-pill.tsx` shows a stream's state from `describeView` and
+`setup-pill.tsx` whether a camera capability is set up, both styled by
+`status-pill.css`. Their marks are drawn in CSS. Component stylesheets also take
+their space, radius, line height and shadow from tokens.
 
 The page follows the system's light or dark setting. When the system prefers
 dark, a `:root` rule inside `@media (prefers-color-scheme: dark)` replaces the
@@ -136,16 +159,19 @@ does not need. `color-scheme: light dark` on `:root`, and a `color-scheme` meta 
 scheme; the stage is always `color-scheme: dark`. There is no toggle, and nothing
 is stored.
 
-`src/styles.test.ts` fails when a rule uses a colour, font or font size directly,
-named colours included, or uses a token that does not exist, or when a token goes
-unused or another rule redefines one. It checks WCAG AA contrast for each text,
-icon and focus ring against its background, in both themes. Anything on the video
-is checked over a white frame: its rule must declare the backing the check
-assumes, and no other rule may change that backing. The test also keeps the
-toolbar's icons on the solid part of its shade, a focused control's halo inside
-the stage and clear of its tooltip, the skip link's focus ring on its own margin,
-and the stream select's text at 16 px, below which iOS Safari zooms in. When a new
-colour pair appears, add it to that test; a new page token needs a dark value too.
+`src/styles.test.ts` reads the files `src/ui/index.css` imports, in order, and
+then `src/styles.css`. It fails when a stylesheet in `src/ui/` is not imported,
+when a rule uses a colour, font or font size directly, named colours included, or
+uses a token that does not exist, when a component stylesheet sets space, radius,
+line height or shadow without one, or when a token goes unused or another rule
+redefines one. It checks WCAG AA contrast for each text, icon and focus ring
+against its background, in both themes. Anything on the video is checked over a
+white frame: its rule must declare the backing the check assumes, and no other
+rule may change that backing. The test also keeps the toolbar's icons on the solid
+part of its shade, a focused control's halo inside the stage and clear of its
+tooltip, the skip link's focus ring on its own margin, and the stream select's
+text at 16 px, below which iOS Safari zooms in. When a new colour pair appears,
+add it to that test; a new page token needs a dark value too.
 
 Every button takes a role class: `primary-button`, `secondary-button`,
 `ghost-button` or `danger-button` for text, `icon-button` for an icon on the page,
@@ -270,8 +296,8 @@ state or code without an entry there. It never displays raw
 server messages, SDP, candidates, private source URLs or secret references; a
 failure's details line shows only its safe error code, the camera and stream
 names and the time it was first shown. The
-badge's panel shows only the selected WebRTC protocol (`TCP`/`UDP`) and whether
-the stream has video and audio.
+status pill's details show only the selected WebRTC protocol (`TCP`/`UDP`) and
+whether the stream has video and audio.
 
 [Controlled browser evidence](../.ctx/specs/camera-streaming/support/evidence/t12-playback.md)
 distinguishes tested behavior from pending target-browser/deployment gates.
@@ -366,9 +392,9 @@ Select **Take snapshot** in the player toolbar to download a full-resolution
 JPEG from the selected live feed. The browser downloads it while playback
 continues.
 
-`npm run build` enforces gzip budgets from the manifest: 22,500 bytes for the
-initial JavaScript dependency closure, 16,950 for separately loaded management,
-and 7,300 for all CSS. Total JavaScript and SVG sizes are reported separately.
+`npm run build` enforces gzip budgets from the manifest: 23,200 bytes for the
+initial JavaScript dependency closure, 17,400 for separately loaded management,
+and 7,700 for all CSS. Total JavaScript and SVG sizes are reported separately.
 The management smoke drivers under `scripts/` require an explicitly isolated host,
 an unsaved RTSP source and a locally installed browser driver; they never start
 camera capture or store screenshots. Safari is also checked with its native

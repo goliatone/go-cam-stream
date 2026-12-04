@@ -1,6 +1,7 @@
-/* Guest invitation viewer. The values repeat the viewer's tokens in
-   src/styles.css, whose test checks their contrast; this page uses a subset.
-   The guest page's CSP forbids inline styles, so all styling lives here. */
+/* Guest invitation viewer. These tokens keep their own copy of the viewer's
+   values from before ui/tokens.css, whose contrast was audited then; the page
+   moves onto ui/tokens.css when it is redesigned. The guest page's CSP forbids
+   inline styles, so all styling lives here. */
 :root {
   --font:
     Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI",

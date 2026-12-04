@@ -203,7 +203,7 @@ describe("states and controls", () => {
   ] as const)("presents %s without adding players", (state) => {
     render(<App catalog={catalog} viewer={input(state)} />);
     expect(document.querySelectorAll("video")).toHaveLength(1);
-    expect(document.querySelector(".stage-badge")!.textContent).toBeTruthy();
+    expect(document.querySelector(".stage-status")!.textContent).toBeTruthy();
   });
 
   it("handles empty, loading and cameras without streams", () => {
@@ -513,7 +513,7 @@ describe("addressable views and tab state", () => {
     viewer.presentation.paused = true;
     viewer.presentation.actions!.onPlay = onPlay;
     const { rerender } = render(<App catalog={catalog} viewer={viewer} />);
-    expect(document.querySelector(".stage-badge")!.textContent).toBe("Paused");
+    expect(document.querySelector(".stage-status")!.textContent).toBe("Paused");
     expect(screen.getByRole("heading", { name: "Paused" })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Play video" }));
     expect(onPlay).toHaveBeenCalledOnce();
@@ -537,7 +537,7 @@ describe("addressable views and tab state", () => {
     viewer.presentation.paused = true;
     viewer.presentation.actions!.onPlay = vi.fn();
     render(<App catalog={catalog} viewer={viewer} />);
-    expect(document.querySelector(".stage-badge")!.textContent).toBe("Paused");
+    expect(document.querySelector(".stage-status")!.textContent).toBe("Paused");
     expect(screen.getByRole("heading", { name: "Paused" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Reconnecting…" })).toBeNull();
     expect(document.querySelector(".player-notice")).toBeNull();
@@ -672,7 +672,7 @@ describe("video-first shell", () => {
     expect(
       screen.getByText("Your viewer slot is free. Play to watch again."),
     ).toBeTruthy();
-    expect(document.querySelector(".stage-badge")!.textContent).toBe("Stopped");
+    expect(document.querySelector(".stage-status")!.textContent).toBe("Stopped");
     expect(document.title).toBe("Room 1 · Stopped · camstream");
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     const stop = screen.getByRole("button", { name: "Stop" });
@@ -1119,11 +1119,17 @@ describe("live status and recovery", () => {
     expect(spoken.textContent).toBe(
       "Connection lost. Trying again automatically.",
     );
-    // Still recovering, not a dead end: badge, tab title, favicon and row agree.
+    // Still recovering, not a dead end: pill, tab title, favicon and row agree.
+    // Each pill of this page's state counts down to the try, visually only.
     const rail = document.querySelector<HTMLElement>("#camera-rail")!;
-    const badge = document.querySelector(".stage-badge .status-badge")!;
-    expect(badge.textContent).toBe("Reconnecting");
-    expect(badge.classList.contains("tone-busy")).toBe(true);
+    const pill = document.querySelector(".stage-status .pill")!;
+    expect(pill.textContent).toBe("Reconnecting · 3 s");
+    expect(pill.classList.contains("tone-busy")).toBe(true);
+    expect(pill.classList.contains("on-stage")).toBe(true);
+    expect(pill.querySelector(".countdown")!.getAttribute("aria-hidden")).toBe("true");
+    expect(document.querySelector(".camera-facts .pill")!.textContent).toBe(
+      "Reconnecting · 3 s",
+    );
     expect(document.title).toBe("Room 1 · Reconnecting · camstream");
     const icon = () =>
       decodeURIComponent(
@@ -1132,16 +1138,18 @@ describe("live status and recovery", () => {
           .getAttribute("href")!,
       );
     expect(icon()).toContain("favicon-busy");
-    expect(
-      rail.querySelector("[aria-current='page']")!.textContent,
-    ).toContain("Reconnecting");
+    expect(rail.querySelector("[aria-current='page'] .pill")!.textContent).toBe(
+      "Reconnecting · 3 s",
+    );
     expect(document.querySelector("video")!.getAttribute("aria-busy")).toBe(
       "true",
     );
     tick(2000);
     expect(detail.textContent).toBe("Trying again automatically in 1 s.");
+    expect(pill.textContent).toBe("Reconnecting · 1 s");
     tick(1000);
     expect(detail.textContent).toBe("Trying again automatically.");
+    expect(pill.textContent).toBe("Reconnecting");
     // Try again starts at once; Stop ends the automatic retry.
     const actions = viewer.presentation.actions!;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
@@ -1156,9 +1164,9 @@ describe("live status and recovery", () => {
       screen.getByText(errorCopy.media_connection_failed.detail),
     ).toBeTruthy();
     expect(spoken.textContent).toBe("");
-    const failedBadge = document.querySelector(".stage-badge .status-badge")!;
-    expect(failedBadge.textContent).toBe("Unavailable");
-    expect(failedBadge.classList.contains("tone-danger")).toBe(true);
+    const failedPill = document.querySelector(".stage-status .pill")!;
+    expect(failedPill.textContent).toBe("Unavailable");
+    expect(failedPill.classList.contains("tone-danger")).toBe(true);
     expect(icon()).toContain("favicon-danger");
     expect(
       screen.getByRole("button", { name: "Stop" }).getAttribute("aria-disabled"),
@@ -1336,7 +1344,7 @@ describe("live status and recovery", () => {
     const badge = (name: string) =>
       within(rail)
         .getByRole("link", { name: new RegExp(name) })
-        .querySelector(".status-badge")?.textContent;
+        .querySelector(".pill")?.textContent;
     expect(within(rail).queryByText("Status unknown")).toBeNull();
     // The selected row shows this page's own player state.
     expect(badge("Room 1")).toBe("Connecting");
@@ -1366,7 +1374,7 @@ describe("live status and recovery", () => {
     const row = (name: string) =>
       within(rail).getByRole("link", { name: new RegExp(name) });
     const badge = (name: string) =>
-      row(name).querySelector(".status-badge")?.textContent;
+      row(name).querySelector(".pill")?.textContent;
     const dimmed = (name: string) => row(name).classList.contains("dim");
     // Idle does not establish that a camera can play.
     for (const state of ["idle", "unknown", "closing", "closed"] as const) {
@@ -1724,7 +1732,7 @@ describe("camera grid", () => {
     expect(within(screen.getByRole("group", { name: "View" })).getAllByRole("button")).toHaveLength(2);
     expect([pressed("One camera"), pressed("All cameras")]).toEqual(["true", "false"]);
     expect(onSelect).toHaveBeenLastCalledWith(room1);
-    expect(row("Room 1").querySelector(".status-badge")?.textContent).toBe("Live");
+    expect(row("Room 1").querySelector(".pill")?.textContent).toBe("Live");
     await user.click(screen.getByRole("button", { name: "All cameras" }));
     expect([pressed("One camera"), pressed("All cameras")]).toEqual(["false", "true"]);
     // The page gives up its viewer slot, and the player and its details go.
@@ -1739,7 +1747,7 @@ describe("camera grid", () => {
       "Room 1",
       "Room 2Live",
     ]);
-    expect(row("Room 1").querySelector(".status-badge")).toBeNull();
+    expect(row("Room 1").querySelector(".pill")).toBeNull();
     expect(tile("Room 1").getAttribute("aria-current")).toBe("page");
     expect(tile("Room 1").getAttribute("href")).toBe(row("Room 1").getAttribute("href"));
     expect(tile("Room 2").getAttribute("aria-current")).toBeNull();

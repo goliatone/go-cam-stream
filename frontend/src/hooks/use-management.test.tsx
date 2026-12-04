@@ -62,7 +62,7 @@ it('opens startup movement recovery for an operator with management disabled',as
  expect(await screen.findByText('Temporarily unavailable')).toBeTruthy();
  fireEvent.click(screen.getByRole('button',{name:'Check pan and tilt'}));
  await screen.findByRole('button',{name:'Test move'});
- expect(await screen.findByText('Verified · Enabled')).toBeTruthy();
+ expect((await screen.findByText('Verified')).parentElement!.textContent).toBe('Verified · Enabled');
  expect(refresh).toHaveBeenCalledWith(revision);
  expect(movement.check).toHaveBeenCalledWith('saved','draft',expect.objectContaining({expected_revision:1}));
  expect(api.settings).not.toHaveBeenCalled();

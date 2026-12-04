@@ -13,6 +13,7 @@ import type { ManagementActions, ManagementView } from "../components/camera-man
 import { CameraRecovery } from "../components/camera-recovery";
 import type { CameraSettings, DraftReview, TestResult } from "../services/contracts";
 import samples from "../../../data/api/examples.json";
+import "../ui/index.css";
 import "../styles.css";
 import "./preview.css";
 

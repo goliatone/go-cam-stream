@@ -1,123 +1,7 @@
-/* Type and colour tokens. Rules use only these, so a theme changes them in one
-   place; styles.test.ts checks that and the contrast of the pairs used. */
+/* The layout of the viewer's screens. Colours, fonts and sizes come from the
+   tokens in ui/tokens.css, which ui/index.css loads before this file. */
 :root {
-  --font:
-    Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI",
-    sans-serif;
-  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
-  --fs-xs: 12px;
-  --fs-sm: 13px;
-  --fs-md: 14px;
-  --fs-base: 15px;
-  --fs-lg: 16px;
-  --fs-xl: 18px;
-  --fs-2xl: 21px;
-  --fs-3xl: 24px;
-  /* The page */
-  --text: #182d35;
-  --text-muted: #596b70;
-  --text-disabled: #617274;
-  --bg: #f3f5f3;
-  --surface: #fff;
-  --fill: #f0f3f0;
-  --fill-soft: #f5f7f5;
-  --fill-strong: #e9eeea;
-  --line: #dce3df;
-  --line-strong: #cbd5d0;
-  --accent: #176b51;
-  --accent-hover: #12583f;
-  --accent-soft: #ecf5ee;
-  --accent-tint: #d8eade;
-  --on-accent: #fff;
-  --focus: #278d73;
-  --warn: #8a4b00;
-  --danger: #b3381c;
-  --danger-soft: #fbece8;
-  --dot: #87979b;
-  --dot-live: #248266;
-  --dot-danger: #c0563a;
-  --dot-busy: #c79a2e;
-  --shadow: rgb(0 0 0 / 0.3);
-  /* Camera tiles, one colour per place in the list, under a white icon in
-     both themes */
-  --tile-0: #2f6f8f;
-  --tile-1: #8a5a2b;
-  --tile-2: #3d7a4f;
-  --tile-3: #6b4f99;
-  --tile-4: #9a4a5a;
-  --tile-5: #2e7d7a;
-  --tile-6: #7a6a2a;
-  --tile-7: #4f5f8f;
-  --on-tile: #fff;
-  /* The stage, which stays dark around the video */
-  --stage: #101c21;
-  --stage-raised: #203137;
-  --stage-hover: #273a3f;
-  --stage-line: #394a50;
-  --stage-line-strong: #6b8086;
-  --stage-shimmer: #1a2a30;
-  --stage-icon: #b3c8c2;
-  --stage-dot-busy: #e0b04a;
-  --on-stage: #eef5f3;
-  --on-stage-strong: #fff;
-  --on-stage-soft: #dde6e4;
-  --on-stage-muted: #b1c0c4;
-  --on-stage-hover: rgb(255 255 255 / 0.14);
-  --on-stage-disabled: rgb(255 255 255 / 0.4);
-  --primary: #c4e3d2;
-  --primary-hover: #e2f5e9;
-  --primary-line: #9ed1bc;
-  --on-primary: #153c2c;
-  --on-disabled: #aebdbb;
-  --disabled-line: #475a60;
-  --letterbox: #000;
-  /* Only a dark page needs a line around the stage. */
-  --stage-frame: none;
-  /* Backings for what sits on the video, which may be any frame */
-  --glass: rgb(16 28 33 / 0.8);
-  --glass-weak: rgb(16 28 33 / 0.6);
-  --scrim: rgb(8 15 18 / 0.82);
-  --scrim-edge: rgb(8 15 18 / 0.75);
-  --scrim-light: rgb(8 15 18 / 0.66);
-  --scrim-light-edge: rgb(8 15 18 / 0.24);
-  --tip: rgb(8 12 14 / 0.92);
-  --toolbar-shade: rgb(0 0 0 / 0.6);
-}
-/* A dialog's backdrop inherits no custom properties before Chrome 122, Firefox
-   120 and Safari 17.4, so its token is set on the backdrop itself. */
-::backdrop {
-  --backdrop: rgb(5 8 10 / 0.5);
-  /* The settings drawer keeps the video beside it in view. */
-  --backdrop-soft: rgb(5 8 10 / 0.2);
-}
-/* The page follows the system's dark setting. The stage and the backings on the
-   video look the same in both themes; on a dark page a line marks the stage. */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #e3ebe9;
-    --text-muted: #9babad;
-    --text-disabled: #8b9c9e;
-    --bg: #0e1416;
-    --surface: #151d20;
-    --fill: #1c272a;
-    --fill-soft: #192326;
-    --fill-strong: #233135;
-    --line: #273438;
-    --line-strong: #3c4c51;
-    --accent: #56bd95;
-    --accent-hover: #74d1ad;
-    --accent-soft: #152e27;
-    --accent-tint: #1d4135;
-    --on-accent: #0b1d17;
-    --focus: #5ec9a1;
-    --warn: #e9a55b;
-    --danger: #f08a6c;
-    --danger-soft: #3a1f19;
-    --stage-frame: 0 0 0 1px #273438;
-  }
-}
-:root {
-  /* Scrollbars and other parts the browser draws follow the same setting. */
+  /* Scrollbars and other parts the browser draws follow the system's setting. */
   color-scheme: light dark;
   font-family: var(--font);
   color: var(--text);
@@ -125,7 +9,7 @@
   font-synthesis: none;
   font-weight: 400;
   line-height: 1.5;
-  font-size: var(--fs-base);
+  font-size: var(--fs-body);
   --topbar: 56px;
   --info: 64px;
   --gutter: 24px;
@@ -186,8 +70,8 @@ main:focus,
   white-space: nowrap;
 }
 .small {
-  font-size: var(--fs-xs);
-  color: var(--text-muted);
+  font-size: var(--fs-caption);
+  color: var(--text-2);
 }
 
 /* Shell: a 56 px top bar, a camera rail and a stage sized to the viewport. */
@@ -226,7 +110,7 @@ main:focus,
   height: var(--topbar);
   padding: 0 max(12px, env(safe-area-inset-right)) 0
     max(12px, env(safe-area-inset-left));
-  background: var(--surface);
+  background: var(--panel);
   border-bottom: 1px solid var(--line);
 }
 .brand {
@@ -236,7 +120,7 @@ main:focus,
   gap: 10px;
   min-height: 44px;
   text-decoration: none;
-  font-size: var(--fs-xl);
+  font-size: var(--fs-title);
   font-weight: 700;
   letter-spacing: -0.5px;
 }
@@ -256,7 +140,7 @@ main:focus,
 .view-title {
   min-width: 0;
   overflow: hidden;
-  font-size: var(--fs-lg);
+  font-size: var(--fs-heading);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -274,11 +158,11 @@ main:focus,
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: var(--text-muted);
+  color: var(--text-2);
 }
 .icon-button:hover {
   color: inherit;
-  background: var(--fill-strong);
+  background: var(--raised);
 }
 /* The view switch: one camera, or all of them. It ends the bar, before the
    shortcuts button. */
@@ -355,28 +239,28 @@ main:-webkit-full-screen {
   z-index: 1;
   background: radial-gradient(
     ellipse at center,
-    var(--scrim),
-    var(--scrim-edge)
+    var(--stage-scrim),
+    var(--stage-scrim-edge)
   );
 }
 /* Paused or waiting for a tap: keep the live frame visible behind Play. */
 .video-stage.has-prompt::before {
   background: radial-gradient(
     ellipse at center,
-    var(--scrim-light),
-    var(--scrim-light-edge)
+    var(--stage-scrim-light),
+    var(--stage-scrim-light-edge)
   );
 }
 /* The prompt itself sits on a backing, so its words stay legible over a bright
    frame while the frame around it stays in view. */
 .has-prompt .player-message {
   border-radius: 12px;
-  background: var(--scrim);
+  background: var(--stage-scrim);
 }
 /* A white ring between two dark ones, so focus shows on any frame. */
 .video-stage :focus-visible {
   outline-color: var(--on-stage-strong);
-  box-shadow: 0 0 0 7px var(--tip);
+  box-shadow: 0 0 0 7px var(--stage-tip);
 }
 .player[data-idle] .video-stage {
   cursor: none;
@@ -396,7 +280,7 @@ main:-webkit-full-screen {
   border-radius: 8px;
   background: var(--glass);
   transition: opacity 0.2s;
-  font-size: var(--fs-xl);
+  font-size: var(--fs-title);
   line-height: 1;
 }
 .camera-movement .control-button::after { display: none; }
@@ -404,7 +288,7 @@ main:-webkit-full-screen {
 .viewpoint-picker .viewpoint-trigger {
   width: auto;
   padding-inline: 10px;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-small);
 }
 .callout.viewpoint-options {
   position: absolute;
@@ -415,29 +299,21 @@ main:-webkit-full-screen {
   color: var(--text);
 }
 .viewpoint-options select { width: 100%; }
-.stage-badge {
-  padding: 3px 9px;
-  border: 1px solid var(--stage-line);
-  border-radius: 6px;
-  background: var(--glass);
+/* The state, and once media is connected, its transport and media on request
+   in a pill below it. */
+.stage-status {
   transition: opacity 0.2s;
 }
-.stage-badge .status-badge,
-.badge-details {
-  font-size: var(--fs-xs);
-  color: var(--on-stage-soft);
-}
-/* Live, and once media is connected, its transport and media on request. */
-.stage-badge summary {
+.stage-status summary {
   display: flex;
   list-style: none;
   cursor: pointer;
 }
-.stage-badge summary::-webkit-details-marker {
+.stage-status summary::-webkit-details-marker {
   display: none;
 }
-.badge-details {
-  padding: 2px 0 3px;
+.stage-status p {
+  margin-top: 4px;
 }
 .overlay-cameras {
   display: none;
@@ -449,7 +325,7 @@ main:-webkit-full-screen {
   border-radius: 999px;
   background: var(--glass);
   color: var(--on-stage-strong);
-  font-size: var(--fs-md);
+  font-size: var(--fs-body);
   font-weight: 600;
 }
 .player[data-fullscreen] .overlay-cameras {
@@ -481,21 +357,21 @@ main:-webkit-full-screen {
   border: 1px solid var(--stage-line);
   border-radius: 50%;
   background: var(--stage-raised);
-  color: var(--stage-icon);
+  color: var(--on-stage-2);
 }
 .player-message h2 {
-  font-size: var(--fs-2xl);
+  font-size: var(--fs-title);
   font-weight: 500;
   letter-spacing: -0.3px;
 }
 .player-message p {
   max-width: 390px;
-  font-size: var(--fs-sm);
-  color: var(--on-stage-muted);
+  font-size: var(--fs-small);
+  color: var(--on-stage-2);
 }
 .player-message .retry-help {
-  font-size: var(--fs-xs);
-  color: var(--on-stage-muted);
+  font-size: var(--fs-caption);
+  color: var(--on-stage-2);
 }
 .message-actions {
   display: flex;
@@ -509,11 +385,11 @@ main:-webkit-full-screen {
 /* The safe code, camera, stream and time, for a report. */
 .player-message .error-details,
 .catalog-message .error-details {
-  font-size: var(--fs-xs);
+  font-size: var(--fs-caption);
   overflow-wrap: anywhere;
 }
 .error-details code {
-  font: var(--fs-xs) var(--mono);
+  font: var(--fs-mono) / var(--lh-mono) var(--mono);
 }
 .error-details time {
   white-space: nowrap;
@@ -525,18 +401,24 @@ main:-webkit-full-screen {
   gap: 8px;
   padding: 6px 14px;
   border-radius: 999px;
-  background: var(--scrim);
-  font-size: var(--fs-sm);
+  background: var(--stage-scrim);
+  font-size: var(--fs-small);
   font-weight: 500;
 }
-.player-notice .status-dot {
-  background: var(--stage-dot-busy);
+/* The busy ring of the status pill, breathing while it waits. */
+.player-notice::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border: 2px solid var(--stage-busy);
+  border-radius: 50%;
+  animation: breathe 1.8s ease-in-out infinite;
 }
 .countdown {
   font-variant-numeric: tabular-nums;
 }
 .player-notice .countdown {
-  color: var(--on-stage-muted);
+  color: var(--on-stage-2);
 }
 /* Buttons. A class names the role and every button takes one. Each role is
    drawn for the page; on the stage, primary and secondary take stage colours,
@@ -553,7 +435,7 @@ main:-webkit-full-screen {
   padding: 9px 17px;
   border: 1px solid transparent;
   border-radius: 6px;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-small);
   font-weight: 600;
   text-decoration: none;
 }
@@ -576,7 +458,7 @@ main:-webkit-full-screen {
   color: var(--text);
 }
 :is(.secondary-button, .ghost-button):hover:not(:disabled) {
-  background: var(--fill-strong);
+  background: var(--raised);
 }
 .danger-button {
   border-color: var(--danger);
@@ -588,29 +470,29 @@ main:-webkit-full-screen {
 }
 :is(.primary-button, .secondary-button, .danger-button):disabled {
   border-color: var(--line);
-  background: var(--fill);
-  color: var(--text-disabled);
+  background: var(--raised);
+  color: var(--text-3);
 }
 .ghost-button:disabled {
-  color: var(--text-disabled);
+  color: var(--text-3);
 }
 .primary-button svg,
 .secondary-button svg {
   flex: none;
 }
 .video-stage .primary-button {
-  border-color: var(--primary-line);
-  background: var(--primary);
-  color: var(--on-primary);
+  border-color: var(--on-stage);
+  background: var(--on-stage);
+  color: var(--stage);
 }
 .video-stage .primary-button:hover:not(:disabled) {
-  border-color: var(--primary-line);
-  background: var(--primary-hover);
+  border-color: var(--on-stage-strong);
+  background: var(--on-stage-strong);
 }
 .video-stage .primary-button:disabled {
-  border-color: var(--disabled-line);
+  border-color: var(--stage-line);
   background: var(--stage-hover);
-  color: var(--on-disabled);
+  color: var(--on-stage-2);
 }
 .video-stage .secondary-button {
   border-color: var(--stage-line-strong);
@@ -628,9 +510,9 @@ main:-webkit-full-screen {
   max-width: calc(100% - 24px);
   padding: 6px 12px;
   border-radius: 8px;
-  background: var(--tip);
+  background: var(--stage-tip);
   color: var(--on-stage-strong);
-  font-size: var(--fs-xs);
+  font-size: var(--fs-caption);
   text-align: center;
   transform: translateX(-50%);
   pointer-events: none;
@@ -647,12 +529,12 @@ main:-webkit-full-screen {
   align-items: center;
   gap: 2px;
   padding: 28px 8px 8px;
-  background: linear-gradient(to top, var(--toolbar-shade) 62%, transparent);
+  background: linear-gradient(to top, var(--stage-shade) 62%, transparent);
   transition:
     opacity 0.2s,
     transform 0.2s;
 }
-.player[data-idle] :is(.player-toolbar, .overlay-cameras, .camera-movement, .stage-badge:not([open])) {
+.player[data-idle] :is(.player-toolbar, .overlay-cameras, .camera-movement, .stage-status:not([open])) {
   opacity: 0;
   pointer-events: none;
 }
@@ -692,9 +574,9 @@ main:-webkit-full-screen {
   left: 0;
   padding: 5px 9px;
   border-radius: 6px;
-  background: var(--tip);
+  background: var(--stage-tip);
   color: var(--on-stage-strong);
-  font-size: var(--fs-xs);
+  font-size: var(--fs-caption);
   white-space: nowrap;
   opacity: 0;
   pointer-events: none;
@@ -741,10 +623,10 @@ main:-webkit-full-screen {
     gap: 6px;
   }
   .player-message h2 {
-    font-size: var(--fs-xl);
+    font-size: var(--fs-heading);
   }
   .player-message p {
-    font-size: var(--fs-xs);
+    font-size: var(--fs-caption);
   }
   .stage-top {
     padding: 8px;
@@ -782,12 +664,12 @@ main:-webkit-full-screen {
   align-items: baseline;
   gap: 4px 16px;
   min-width: 0;
-  color: var(--text-muted);
-  font-size: var(--fs-xs);
+  color: var(--text-2);
+  font-size: var(--fs-caption);
 }
 .camera-facts strong {
   color: var(--text);
-  font-size: var(--fs-md);
+  font-size: var(--fs-body);
   font-weight: 600;
 }
 .info-actions {
@@ -806,8 +688,8 @@ main:-webkit-full-screen {
   min-width: 0;
 }
 .stream-select label {
-  font-size: var(--fs-xs);
-  color: var(--text-muted);
+  font-size: var(--fs-caption);
+  color: var(--text-2);
 }
 select {
   max-width: 220px;
@@ -815,14 +697,14 @@ select {
   padding: 8px 28px 8px 10px;
   border: 1px solid var(--line-strong);
   border-radius: 6px;
-  background: var(--surface);
+  background: var(--field);
   color: var(--text);
   /* iOS Safari zooms the page into form controls smaller than 16 px. */
-  font-size: var(--fs-lg);
+  font-size: var(--fs-touch);
 }
 /* Status updates stopped while the page asked for them. */
 .stale {
-  color: var(--warn);
+  color: var(--busy);
   font-weight: 600;
 }
 
@@ -835,7 +717,7 @@ select {
   overflow-y: auto;
   padding: 16px 8px;
   border-right: 1px solid var(--line);
-  background: var(--surface);
+  background: var(--panel);
 }
 .rail-heading {
   display: flex;
@@ -844,16 +726,16 @@ select {
   padding: 0 8px 8px;
 }
 .rail-heading h2 {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-small);
   font-weight: 600;
-  color: var(--text-muted);
+  color: var(--text-2);
 }
 .count {
   padding: 1px 8px;
   border-radius: 5px;
-  background: var(--fill);
-  color: var(--text-muted);
-  font-size: var(--fs-xs);
+  background: var(--raised);
+  color: var(--text-2);
+  font-size: var(--fs-caption);
 }
 .camera-list {
   display: grid;
@@ -874,7 +756,7 @@ select {
   text-decoration: none;
 }
 a.camera-choice:hover {
-  background: var(--fill-soft);
+  background: var(--sunken);
 }
 .camera-choice[aria-current="page"] {
   background: var(--accent-soft);
@@ -890,13 +772,13 @@ a.camera-choice:hover {
   background: var(--accent);
 }
 .camera-choice[aria-disabled="true"] {
-  color: var(--text-disabled);
+  color: var(--text-3);
 }
 /* A failed camera stays a link, with its name dimmed to 4.5:1 contrast. */
 .camera-choice.dim {
-  color: var(--text-muted);
+  color: var(--text-2);
 }
-/* Each camera's tile keeps its colour and carries its status dot, the only
+/* Each camera's tile keeps its colour and carries its status mark, the only
    status the collapsed rail shows besides the tooltip. */
 .camera-tile {
   position: relative;
@@ -912,13 +794,17 @@ a.camera-choice:hover {
   width: 20px;
   height: 20px;
 }
-.camera-tile .status-dot {
+/* The status mark sits on a disc of the rail's colour, clear of the tile. */
+.camera-tile > span {
   position: absolute;
-  right: -3px;
-  bottom: -3px;
-  width: 12px;
-  height: 12px;
-  border: 2px solid var(--surface);
+  right: -4px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--panel);
 }
 .tile-0 {
   background: var(--tile-0);
@@ -947,7 +833,7 @@ a.camera-choice:hover {
 /* The 1–9 shortcut shows beside a row under the pointer or keyboard focus. */
 .camera-key {
   margin-left: auto;
-  color: var(--text-muted);
+  color: var(--text-2);
   opacity: 0;
 }
 .camera-choice:is(:hover, :focus-visible) .camera-key {
@@ -979,7 +865,7 @@ a.camera-choice:hover {
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--surface);
-  box-shadow: 0 12px 32px var(--shadow);
+  box-shadow: var(--shadow);
 }
 .menu-item {
   min-height: 40px;
@@ -988,18 +874,18 @@ a.camera-choice:hover {
   border-radius: 6px;
   background: transparent;
   color: var(--text);
-  font-size: var(--fs-md);
+  font-size: var(--fs-body);
   text-align: left;
 }
 .menu-item:is(:hover, :focus) {
-  background: var(--fill-strong);
+  background: var(--raised);
 }
 .camera-label {
   min-width: 0;
 }
 .camera-label strong {
   display: block;
-  font-size: var(--fs-md);
+  font-size: var(--fs-body);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -1017,12 +903,12 @@ a.camera-choice:hover {
   border-radius: 8px;
   background: transparent;
   color: var(--accent);
-  font-size: var(--fs-md);
+  font-size: var(--fs-body);
   font-weight: 600;
   text-align: left;
 }
 .add-camera:hover {
-  background: var(--fill-soft);
+  background: var(--sunken);
 }
 .add-camera-icon {
   display: grid;
@@ -1043,40 +929,15 @@ a.camera-choice:hover {
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: var(--fill-soft);
-  font-size: var(--fs-sm);
+  background: var(--raised);
+  font-size: var(--fs-small);
   text-align: left;
 }
 .rail-notice p {
   flex-basis: 100%;
 }
 .rail-notice svg {
-  color: var(--warn);
-}
-.status-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--fs-xs);
-  line-height: 1.6;
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-.status-dot {
-  flex-shrink: 0;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--dot);
-}
-.tone-live .status-dot {
-  background: var(--dot-live);
-}
-.tone-danger .status-dot {
-  background: var(--dot-danger);
-}
-.tone-busy .status-dot {
-  background: var(--dot-busy);
+  color: var(--busy);
 }
 /* Collapsed rail: icons only; names stay available to assistive technology. */
 @media (min-width: 768px) {
@@ -1125,13 +986,13 @@ a.camera-choice:hover {
   text-align: center;
 }
 .catalog-message h2 {
-  font-size: var(--fs-3xl);
+  font-size: var(--fs-title);
   font-weight: 500;
 }
 .catalog-message p {
   max-width: 480px;
-  color: var(--text-muted);
-  font-size: var(--fs-md);
+  color: var(--text-2);
+  font-size: var(--fs-body);
 }
 .catalog-actions {
   display: flex;
@@ -1144,9 +1005,9 @@ a.camera-choice:hover {
   border-radius: 6px;
   background: linear-gradient(
     90deg,
-    var(--fill-strong) 25%,
-    var(--fill-soft) 50%,
-    var(--fill-strong) 75%
+    var(--raised) 25%,
+    var(--surface) 50%,
+    var(--raised) 75%
   );
   background-size: 200% 100%;
   animation: shimmer 1.4s ease-in-out infinite;
@@ -1201,7 +1062,7 @@ a.camera-choice:hover {
   border-radius: 12px;
   background: var(--surface);
   color: inherit;
-  box-shadow: 0 24px 64px var(--shadow);
+  box-shadow: var(--shadow);
 }
 .dialog::backdrop {
   background: var(--backdrop);
@@ -1218,13 +1079,13 @@ a.camera-choice:hover {
   margin-right: -12px;
 }
 .dialog-head h2 {
-  font-size: var(--fs-xl);
+  font-size: var(--fs-title);
   font-weight: 600;
 }
 .key-list {
   display: grid;
   gap: 8px;
-  font-size: var(--fs-md);
+  font-size: var(--fs-body);
 }
 .key-list div {
   display: flex;
@@ -1243,13 +1104,13 @@ kbd {
   border: 1px solid var(--line);
   border-bottom-width: 2px;
   border-radius: 6px;
-  background: var(--fill-soft);
-  font: 600 var(--fs-xs) / 1.6 var(--mono);
+  background: var(--sunken);
+  font: 600 var(--fs-mono) / var(--lh-mono) var(--mono);
   text-align: center;
 }
 .dialog-note {
-  font-size: var(--fs-xs);
-  color: var(--text-muted);
+  font-size: var(--fs-caption);
+  color: var(--text-2);
 }
 .camera-sheet .camera-list {
   margin: 0 -8px;
@@ -1286,7 +1147,7 @@ kbd {
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--surface);
-  box-shadow: 0 24px 64px var(--shadow);
+  box-shadow: var(--shadow);
 }
 
 /* Camera management */
@@ -1324,7 +1185,7 @@ kbd {
 .management-dialog fieldset > label:not(.switch) {
   display: grid;
   gap: 6px;
-  font-size: var(--fs-md);
+  font-size: var(--fs-body);
   font-weight: 600;
 }
 .management-dialog form input:is(:not([type]), [type="password"]) {
@@ -1334,25 +1195,25 @@ kbd {
   padding: 9px 12px;
   border: 1px solid var(--line-strong);
   border-radius: 6px;
-  background: var(--surface);
+  background: var(--field);
   color: var(--text);
   /* 16 px, so iOS Safari does not zoom into the field. */
   font: inherit;
-  font-size: var(--fs-lg);
+  font-size: var(--fs-touch);
   font-weight: 400;
 }
 .management-dialog form input:is(:not([type]), [type="password"]):disabled {
-  background: var(--fill);
-  color: var(--text-disabled);
+  background: var(--sunken);
+  color: var(--text-3);
 }
 /* A hint sits under its field, closer to it than to the next one. */
 .hint {
   margin-top: -10px;
-  font-size: var(--fs-sm);
-  color: var(--text-muted);
+  font-size: var(--fs-small);
+  color: var(--text-2);
 }
 .field-error {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-small);
   font-weight: 600;
   color: var(--danger);
 }
@@ -1361,11 +1222,11 @@ kbd {
 }
 .management-intro {
   margin-top: -12px;
-  color: var(--text-muted);
+  color: var(--text-2);
 }
 .management-error {
   padding-left: 12px;
-  border-left: 3px solid var(--warn);
+  border-left: 3px solid var(--busy);
 }
 /* A note with a tone: information, a warning that blocks the next step, or
    success. Its text stays at full contrast on the soft background. */
@@ -1377,11 +1238,11 @@ kbd {
   border: 1px solid var(--line);
   border-left-width: 3px;
   border-radius: 6px;
-  background: var(--fill-soft);
-  font-size: var(--fs-md);
+  background: var(--raised);
+  font-size: var(--fs-body);
 }
 .callout[data-tone="warning"] {
-  border-left-color: var(--warn);
+  border-left-color: var(--busy);
 }
 .callout[data-tone="success"] {
   border-left-color: var(--accent);
@@ -1423,7 +1284,7 @@ kbd {
 }
 .drawer-section h3 {
   margin: 0;
-  font-size: var(--fs-lg);
+  font-size: var(--fs-heading);
   font-weight: 600;
 }
 /* A field and its button, or a row of buttons, inside a drawer section. */
@@ -1441,7 +1302,7 @@ kbd {
 .drawer-facts {
   display: grid;
   gap: 6px;
-  font-size: var(--fs-md);
+  font-size: var(--fs-body);
 }
 .drawer-facts div {
   display: grid;
@@ -1449,7 +1310,7 @@ kbd {
   gap: 16px;
 }
 .drawer-facts dt {
-  color: var(--text-muted);
+  color: var(--text-2);
 }
 /* A short confirmation, such as a copied link, above the page's bottom edge. */
 .toast {
@@ -1462,7 +1323,7 @@ kbd {
   border-radius: 8px;
   background: var(--text);
   color: var(--surface);
-  font-size: var(--fs-md);
+  font-size: var(--fs-body);
   transform: translateX(-50%);
 }
 .toast:empty {
@@ -1479,17 +1340,17 @@ kbd {
 }
 .management-review h3 {
   margin: 0;
-  font-size: var(--fs-lg);
+  font-size: var(--fs-heading);
   font-weight: 600;
 }
 .management-review dl {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   gap: 6px 16px;
-  font-size: var(--fs-md);
+  font-size: var(--fs-body);
 }
 .management-review dt {
-  color: var(--text-muted);
+  color: var(--text-2);
 }
 .management-review dd {
   overflow-wrap: anywhere;
@@ -1499,8 +1360,8 @@ kbd {
   gap: 6px;
   margin: 0;
   padding-left: 18px;
-  color: var(--text-muted);
-  font-size: var(--fs-sm);
+  color: var(--text-2);
+  font-size: var(--fs-small);
 }
 .management-preview video {
   display: block;
@@ -1523,8 +1384,8 @@ kbd {
   display: flex;
   gap: 8px;
   counter-reset: step;
-  color: var(--text-muted);
-  font-size: var(--fs-sm);
+  color: var(--text-2);
+  font-size: var(--fs-small);
 }
 .stepper li {
   flex: 1;
@@ -1548,8 +1409,8 @@ kbd {
 .checklist {
   display: grid;
   gap: 10px;
-  color: var(--text-muted);
-  font-size: var(--fs-md);
+  color: var(--text-2);
+  font-size: var(--fs-body);
 }
 .checklist li {
   display: flex;
@@ -1565,7 +1426,7 @@ kbd {
   height: 22px;
   border: 2px solid var(--line-strong);
   border-radius: 50%;
-  font-size: var(--fs-md);
+  font-size: var(--fs-body);
   font-weight: 700;
 }
 .checklist li:not([data-mark="waiting"]) {
@@ -1578,8 +1439,8 @@ kbd {
 }
 .checklist [data-mark="done"]::before {
   content: "✓";
-  border-color: var(--accent-tint);
-  background: var(--accent-tint);
+  border-color: var(--accent-soft);
+  background: var(--accent-soft);
   color: var(--accent);
 }
 .checklist [data-mark="failed"]::before {
@@ -1599,7 +1460,7 @@ kbd {
   align-items: center;
   gap: 12px;
   min-height: 44px;
-  font-size: var(--fs-md);
+  font-size: var(--fs-body);
   font-weight: 600;
   cursor: pointer;
 }
@@ -1610,7 +1471,7 @@ kbd {
   height: 24px;
   margin: 0;
   border-radius: 12px;
-  background: var(--text-muted);
+  background: var(--text-2);
   appearance: none;
   cursor: inherit;
 }
@@ -1641,8 +1502,8 @@ kbd {
   padding: 24px 16px;
   border: 2px dashed var(--line-strong);
   border-radius: 8px;
-  color: var(--text-muted);
-  font-size: var(--fs-md);
+  color: var(--text-2);
+  font-size: var(--fs-body);
   text-align: center;
 }
 .drop-zone.over {
@@ -1653,7 +1514,7 @@ kbd {
   display: grid;
   gap: 4px;
   color: var(--text);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-small);
   overflow-wrap: anywhere;
 }
 /* 44 px tall, as every other control. */
@@ -1661,14 +1522,14 @@ kbd {
   width: fit-content;
   padding: 12px 0;
   color: var(--accent);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-small);
   font-weight: 600;
   line-height: 20px;
   cursor: pointer;
 }
 .disclosure p {
-  color: var(--text-muted);
-  font-size: var(--fs-sm);
+  color: var(--text-2);
+  font-size: var(--fs-small);
 }
 /* Choices drawn as one control. Each radio covers its segment, so the
    selection and the focus ring fill it. */
@@ -1677,7 +1538,7 @@ kbd {
   gap: 4px;
   padding: 4px;
   border-radius: 8px;
-  background: var(--fill);
+  background: var(--raised);
 }
 .segment {
   position: relative;
@@ -1686,8 +1547,8 @@ kbd {
   place-items: center;
   min-height: 44px;
   padding: 0 12px;
-  color: var(--text-muted);
-  font-size: var(--fs-sm);
+  color: var(--text-2);
+  font-size: var(--fs-small);
   font-weight: 600;
   text-align: center;
   cursor: pointer;
@@ -1701,7 +1562,7 @@ kbd {
   cursor: inherit;
 }
 .segment input:checked {
-  background: var(--accent-tint);
+  background: var(--accent-soft);
 }
 .segment span {
   position: relative;
@@ -1717,7 +1578,7 @@ kbd {
   cursor: not-allowed;
 }
 .segment input:disabled:not(:checked) + span {
-  color: var(--text-disabled);
+  color: var(--text-3);
 }
 .skip-link {
   position: fixed;
@@ -1769,17 +1630,17 @@ kbd {
   text-decoration: none;
 }
 a.grid-tile:hover {
-  background: var(--fill-soft);
+  background: var(--sunken);
 }
 .grid-tile[aria-current="page"] {
   border-color: var(--accent);
   background: var(--accent-soft);
 }
 .grid-tile[aria-disabled="true"] {
-  color: var(--text-disabled);
+  color: var(--text-3);
 }
 .grid-tile.dim {
-  color: var(--text-muted);
+  color: var(--text-2);
 }
 .grid-tile .camera-label {
   padding: 0 4px;
@@ -1815,7 +1676,7 @@ a.grid-tile:hover {
   border-radius: 6px;
   background: var(--glass);
   color: var(--on-stage-soft);
-  font-size: var(--fs-xs);
+  font-size: var(--fs-caption);
 }
 @media (prefers-reduced-motion: reduce) {
   *,

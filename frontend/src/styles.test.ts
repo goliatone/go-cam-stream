@@ -1,10 +1,27 @@
 import { describe, expect, it } from "vitest";
-import css from "./styles.css?raw";
+import index from "./ui/index.css?raw";
+import layout from "./styles.css?raw";
+
+// The viewer's stylesheets in the order they load: ui/index.css imports the
+// tokens and then each component's styles, and main.tsx loads styles.css after
+// it. Read together, they cascade as they do in the page.
+const sheets = import.meta.glob<string>("./ui/*.css", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
+const imports = [...index.matchAll(/@import "\.\/([\w.-]+)";/g)].map(
+  ([, file]) => `./ui/${file}`,
+);
+const css = [...imports.map((file) => sheets[file] ?? ""), layout].join("\n");
 
 // The contrast audit of the viewer's tokens in both themes, at WCAG 2.2 AA: 4.5:1
 // for text, and 3:1 for icons that identify a control and for focus rings. What
 // sits on the video is checked over a white frame, the worst case for its light
-// text and icons. Status dots are left out: each sits beside its status text.
+// text and icons. A pill's mark takes its text colour on the page; on the video
+// and on a tile each mark is checked as a graphic.
+// The tokens are in ui/tokens.css; the share and conversation pages keep their
+// own copies, audited with their own values.
 const TEXT = 4.5;
 const GRAPHIC = 3;
 
@@ -74,8 +91,13 @@ function splitTop(text: string, at: RegExp) {
 const subjects = (selector: string) =>
   splitTop(selector, /,/).map((one) => splitTop(one, /[\s>+~]/).at(-1)!);
 
-const source = css.replace(/\/\*[\s\S]*?\*\//g, "");
+const stripComments = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, "");
+const source = stripComments(css);
 const rules = parseRules(source);
+/** The rules of the shared components: every stylesheet index.css imports but the tokens. */
+const components = imports
+  .filter((file) => file !== "./ui/tokens.css")
+  .flatMap((file) => parseRules(stripComments(sheets[file] ?? "")));
 /** The top-level rule, or the one inside `at`, with exactly this selector. */
 const rule = (selector: string, at = "") =>
   rules.find((r) => r.selector === selector && r.at === at);
@@ -83,7 +105,7 @@ const rule = (selector: string, at = "") =>
 const get = (r: Rule | undefined, property: string) =>
   r?.declarations.filter(([name]) => name === property).at(-1)?.[1];
 
-// The tokens are the first `:root` rule. The dialog backdrop's token is set on
+// The tokens are the first `:root` rule, in tokens.css. The dialog backdrop's token is set on
 // `::backdrop`, which inherits no custom properties in older browsers. When the
 // system prefers dark, a `:root` rule in this media query replaces page tokens.
 const DARK = "@media (prefers-color-scheme: dark)";
@@ -145,7 +167,16 @@ function contrast(foreground: RGBA, background: RGBA) {
 }
 
 const WHITE_FRAME: RGBA = [255, 255, 255, 1];
-const PAGE = ["--bg", "--surface", "--fill", "--fill-soft", "--accent-soft"];
+// Rails and side panels, cards and dialogs, raised controls, wells and fields.
+const PAGE = [
+  "--bg",
+  "--panel",
+  "--surface",
+  "--raised",
+  "--sunken",
+  "--field",
+  "--accent-soft",
+];
 type Pair = [what: string, colour: string, background: RGBA, needs: number];
 /** What is drawn, its colour, what it is drawn on and the ratio it needs. */
 function pairs(theme: Tokens): Pair[] {
@@ -159,15 +190,15 @@ function pairs(theme: Tokens): Pair[] {
   return [
     ...PAGE.flatMap((bg): Pair[] => [
       [`Text on ${bg}`, "--text", token(bg), TEXT],
-      [`Muted text and top bar icons on ${bg}`, "--text-muted", token(bg), TEXT],
+      [`Muted text and top bar icons on ${bg}`, "--text-2", token(bg), TEXT],
       [`Focus ring on ${bg}`, "--focus", token(bg), GRAPHIC],
     ]),
-    ["Unplayable camera name", "--text-disabled", token("--surface"), TEXT],
-    // A phone's camera list has no surface of its own.
-    ["Unplayable camera name on a phone", "--text-disabled", token("--bg"), TEXT],
-    ["Stale status beside the video", "--warn", token("--bg"), TEXT],
-    ["Stale status on a phone", "--warn", token("--surface"), TEXT],
-    ["Top bar icon on hover", "--text", token("--fill-strong"), GRAPHIC],
+    ["Unplayable camera name", "--text-3", token("--panel"), TEXT],
+    // A phone's camera list has no panel of its own.
+    ["Unplayable camera name on a phone", "--text-3", token("--bg"), TEXT],
+    ["Stale status beside the video", "--busy", token("--bg"), TEXT],
+    ["Stale status on a phone", "--busy", token("--surface"), TEXT],
+    ["Top bar icon on hover", "--text", token("--raised"), GRAPHIC],
     ["Chosen view in the top bar", "--accent", token("--accent-soft"), GRAPHIC],
     // The camera icon on each tile, the collapsed rail's only content.
     ...[0, 1, 2, 3, 4, 5, 6, 7].map((n): Pair => [`Camera tile ${n}`, "--on-tile", token(`--tile-${n}`), GRAPHIC]),
@@ -175,59 +206,71 @@ function pairs(theme: Tokens): Pair[] {
     // Buttons and fields on the page
     ["Primary button", "--on-accent", token("--accent"), TEXT],
     ["Primary button on hover", "--on-accent", token("--accent-hover"), TEXT],
-    ["Secondary or ghost button on hover", "--text", token("--fill-strong"), TEXT],
+    ["Secondary or ghost button on hover", "--text", token("--raised"), TEXT],
     ["Danger button and field error", "--danger", token("--surface"), TEXT],
-    ["Danger button on hover", "--danger", token("--danger-soft"), TEXT],
-    ["Disabled button, field or choice", "--text-disabled", token("--fill"), TEXT],
-    ["Add Camera", "--accent", token("--surface"), TEXT],
-    ["Add Camera on hover", "--accent", token("--fill-soft"), TEXT],
-    ["Chosen segment", "--accent", token("--accent-tint"), TEXT],
+    ["Danger button on hover, and Unavailable", "--danger", token("--danger-soft"), TEXT],
+    ["Disabled button or choice", "--text-3", token("--raised"), TEXT],
+    ["Disabled field", "--text-3", token("--sunken"), TEXT],
+    ["Add Camera", "--accent", token("--panel"), TEXT],
+    ["Add Camera on hover", "--accent", token("--sunken"), TEXT],
+    ["Chosen segment, and Verified", "--accent", token("--accent-soft"), TEXT],
+    // Status and setup pills; an idle pill is muted text on raised.
+    ["Live", "--live", token("--live-soft"), TEXT],
+    ["Reconnecting, and Needs a new check", "--busy", token("--busy-soft"), TEXT],
+    // A tile's status mark sits on a disc of the rail's colour.
+    ...(["--live", "--busy", "--danger"] as const).map(
+      (mark): Pair => [`Status mark ${mark} on a tile`, mark, token("--panel"), GRAPHIC],
+    ),
     // Adding a camera: the sign-in switch, the step bar and the checklist marks
-    ["Switch track, off", "--text-muted", token("--surface"), GRAPHIC],
+    ["Switch track, off", "--text-2", token("--surface"), GRAPHIC],
     ["Switch track, on, and current step", "--accent", token("--surface"), GRAPHIC],
     ["Switch thumb, on", "--surface", token("--accent"), GRAPHIC],
-    ["Passed check", "--accent", token("--accent-tint"), GRAPHIC],
+    ["Passed check", "--accent", token("--accent-soft"), GRAPHIC],
     ["Failed check", "--danger", token("--danger-soft"), GRAPHIC],
     ["Details and Where do I find these?", "--accent", token("--surface"), TEXT],
-    ["Refresh icon on hover", "--warn", token("--fill-strong"), GRAPHIC],
+    ["Refresh icon on hover", "--busy", token("--raised"), GRAPHIC],
     // Buttons on the stage
-    ["Primary button on the stage", "--on-primary", token("--primary"), TEXT],
-    ["Primary button on hover on the stage", "--on-primary", token("--primary-hover"), TEXT],
-    ["Disabled primary button on the stage", "--on-disabled", token("--stage-hover"), TEXT],
+    ["Primary button on the stage", "--stage", token("--on-stage"), TEXT],
+    ["Primary button on hover on the stage", "--stage", token("--on-stage-strong"), TEXT],
+    ["Disabled primary button on the stage", "--on-stage-2", token("--stage-hover"), TEXT],
     ["Secondary button on hover on the stage", "--on-stage", token("--stage-hover"), TEXT],
     ["Stage text", "--on-stage", token("--stage"), TEXT],
-    ["Muted stage text", "--on-stage-muted", token("--stage"), TEXT],
-    ["Status badge", "--on-stage-soft", on(WHITE_FRAME, "--glass"), TEXT],
+    ["Muted stage text", "--on-stage-2", token("--stage"), TEXT],
+    ["Message icon", "--on-stage-2", token("--stage-raised"), GRAPHIC],
+    ["Status pill on the video", "--on-stage", on(WHITE_FRAME, "--glass"), TEXT],
+    ...(["--stage-live", "--stage-busy", "--stage-danger"] as const).map(
+      (mark): Pair => [`Status mark ${mark} on the video`, mark, on(WHITE_FRAME, "--glass"), GRAPHIC],
+    ),
     // A grid tile's frame may be any picture too.
     ["Frame age on a tile", "--on-stage-soft", on(WHITE_FRAME, "--glass"), TEXT],
     ["Cameras button", "--on-stage-strong", on(WHITE_FRAME, "--glass"), TEXT],
-    ["Reconnecting notice", "--on-stage", on(WHITE_FRAME, "--scrim"), TEXT],
-    ["Countdown", "--on-stage-muted", on(WHITE_FRAME, "--scrim"), TEXT],
+    ["Reconnecting notice", "--on-stage", on(WHITE_FRAME, "--stage-scrim"), TEXT],
+    ["Countdown", "--on-stage-2", on(WHITE_FRAME, "--stage-scrim"), TEXT],
     // A message's scrim is weakest at its edge.
-    ["Message title", "--on-stage", on(WHITE_FRAME, "--scrim-edge"), TEXT],
-    ["Message copy", "--on-stage-muted", on(WHITE_FRAME, "--scrim-edge"), TEXT],
+    ["Message title", "--on-stage", on(WHITE_FRAME, "--stage-scrim-edge"), TEXT],
+    ["Message copy", "--on-stage-2", on(WHITE_FRAME, "--stage-scrim-edge"), TEXT],
     [
       "Secondary button on the stage",
       "--on-stage",
-      on(WHITE_FRAME, "--scrim-edge", "--glass-weak"),
+      on(WHITE_FRAME, "--stage-scrim-edge", "--glass-weak"),
       TEXT,
     ],
     // A prompt keeps the frame in view and puts its copy on a backing.
     [
       "Prompt copy",
-      "--on-stage-muted",
-      on(WHITE_FRAME, "--scrim-light-edge", "--scrim"),
+      "--on-stage-2",
+      on(WHITE_FRAME, "--stage-scrim-light-edge", "--stage-scrim"),
       TEXT,
     ],
-    ["Hint and tooltip", "--on-stage-strong", on(WHITE_FRAME, "--tip"), TEXT],
+    ["Hint and tooltip", "--on-stage-strong", on(WHITE_FRAME, "--stage-tip"), TEXT],
     [
       "Toolbar icons",
       "--on-stage-strong",
-      on(WHITE_FRAME, "--toolbar-shade"),
+      on(WHITE_FRAME, "--stage-shade"),
       GRAPHIC,
     ],
     // The white ring between its dark halo.
-    ["Focus ring on video", "--on-stage-strong", on(WHITE_FRAME, "--tip"), GRAPHIC],
+    ["Focus ring on video", "--on-stage-strong", on(WHITE_FRAME, "--stage-tip"), GRAPHIC],
   ];
 }
 
@@ -236,33 +279,33 @@ const BACKINGS: [selector: string, property: string, value: string][] = [
   [
     ".video-stage.has-message::before",
     "background",
-    "radial-gradient(ellipse at center, var(--scrim), var(--scrim-edge))",
+    "radial-gradient(ellipse at center, var(--stage-scrim), var(--stage-scrim-edge))",
   ],
   [
     ".video-stage.has-prompt::before",
     "background",
-    "radial-gradient(ellipse at center, var(--scrim-light), var(--scrim-light-edge))",
+    "radial-gradient(ellipse at center, var(--stage-scrim-light), var(--stage-scrim-light-edge))",
   ],
-  [".has-prompt .player-message", "background", "var(--scrim)"],
-  [".stage-badge", "background", "var(--glass)"],
+  [".has-prompt .player-message", "background", "var(--stage-scrim)"],
+  [".on-stage", "background", "var(--glass)"],
   [".tile-age", "background", "var(--glass)"],
   [".overlay-cameras", "background", "var(--glass)"],
-  [".player-notice", "background", "var(--scrim)"],
+  [".player-notice", "background", "var(--stage-scrim)"],
   [".video-stage .secondary-button", "background", "var(--glass-weak)"],
   [
     ".video-stage .secondary-button:hover:not(:disabled)",
     "background",
     "var(--stage-hover)",
   ],
-  [".player-hint", "background", "var(--tip)"],
-  [".control-button::after", "background", "var(--tip)"],
+  [".player-hint", "background", "var(--stage-tip)"],
+  [".control-button::after", "background", "var(--stage-tip)"],
   [
     ".player-toolbar",
     "background",
-    "linear-gradient(to top, var(--toolbar-shade) 62%, transparent)",
+    "linear-gradient(to top, var(--stage-shade) 62%, transparent)",
   ],
   [".video-stage :focus-visible", "outline-color", "var(--on-stage-strong)"],
-  [".video-stage :focus-visible", "box-shadow", "0 0 0 7px var(--tip)"],
+  [".video-stage :focus-visible", "box-shadow", "0 0 0 7px var(--stage-tip)"],
   // The skip link's ring lies on the link's own margin, also where it covers the
   // video in landscape.
   [".skip-link", "box-shadow", "0 0 0 6px var(--surface)"],
@@ -277,7 +320,7 @@ const SETTERS: [styles: RegExp, property: RegExp, selectors: string[]][] = [
     [".video-stage.has-message::before", ".video-stage.has-prompt::before"],
   ],
   [/\.player-message(?![\w-])/, BACKGROUND, [".has-prompt .player-message"]],
-  [/\.stage-badge(?![\w-])/, BACKGROUND, [".stage-badge"]],
+  [/\.on-stage(?![\w-])/, BACKGROUND, [".on-stage"]],
   [/\.tile-age(?![\w-])/, BACKGROUND, [".tile-age"]],
   [/\.overlay-cameras(?![\w-])/, BACKGROUND, [".overlay-cameras"]],
   [/\.player-notice(?![\w-])/, BACKGROUND, [".player-notice"]],
@@ -385,6 +428,20 @@ function paddings(selector: string) {
 }
 
 describe("viewer styles", () => {
+  it("load every stylesheet in ui/ through index.css, which holds only imports", () => {
+    expect([...imports].sort()).toEqual(
+      Object.keys(sheets)
+        .filter((file) => file !== "./ui/index.css")
+        .sort(),
+    );
+    expect(
+      index
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/@import "[^"]+";/g, "")
+        .trim(),
+    ).toBe("");
+  });
+
   it("take every colour, font and font size from a token", () => {
     const literal =
       /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)\(/i;
@@ -475,6 +532,67 @@ describe("viewer styles", () => {
       ).toEqual(selectors);
   });
 
+  it("give components their space, radius, line height and shadow from tokens", () => {
+    expect(components.length).toBeGreaterThan(0);
+    const TOKENS: [property: RegExp, value: RegExp][] = [
+      [/^(?:padding|margin|gap|row-gap|column-gap)(?:-[\w-]+)?$/, /^(?:var\(--space-\d\)|0|auto)$/],
+      // A dot is round and a triangle square whatever their size.
+      [/^border(?:-[\w-]+)?-radius$/, /^(?:var\(--radius-[\w-]+\)|0|50%)$/],
+      [/^line-height$/, /^var\(--lh-[\w-]+\)$/],
+      [/^box-shadow$/, /^(?:var\(--shadow\)|none)$/],
+    ];
+    expect(
+      components.flatMap(({ selector, declarations }) =>
+        declarations
+          .filter(([property, value]) =>
+            // The shorthand sets a line height too, so it names one.
+            property === "font"
+              ? !/\/ var\(--lh-[\w-]+\)/.test(value)
+              : TOKENS.some(
+                  ([name, ok]) =>
+                    name.test(property) && !value.split(" ").every((part) => ok.test(part)),
+                ),
+          )
+          .map(([property, value]) => `${selector} { ${property}: ${value} }`),
+      ),
+    ).toEqual([]);
+  });
+
+  it("tell a pill's tones apart by the shape of its mark, also on the video", () => {
+    const mark = (tone: string) =>
+      Object.fromEntries(
+        rules
+          .filter((r) => splitTop(r.selector, /,/).includes(`.tone-${tone}::before`))
+          .flatMap((r) => r.declarations),
+      );
+    // A filled dot, a ring and a triangle; idle shows its words alone.
+    expect(mark("live")).toMatchObject({
+      content: '""',
+      "border-radius": "50%",
+      background: "currentColor",
+    });
+    expect(mark("busy")).toMatchObject({ border: "2px solid", background: "none" });
+    expect(mark("danger")["clip-path"]).toMatch(/^polygon\(/);
+    expect(mark("idle")).toEqual({});
+    // On glass each mark keeps a signal colour, and the glass replaces the
+    // tone's fill: no tone fill comes later or outranks it.
+    for (const tone of ["live", "busy", "danger"])
+      expect(get(rule(`.on-stage.tone-${tone}::before`), "color")).toBe(
+        `var(--stage-${tone})`,
+      );
+    const glass = rules.indexOf(rule(".on-stage")!);
+    const fills = rules.filter(
+      (r) =>
+        subjects(r.selector).some((s) => /\.tone-[\w-]+$/.test(s)) &&
+        r.declarations.some(([name]) => BACKGROUND.test(name)),
+    );
+    expect(fills.map((r) => r.selector)).toEqual([".tone-live", ".tone-busy", ".tone-danger"]);
+    for (const fill of fills) {
+      expect(rules.indexOf(fill), fill.selector).toBeLessThan(glass);
+      expect(outranks(specificity(".on-stage"), specificity(fill.selector))).toBe(true);
+    }
+  });
+
   // The page's button rules apply on the stage too, so the stage's rules must
   // win the cascade there, in each state, for every colour they set.
   it("give primary and secondary buttons on the stage its colours in every state", () => {
@@ -511,7 +629,7 @@ describe("viewer styles", () => {
   it("keep toolbar icons on the solid shade, and focus halos clear of edges and tooltips", () => {
     const solid =
       Number(
-        /var\(--toolbar-shade\) ([\d.]+)%/.exec(
+        /var\(--stage-shade\) ([\d.]+)%/.exec(
           get(rule(".player-toolbar"), "background") ?? "",
         )?.[1],
       ) / 100;

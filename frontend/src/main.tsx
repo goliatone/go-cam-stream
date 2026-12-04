@@ -3,6 +3,7 @@ import { useState } from "preact/hooks";
 import { useOptional } from "./components/lazy-management";
 import { App, type AppProps } from "./app";
 import { useViewer, viewerAPI } from "./hooks/use-viewer";
+import "./ui/index.css";
 import "./styles.css";
 
 const loadManagement = () => import("./hooks/use-management");

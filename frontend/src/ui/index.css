@@ -1,0 +1,4 @@
+/* The shared look: the tokens, then each component's styles. main.tsx loads
+   this before styles.css, and styles.test.ts reads the files in this order. */
+@import "./tokens.css";
+@import "./status-pill.css";

@@ -6,6 +6,9 @@ export type Tone = "live" | "busy" | "danger" | "idle";
 export interface ViewState {
   label: string;
   tone: Tone;
+  /** While a lost connection waits to be tried again on its own: when, in
+      `performance.now()` time. */
+  retryAt?: number | undefined;
 }
 
 const stateTones: Record<State, Tone> = {
@@ -20,8 +23,8 @@ const stateTones: Record<State, Tone> = {
   failed: "danger",
 };
 
-// One description of the player's state, shared by the badge, the document
-// title and the favicon so they never disagree.
+// One description of the player's state, shared by the status pill, the
+// document title and the favicon so they never disagree.
 /**
  * A paused video that Play can resume. A paused element fires no media events,
  * so a reconnect that recovers while paused leaves the state at "reconnecting";
@@ -64,15 +67,6 @@ export function describeView(view: {
 export const mediaLabel = ({ video, audio }: { video: boolean; audio: boolean }) =>
   video ? (audio ? "Video + audio" : "Video only") : audio ? "Audio only" : "No media";
 
-export function StatusBadge({ view }: { view: ViewState }) {
-  return (
-    <span class={`status-badge tone-${view.tone}`}>
-      <span class="status-dot" />
-      {view.label}
-    </span>
-  );
-}
-
 /** Renders again every second while `active`, for ages and countdowns. */
 export function useTick(active: boolean) {
   const [, setTick] = useState(0);
@@ -81,6 +75,21 @@ export function useTick(active: boolean) {
     const timer = setInterval(() => setTick((n) => n + 1), 1000);
     return () => clearInterval(timer);
   }, [active]);
+}
+
+/**
+ * The seconds left until `until`, a `performance.now()` time. Visual only: a
+ * live region that changed every second would interrupt a screen reader.
+ */
+export function Countdown({ until, prefix = "" }: { until: number; prefix?: string }) {
+  useTick(true);
+  const left = Math.ceil((until - performance.now()) / 1000);
+  return left > 0 ? (
+    <span class="countdown" aria-hidden="true">
+      {prefix}
+      {left} s
+    </span>
+  ) : null;
 }
 
 /** "4 s", "2 min" or "3 h". */

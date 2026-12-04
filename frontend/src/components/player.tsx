@@ -28,13 +28,13 @@ import {
   StopIcon,
   VolumeIcon,
 } from "./icon";
+import { StatusPill } from "../ui/status-pill";
 import {
+  Countdown,
   describeView,
   ErrorDetails,
   mediaLabel,
   resumable,
-  StatusBadge,
-  useTick,
 } from "./status";
 import type { ViewpointPickerProps } from "./viewpoint-picker";
 
@@ -267,14 +267,15 @@ export function Player({
   const playing = live && !paused && !needsPlay;
   // A lost connection waiting to be tried again on its own.
   const retryIn = error ? retryAt : undefined;
-  const view = describeView({
-    state,
-    error,
-    paused,
-    needsPlay,
-    reloadRequired,
-    retryAt: retryIn,
-  });
+  const pill = (
+    <StatusPill
+      view={{
+        ...describeView({ state, error, paused, needsPlay, reloadRequired, retryAt: retryIn }),
+        retryAt: retryIn,
+      }}
+      surface="stage"
+    />
+  );
   const copy: { title: string; detail?: string } | undefined = reloadRequired
     ? {
         title: "This view needs a reload",
@@ -494,22 +495,20 @@ export function Player({
           aria-label={`${stream.name} video`}
         />
         <div class="stage-top">
-          {/* The badge names the state. Once media is connected it opens the
+          {/* The pill names the state. Once media is connected it opens the
               transport and media, which most viewers never need. */}
           {transport ? (
-            <details class="stage-badge">
+            <details class="stage-status">
               <summary title="Connection details">
-                <StatusBadge view={view} />
+                {pill}
                 <span class="sr-only">, connection details</span>
               </summary>
-              <p class="badge-details">
+              <p class="pill on-stage">
                 WebRTC {transport.toUpperCase()} · {mediaLabel(stream.capabilities)}
               </p>
             </details>
           ) : (
-            <div class="stage-badge">
-              <StatusBadge view={view} />
-            </div>
+            <div class="stage-status">{pill}</div>
           )}
           {onMove && playing && movement?.renderDirections(createElement, !!pending, run, onMove,
             viewpoints && Picker && <Picker {...viewpoints} busy={!!pending} run={run} say={say} onOpen={setPickerOpen} />)}
@@ -523,7 +522,6 @@ export function Player({
         <div class="stage-center">
           {recovering && (
             <p class="player-notice">
-              <span class="status-dot is-connecting" />
               Reconnecting…
               {recoverBy !== undefined && <Countdown until={recoverBy} />}
             </p>
@@ -688,19 +686,6 @@ export function Player({
       {children}
     </section>
   );
-}
-
-// Seconds left until `until`. Visual only: a live region that changed every
-// second would interrupt a screen reader.
-function Countdown({ until, prefix = "" }: { until: number; prefix?: string }) {
-  useTick(true);
-  const left = Math.ceil((until - performance.now()) / 1000);
-  return left > 0 ? (
-    <span class="countdown" aria-hidden="true">
-      {prefix}
-      {left} s
-    </span>
-  ) : null;
 }
 
 // Unavailable controls stay focusable and explain why when pressed, by
