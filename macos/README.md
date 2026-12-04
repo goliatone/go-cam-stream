@@ -16,7 +16,8 @@ Open the `Camstream Camera.app` path printed at the end, or pass a fresh `.app`
 path to `./taskfile mac:build` to choose the destination.
 The window is a console: the camera stage with the control bar under it, the
 status line under the window's title, and a details panel beside them for your
-server, the share link and calls. One-time setup lives in **Settings** (⌘, or the gear in
+server, the share link and calls. The stage spans the window on black, and the
+picture keeps its shape inside it, so none of what the stream sends is cropped. One-time setup lives in **Settings** (⌘, or the gear in
 the toolbar), in six panes: **General**, **Camera**, **Network**, **Server**,
 **Sharing** and **Calls**. **General** holds app-wide choices: **Show the
 window when Camstream Camera opens** is on by default. Turned off, the app
@@ -33,7 +34,8 @@ reads **Sharing** and offers **Copy Link** and **Stop Sharing**. The **Call**
 menu says that a call uses the camera and mic, so starting one pauses the
 stream, above **Start Call** and **Join…**. A control that can't act stays in
 place, dimmed, with its reason in its help tag; while the stage shows a
-problem, every control waits for its fix. While a call opens, waits to be
+problem, every control waits for its fix, and **Start Camera** loses its accent
+so the fix on the stage leads. While a call opens, waits to be
 joined, runs in the browser or ends, the stage shows its state with its
 actions (**Cancel**, **Join Here**, **Open in Browser** or **End Call**) and the
 bar waits for the call, dimmed; **Stop Camera** still works while a stream runs.
@@ -98,7 +100,7 @@ while the camera is live the lists wait until it stops. Results, and problems
 that leave the stream running, show as one notice over the top of the picture,
 or above the call page so the page's controls stay in reach, problems first,
 with at most two actions, and × dismisses it. While a notice
-shows, the **LIVE** and watching badges move to the picture's bottom corners. If
+shows, the **LIVE** and watching badges move to the stage's bottom corners. If
 the helper stops, the app offers only **Quit Camstream Camera**; reopen it to
 continue. The window opens at 1,120 × 600 pt and narrows to 680 × 476 pt, where
 the stage and the control bar fit with the details panel closed. Opening the

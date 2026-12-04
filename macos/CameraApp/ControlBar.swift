@@ -16,6 +16,10 @@ struct ControlBarState: Equatable {
     /// Start Camera, or Stop Camera while the camera is on.
     var primary: Control
     var stops: Bool
+    /// Every control waits for the stage: a problem with its own fix, the
+    /// camera service starting, or a call. Start Camera then dims like the
+    /// controls around it, so the stage's fix or the call's action leads.
+    var waiting: Bool
     /// Share Link, which reads Sharing while a link is active.
     var share: Control
     var linkActive: Bool
@@ -81,7 +85,7 @@ extension CameraModel {
                          reason: inputsBlockedReason ?? unsupported,
                          help: micOn ? "Turn the microphone off, or choose which one the stream uses."
                              : "Turn on the microphone to include sound in the stream."),
-            primary: primary, stops: stops,
+            primary: primary, stops: stops, waiting: blocked != nil,
             share: shareControl(blocked), linkActive: blocked == nil && sharing.showsLinkControls,
             call: control("Call", "phone", can: canStartConversation, reason: conversationBlockedReason,
                           help: "Start a call or join one."))
@@ -255,12 +259,12 @@ struct ControlBar: View {
                 }
                 .buttonStyle(.bordered)
                 .accessibilityHint("Stops the server stream and any share link.")
+            } else if bar.waiting {
+                // Dimmed like the controls around it rather than in a faded
+                // accent, so the stage's fix or the call's action leads.
+                startButton(control).buttonStyle(.bordered)
             } else {
-                Button(action: model.startCamera) {
-                    Label { Text(control.title) } icon: { Image(systemName: control.symbol).imageScale(.small) }
-                }
-                .buttonStyle(.borderedProminent)
-                .accessibilityHint(control.enabled ? "Starts the server stream. Changed settings apply first." : control.help)
+                startButton(control).buttonStyle(.borderedProminent)
             }
         }
         .controlSize(.extraLarge)
@@ -269,6 +273,13 @@ struct ControlBar: View {
         .disabled(!control.enabled)
         .help(control.help)
         .accessibilityIdentifier("control-primary")
+    }
+
+    private func startButton(_ control: ControlBarState.Control) -> some View {
+        Button(action: model.startCamera) {
+            Label { Text(control.title) } icon: { Image(systemName: control.symbol).imageScale(.small) }
+        }
+        .accessibilityHint(control.enabled ? "Starts the server stream. Changed settings apply first." : control.help)
     }
 
     /// While Start Camera can't start, the step that blocks it and the

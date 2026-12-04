@@ -44,15 +44,17 @@ let smallestWindow = NSSize(width: 680, height: 476)
 /// locked, and Share Link reads Sharing while a link is active.
 @MainActor func showsLiveBar(_ model: CameraModel, sharing: Bool) -> Bool {
     let bar = model.controlBar
-    return bar.stops && bar.primary.title == "Stop Camera" && bar.primary.enabled &&
+    return bar.stops && !bar.waiting && bar.primary.title == "Stop Camera" && bar.primary.enabled &&
         bar.webcam.title == Sample.webcam && !bar.webcam.enabled && bar.mic.title == "Mic" && !bar.mic.enabled &&
         bar.linkActive == sharing && bar.share.title == (sharing ? "Sharing" : "Share Link") && bar.call.enabled
 }
 
-/// The control bar while the stage shows a problem: every control dimmed in place.
+/// The control bar while the stage shows a problem: every control dimmed in
+/// place, Start Camera without its accent.
 @MainActor func showsDimmedBar(_ model: CameraModel) -> Bool {
     let bar = model.controlBar
-    return [bar.webcam, bar.mic, bar.primary, bar.share, bar.call].allSatisfy { !$0.enabled } && bar.primary.title == "Start Camera"
+    return bar.waiting && [bar.webcam, bar.mic, bar.primary, bar.share, bar.call].allSatisfy { !$0.enabled } &&
+        bar.primary.title == "Start Camera"
 }
 
 /// The details panel's Share link section with the sample link: 2 of 3
@@ -98,13 +100,16 @@ let snapshotStates: [SnapshotState] = [
     SnapshotState(id: "02d-main-details-closed", size: mainWindow, details: false,
                   prepare: liveAndSharing, expect: showsLiveAndSharing),
     SnapshotState(id: "03b-small-setup-needed", size: smallestWindow, details: false, prepare: { scene in
+        // A first run: the default webcam, before camera access.
+        scene.helper.configuration.device = "auto"
         scene.permissions.video = "not_determined"
         scene.permissions.audio = "not_determined"
         try await scene.launch()
     }, expect: { model in
         // The stage's one fix.
         if case .needsAccess(let feedback) = model.stage {
-            return feedback.actions == [.allowCamera] && status(model) == "Setup needed" && showsDimmedBar(model)
+            return feedback.actions == [.allowCamera] && status(model) == "Setup needed" && showsDimmedBar(model) &&
+                model.controlBar.webcam.title == "Built-in camera"
         }
         return false
     }),

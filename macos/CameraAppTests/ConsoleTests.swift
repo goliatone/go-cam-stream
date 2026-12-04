@@ -238,7 +238,7 @@ func runConsoleTests(conversations: [String: Any], sharing examples: [String: An
         check(model.callStage == nil, "without a call the stage shows the camera")
         func waits(_ reason: String) -> Bool {
             let bar = model.controlBar
-            return [bar.webcam, bar.mic, bar.primary, bar.share, bar.call].allSatisfy { !$0.enabled && $0.help == reason }
+            return bar.waiting && [bar.webcam, bar.mic, bar.primary, bar.share, bar.call].allSatisfy { !$0.enabled && $0.help == reason }
         }
         helper.heldConversationMethods = [.create]
         model.startConversation()
@@ -450,7 +450,7 @@ func runConsoleTests(conversations: [String: Any], sharing examples: [String: An
         let access = "Camstream needs camera access. Choose Allow Camera first."
         var bar = model.controlBar
         check([bar.webcam, bar.mic, bar.primary, bar.share, bar.call].allSatisfy { !$0.enabled && $0.help == access } &&
-              bar.primary.title == "Start Camera" && !bar.stops && !bar.linkActive,
+              bar.primary.title == "Start Camera" && !bar.stops && !bar.linkActive && bar.waiting,
               "while the stage asks for camera access, every control waits for it, dimmed in place")
         permissions.video = "authorized"
         model.refreshPermission()
@@ -462,7 +462,7 @@ func runConsoleTests(conversations: [String: Any], sharing examples: [String: An
                                                  help: "Turn on the microphone to include sound in the stream.") &&
               bar.primary == ControlBarState.Control(title: "Start Camera", symbol: "circle.fill", enabled: true,
                                                      help: "Start Camera (⇧⌘S)") &&
-              !bar.call.enabled && bar.call.help == "This version of the camera service can't host or join calls.",
+              !bar.call.enabled && bar.call.help == "This version of the camera service can't host or join calls." && !bar.waiting,
               "with the camera off, the webcam, the mic and Start Camera act, and Call says why it can't")
         check(model.webcamChoices.map(\.title) == ["Built-in camera (automatic)", "MacBook Pro Camera"] && model.chosenWebcam == "auto",
               "the webcam menu lists what Settings lists, with the automatic choice checked")
@@ -477,7 +477,7 @@ func runConsoleTests(conversations: [String: Any], sharing examples: [String: An
         model.setMicrophoneEnabled(false)
         model.portText = "80"
         bar = model.controlBar
-        check(!bar.primary.enabled && bar.primary.help == "Choose a port from 1024 to 65535." && bar.webcam.enabled,
+        check(!bar.primary.enabled && bar.primary.help == "Choose a port from 1024 to 65535." && bar.webcam.enabled && !bar.waiting,
               "an invalid setting dims Start Camera with its reason, and the webcam can still change")
         model.portText = "8554"
         live(model) { helper.status = $0 }
@@ -485,14 +485,14 @@ func runConsoleTests(conversations: [String: Any], sharing examples: [String: An
         let lock = "Settings are locked while the camera is on. Stop Camera to change them."
         check(bar.stops && bar.primary == ControlBarState.Control(title: "Stop Camera", symbol: "stop.fill", enabled: true,
                                                                   help: "Stop Camera (⇧⌘S)") &&
-              !bar.webcam.enabled && bar.webcam.help == lock && !bar.mic.enabled && bar.mic.help == lock,
+              !bar.webcam.enabled && bar.webcam.help == lock && !bar.mic.enabled && bar.mic.help == lock && !bar.waiting,
               "while live, Stop Camera leads and the webcam and mic stay locked with Settings' reason")
         model.chooseWebcam("auto", in: nil)
         check(model.saved?.device == "MacBook Pro Camera", "and choosing another webcam does nothing while live")
         helper.onFailure?(.disconnected)
         helper.onExit?()
         bar = model.controlBar
-        check([bar.webcam, bar.mic, bar.primary, bar.share, bar.call].allSatisfy {
+        check(bar.waiting && [bar.webcam, bar.mic, bar.primary, bar.share, bar.call].allSatisfy {
                   !$0.enabled && $0.help == "The camera service disconnected. Choose Reconnect Camera Service first." },
               "a lost camera service dims every control with the stage's fix")
     }

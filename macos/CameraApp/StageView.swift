@@ -1,7 +1,9 @@
 import SwiftUI
 
-/// The camera at 16:9 with one overlay per state, and the control bar, whose
-/// Start or Stop Camera is the window's one prominent button. A problem that
+/// The camera on a dark stage across the window, with one overlay per state,
+/// and the control bar, whose Start or Stop Camera is the window's one
+/// prominent button. The picture keeps its own shape inside the stage, so
+/// none of what the stream sends is cropped. A problem that
 /// stops the camera draws on the stage with its fix, and a notice floats over
 /// the top of the picture. A call takes the stage while it opens, runs or
 /// ends: the call page alone, with its own controls and no control bar, or
@@ -40,8 +42,8 @@ struct StageView: View {
         return false
     }
 
-    /// The call page in the stage's height, or the camera and a call that
-    /// isn't on its page at 16:9.
+    /// The call page, or the camera and a call that isn't on its page. Both
+    /// fill the stage, so it keeps its size as the state changes.
     @ViewBuilder private func screen(_ state: StageState, page: ConversationMediaSurface?, notice: Bool) -> some View {
         if let page {
             callPage(page)
@@ -50,7 +52,6 @@ struct StageView: View {
                 Color.black
                 overlay(state, notice: notice)
             }
-            .aspectRatio(16 / 9, contentMode: .fit)
             .environment(\.colorScheme, .dark)
         }
     }
@@ -137,8 +138,8 @@ struct StageView: View {
         }
     }
 
-    /// The picture with LIVE and who's watching in its top corners, or in
-    /// its bottom ones while a notice takes the top.
+    /// The picture with LIVE and who's watching in the stage's top corners,
+    /// or in its bottom ones while a notice takes the top.
     private func live(badgesAtBottom: Bool) -> some View {
         ZStack(alignment: badgesAtBottom ? .bottom : .top) {
             Group {
