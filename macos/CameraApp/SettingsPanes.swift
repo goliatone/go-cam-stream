@@ -73,11 +73,9 @@ struct WebcamFields: View {
 
     static let footnote = "The camera name ends the RTSP address. Use letters, numbers, dashes or underscores."
 
-    private static let automatic = "Built-in camera (automatic)"
-
     private func currentLabel(matches: [CameraDevice]) -> String {
         let selection = model.draft.device
-        if selection == "auto" { return Self.automatic }
+        if selection == "auto" { return CameraModel.automaticWebcam }
         if matches.count > 1 { return "Saved webcam — choose again" }
         if let device = matches.first { return device.label(in: model.devices) }
         if model.webcamDiscoveryFailed || !model.webcamInventoryLoaded {
@@ -88,18 +86,15 @@ struct WebcamFields: View {
 
     var body: some View {
         let matches = model.devices.filter { $0.matches(model.draft.device) }
-        let selected = model.draft.device == "auto" ? "auto"
-            : (matches.count == 1 ? matches[0].selector ?? matches[0].name : nil)
         LabeledContent("Webcam") {
             // Rows are explicit actions so reselecting a saved camera also gives
             // a preview, including after closing Settings or reconnecting it.
             Menu(currentLabel(matches: matches)) {
-                choice(Self.automatic, "auto", selected: selected)
-                ForEach(model.devices) { device in
-                    if let selector = device.selector {
-                        choice(device.label(in: model.devices), selector, selected: selected)
-                    } else if model.devices.filter({ $0.matches(device.name) }).count == 1 {
-                        choice(device.name, device.name, selected: selected)
+                ForEach(model.webcamChoices) { choice in
+                    Button {
+                        model.chooseWebcam(choice.selection, in: surface)
+                    } label: {
+                        if model.isChosen(choice) { Label(choice.title, systemImage: "checkmark") } else { Text(choice.title) }
                     }
                 }
             }
@@ -126,15 +121,6 @@ struct WebcamFields: View {
         if !model.webcamDiscoveryFailed { return "No webcams are available. Connect one and try again." }
         if model.devices.isEmpty { return "The camera service couldn’t load the webcam list." }
         return "The camera service couldn’t refresh the webcam list. The last known list is shown."
-    }
-
-    private func choice(_ name: String, _ selection: String, selected: String?) -> some View {
-        Button {
-            model.chooseWebcam(selection, in: surface)
-        } label: {
-            if selected?.utf8.elementsEqual(selection.utf8) == true { Label(name, systemImage: "checkmark") }
-            else { Text(name) }
-        }
     }
 
     @ViewBuilder private var previewContent: some View {

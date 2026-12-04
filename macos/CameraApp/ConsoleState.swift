@@ -122,14 +122,20 @@ extension CameraModel {
                                                        message: capture.problem ?? cameraMessage("capture_failed"), actions: []))
         case .stopped:
             if let feedback = cameraAccessFeedback { return .needsAccess(feedback) }
-            let selection = configurationProblem == nil ? config : saved ?? config
-            let device = selection.device
-            let webcam: String
-            if device == "auto" || device.isEmpty { webcam = "Built-in camera" }
-            else if let known = devices.first(where: { $0.selector == device }) { webcam = known.label(in: devices) }
-            else { webcam = device.hasPrefix("uid:") ? "Selected webcam" : device }
-            return .off(webcam: webcam, name: selection.path)
+            return .off(webcam: webcamName, name: shownConfig.path)
         }
+    }
+
+    /// The settings the window shows: the draft, or the saved settings while
+    /// the draft couldn't apply.
+    private var shownConfig: CameraConfig { configurationProblem == nil ? config : saved ?? config }
+
+    /// The webcam's name, as the stage, the status line and the control bar say it.
+    var webcamName: String {
+        let device = shownConfig.device
+        if device == "auto" || device.isEmpty { return "Built-in camera" }
+        if let known = devices.first(where: { $0.selector == device }) { return known.label(in: devices) }
+        return device.hasPrefix("uid:") ? "Selected webcam" : device
     }
 
     /// The welcome guide's step while it shows. It needs the camera service,

@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// The camera at 16:9 with one overlay per state, and that state's actions
-/// under it. Start or Stop Camera is the window's one prominent button. A
-/// call takes the stage while it opens, runs or ends, with End Call under it.
+/// The camera at 16:9 with one overlay per state, a problem's fixes under it,
+/// and the control bar, whose Start or Stop Camera is the window's one
+/// prominent button. A call takes the stage while it opens, runs or ends,
+/// with its own controls under it in place of the control bar.
 struct StageView: View {
     @ObservedObject var model: CameraModel
     @ObservedObject var preview: PreviewController
@@ -21,7 +22,8 @@ struct StageView: View {
                 .frame(maxWidth: .infinity)
                 // The stage takes the column's height first; the controls keep theirs.
                 .layoutPriority(1)
-            controls(state)
+            actions(for: state)
+            if !Self.isCall(state) { ControlBar(model: model, sharing: model.sharing) }
         }
         .onAppear { announce(Self.announced(state)) }
         .onChange(of: Self.announced(state)) { _, new in announce(new) }
@@ -209,54 +211,25 @@ struct StageView: View {
         .accessibilityElement(children: .combine)
     }
 
-    // MARK: Controls under the stage
+    // MARK: Actions under the stage
 
-    @ViewBuilder private func controls(_ state: StageState) -> some View {
-        HStack(alignment: .center, spacing: 10) {
-            switch state {
-            case .serviceStarting:
-                EmptyView()
-            case .serviceDown(let feedback), .needsAccess(let feedback), .problem(let feedback):
-                actions(feedback.actions)
-            case .off:
-                startButton
-                startReason
-            case .starting:
-                stopButton
-            case .live:
-                stopButton
-                if preview.phase == .unavailable { Button("Retry Preview", action: preview.retry) }
-            case .stopping:
-                Button("Stop Camera") {}.buttonStyle(.borderedProminent).disabled(true)
-            case .call(let call):
-                callControls(call)
-            }
+    /// A problem's fixes, Retry Preview, or the call's controls. Start and
+    /// Stop Camera are in the control bar.
+    @ViewBuilder private func actions(for state: StageState) -> some View {
+        switch state {
+        case .serviceDown(let feedback), .needsAccess(let feedback), .problem(let feedback):
+            if !feedback.actions.isEmpty { row { fixes(feedback.actions) } }
+        case .live where preview.phase == .unavailable:
+            row { Button("Retry Preview", action: preview.retry) }
+        case .call(let call):
+            row { callControls(call) }
+        default:
+            EmptyView()
         }
-        .controlSize(.large)
     }
 
-    private var stopButton: some View {
-        Button("Stop Camera", action: model.stop).buttonStyle(.borderedProminent).disabled(!model.canStop)
-            .help("Stop Camera (⇧⌘S)")
-    }
-
-    private var startButton: some View {
-        Button("Start Camera", action: model.startCamera).buttonStyle(.borderedProminent)
-            .disabled(!model.canStartCamera)
-            .help(model.startCameraBlockedReason ?? "Start Camera (⇧⌘S)")
-            .accessibilityHint(model.startCameraBlockedReason ?? "Starts the server stream. Changed settings apply first.")
-    }
-
-    @ViewBuilder private var startReason: some View {
-        if model.working {
-            ProgressView().controlSize(.small).accessibilityLabel("Applying settings")
-        } else if let reason = model.startCameraBlockedReason {
-            Label(reason, systemImage: "info.circle").font(.callout).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("start-reason")
-            if let pane = model.startSettingsPane {
-                Button("Open \(pane.title) Settings…") { model.showSettings(pane) }.buttonStyle(.link).controlSize(.regular)
-            }
-        }
+    private func row<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        HStack(alignment: .center, spacing: 10, content: content).controlSize(.large)
     }
 
     /// End Call is the call's one prominent action; a call that isn't open
@@ -292,7 +265,7 @@ struct StageView: View {
             .help(guest ? "Leave the call. The host stays in it." : "End the call for everyone in it.")
     }
 
-    @ViewBuilder private func actions(_ actions: [Feedback.Action]) -> some View {
+    @ViewBuilder private func fixes(_ actions: [Feedback.Action]) -> some View {
         ForEach(Array(actions.enumerated()), id: \.offset) { index, action in
             if index == 0 {
                 Button(action.title) { model.perform(action) }.buttonStyle(.borderedProminent)

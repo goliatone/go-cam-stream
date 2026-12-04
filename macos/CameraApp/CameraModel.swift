@@ -919,12 +919,7 @@ final class CameraModel: ObservableObject {
         if let helperBlockedReason { return helperBlockedReason }
         if requestingPermission { return "Respond to the permission request first." }
         if working { return "Wait for the current change to finish." }
-        switch permission {
-        case "authorized": break
-        case "denied": return "Turn on camera access in System Settings first."
-        case "restricted": return "Camera access is restricted on this Mac."
-        default: return "Allow camera access first."
-        }
+        if let cameraAccessReason { return cameraAccessReason }
         if conversationCapture { return "End the call to use the camera for streaming." }
         if let validation { return validation }
         if configurationProblem != nil { return "Open Camera Settings to retry applying your settings." }
@@ -942,6 +937,24 @@ final class CameraModel: ObservableObject {
     var settingsLockReason: String? {
         if capture.active { return "Settings are locked while the camera is on. Stop Camera to change them." }
         if conversationCapture { return "Settings are locked while a call uses the camera. End the call to change them." }
+        return nil
+    }
+    /// What camera access still needs, or nil once it's allowed.
+    var cameraAccessReason: String? {
+        switch permission {
+        case "authorized": return nil
+        case "denied": return "Turn on camera access in System Settings first."
+        case "restricted": return "Camera access is restricted on this Mac."
+        default: return "Allow camera access first."
+        }
+    }
+    /// Why the control bar's webcam and mic can't change now: the lock while
+    /// the camera or a call uses them, or the step that has to come first.
+    var inputsBlockedReason: String? {
+        if let lock = settingsLockReason { return lock }
+        if let helperBlockedReason { return helperBlockedReason }
+        if requestingPermission { return "Respond to the permission request first." }
+        if configurationLoadFailed { return "Open Camera Settings to retry loading your settings." }
         return nil
     }
     /// Stream failures name only causes that still apply. Camera permission
@@ -1291,10 +1304,13 @@ final class CameraModel: ObservableObject {
         }
     }
 
-    func chooseWebcam(_ selection: String, in surface: WebcamPreview.Surface) {
-        guard settingsEditable, permission == "authorized", callStage == nil, !hostSleeping else { return }
+    var canChooseWebcam: Bool { settingsEditable && permission == "authorized" && callStage == nil && !hostSleeping }
+    /// Chooses the webcam and applies it. Settings and the welcome guide also
+    /// open a local preview there; the control bar has none.
+    func chooseWebcam(_ selection: String, in surface: WebcamPreview.Surface?) {
+        guard canChooseWebcam else { return }
         draft.device = selection
-        webcamPreview.open(selection, in: surface, directory: directory)
+        if let surface { webcamPreview.open(selection, in: surface, directory: directory) }
         applySettings()
     }
     /// Applies valid changes without a notice, as Settings does when a value

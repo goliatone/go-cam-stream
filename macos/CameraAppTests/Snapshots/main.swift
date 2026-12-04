@@ -36,6 +36,21 @@ let smallestWindow = NSSize(width: 680, height: 476)
 /// The status line the window's subtitle shows.
 @MainActor func status(_ model: CameraModel) -> String { model.statusLine.text(at: model.clock()) }
 
+/// The control bar while live: Stop Camera leads, the webcam and mic are
+/// locked, and Share Link reads Sharing while a link is active.
+@MainActor func showsLiveBar(_ model: CameraModel, sharing: Bool) -> Bool {
+    let bar = model.controlBar
+    return bar.stops && bar.primary.title == "Stop Camera" && bar.primary.enabled &&
+        bar.webcam.title == Sample.webcam && !bar.webcam.enabled && bar.mic.title == "Mic" && !bar.mic.enabled &&
+        bar.linkActive == sharing && bar.share.title == (sharing ? "Sharing" : "Share Link") && bar.call.enabled
+}
+
+/// The control bar while the stage shows a problem: every control dimmed in place.
+@MainActor func showsDimmedBar(_ model: CameraModel) -> Bool {
+    let bar = model.controlBar
+    return [bar.webcam, bar.mic, bar.primary, bar.share, bar.call].allSatisfy { !$0.enabled } && bar.primary.title == "Start Camera"
+}
+
 @MainActor func liveAndSharing(_ scene: SnapshotScene) async throws {
     try await scene.launch()
     try await scene.goLive(for: 12 * 60 + 41)
@@ -47,7 +62,7 @@ let smallestWindow = NSSize(width: 680, height: 476)
         model.capture.audioState == "live" && model.sharing.phase == .active &&
         model.sharing.share?.viewers == 2 && model.sharing.share?.viewerLimit == 3 &&
         model.sharing.deadline.map { $0.timeIntervalSince(model.clock()) } == 47 * 60 &&
-        status(model) == "Live for 12:41 · 2 watching"
+        status(model) == "Live for 12:41 · 2 watching" && showsLiveBar(model, sharing: true)
 }
 
 let snapshotStates: [SnapshotState] = [
@@ -57,7 +72,8 @@ let snapshotStates: [SnapshotState] = [
         try await scene.goLive(for: 12 * 60 + 41)
     }, expect: { model in
         model.capture.phase == .streaming && elapsed(model, since: model.streamingSince) == 761 &&
-            model.capture.audioState == "live" && model.sharing.phase == .idle && status(model) == "Live for 12:41"
+            model.capture.audioState == "live" && model.sharing.phase == .idle && status(model) == "Live for 12:41" &&
+            showsLiveBar(model, sharing: false)
     }),
     SnapshotState(id: "02d-main-details-closed", size: mainWindow,
                   note: "The window has no details panel to close yet, so this draws as 02a.",
@@ -67,14 +83,16 @@ let snapshotStates: [SnapshotState] = [
         scene.permissions.audio = "not_determined"
         try await scene.launch()
     }, expect: { model in
-        if case .needsAccess = model.stage { return status(model) == "Setup needed" }
+        if case .needsAccess = model.stage { return status(model) == "Setup needed" && showsDimmedBar(model) }
         return false
     }),
     SnapshotState(id: "03c-small-needs-attention", size: smallestWindow, prepare: { scene in
         try await scene.launch()
         try await scene.loseService()
     }, expect: { model in
-        if case .serviceDown = model.stage { return model.canRetryHelper && status(model) == "Needs attention" }
+        if case .serviceDown = model.stage {
+            return model.canRetryHelper && status(model) == "Needs attention" && showsDimmedBar(model)
+        }
         return false
     }),
     SnapshotState(id: "03d-small-live-notice", size: smallestWindow, prepare: { scene in
@@ -83,7 +101,8 @@ let snapshotStates: [SnapshotState] = [
         try await scene.goLive(for: 3600 + 2 * 60 + 9)
     }, expect: { model in
         model.capture.phase == .streaming && elapsed(model, since: model.streamingSince) == 3729 &&
-            model.banner?.source == .call && model.banner?.problem == true && status(model) == "Live for 1:02:09"
+            model.banner?.source == .call && model.banner?.problem == true && status(model) == "Live for 1:02:09" &&
+            showsLiveBar(model, sharing: false)
     }),
     SnapshotState(id: "04-call", size: mainWindow,
                   note: "The call page is a web page that the harness doesn't load, so its area draws black.",

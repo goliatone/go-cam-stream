@@ -1,9 +1,9 @@
 import AppKit
 
-// The camera console: stage, status line and banner projections, Start Camera
-// applying valid edits, hot-plugged devices, calls on the stage with Start
-// Call and Join, the first-run welcome guide, and Start Camera and Create
-// Link. Fixture helpers only; nothing here can open a sensor.
+// The camera console: stage, status line, control bar and banner projections,
+// Start Camera applying valid edits, hot-plugged devices, calls on the stage
+// with Start Call and Join, the first-run welcome guide, and Start Camera and
+// Create Link. Fixture helpers only; nothing here can open a sensor.
 func runConsoleTests(conversations: [String: Any], sharing examples: [String: Any], check: (Bool, String) -> Void) {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     func live(_ model: CameraModel, _ status: (([String: Any]) -> Void)) {
@@ -412,6 +412,63 @@ func runConsoleTests(conversations: [String: Any], sharing examples: [String: An
         check(invited.welcomeShown == .camera, "after the call, the guide is where it was")
     }
 
+    do { // The control bar: each control's words, and why a dimmed one waits.
+        let helper = FixtureCameraHelper()
+        let permissions = FixturePermissions()
+        permissions.video = "not_determined"
+        let model = CameraModel(client: helper, permissions: permissions, directory: directory)
+        defer { _ = model.quit() }
+        model.launch()
+        let access = "Camstream needs camera access. Choose Allow Camera first."
+        var bar = model.controlBar
+        check([bar.webcam, bar.mic, bar.primary, bar.share, bar.call].allSatisfy { !$0.enabled && $0.help == access } &&
+              bar.primary.title == "Start Camera" && !bar.stops && !bar.linkActive,
+              "while the stage asks for camera access, every control waits for it, dimmed in place")
+        permissions.video = "authorized"
+        model.refreshPermission()
+        model.refreshDevices()
+        bar = model.controlBar
+        check(bar.webcam == ControlBarState.Control(title: "Built-in camera", symbol: "video", enabled: true,
+                                                    help: "Choose the webcam to stream.") &&
+              bar.mic == ControlBarState.Control(title: "Mic Off", symbol: "mic.slash", enabled: true,
+                                                 help: "Turn on the microphone to include sound in the stream.") &&
+              bar.primary == ControlBarState.Control(title: "Start Camera", symbol: "circle.fill", enabled: true,
+                                                     help: "Start Camera (⇧⌘S)") &&
+              !bar.call.enabled && bar.call.help == "This version of the camera service can't host or join calls.",
+              "with the camera off, the webcam, the mic and Start Camera act, and Call says why it can't")
+        check(model.webcamChoices.map(\.title) == ["Built-in camera (automatic)", "MacBook Pro Camera"] && model.chosenWebcam == "auto",
+              "the webcam menu lists what Settings lists, with the automatic choice checked")
+        model.chooseWebcam("MacBook Pro Camera", in: nil)
+        check(model.saved?.device == "MacBook Pro Camera" && model.webcamPreview.surface == nil &&
+              model.chosenWebcam == "MacBook Pro Camera" && model.controlBar.webcam.title == "MacBook Pro Camera" &&
+              model.statusLine.text(at: Date()) == "Off · MacBook Pro Camera",
+              "a webcam chosen in the bar is saved as Settings saves it, with no preview, and the bar and status line name it")
+        model.setMicrophoneEnabled(true)
+        check(model.controlBar.mic.title == "Mic" && model.controlBar.mic.symbol == "mic" && model.draft.audioEnabled,
+              "the mic control reads Mic once the stream includes the microphone")
+        model.setMicrophoneEnabled(false)
+        model.portText = "80"
+        bar = model.controlBar
+        check(!bar.primary.enabled && bar.primary.help == "Choose a port from 1024 to 65535." && bar.webcam.enabled,
+              "an invalid setting dims Start Camera with its reason, and the webcam can still change")
+        model.portText = "8554"
+        live(model) { helper.status = $0 }
+        bar = model.controlBar
+        let lock = "Settings are locked while the camera is on. Stop Camera to change them."
+        check(bar.stops && bar.primary == ControlBarState.Control(title: "Stop Camera", symbol: "stop.fill", enabled: true,
+                                                                  help: "Stop Camera (⇧⌘S)") &&
+              !bar.webcam.enabled && bar.webcam.help == lock && !bar.mic.enabled && bar.mic.help == lock,
+              "while live, Stop Camera leads and the webcam and mic stay locked with Settings' reason")
+        model.chooseWebcam("auto", in: nil)
+        check(model.saved?.device == "MacBook Pro Camera", "and choosing another webcam does nothing while live")
+        helper.onFailure?(.disconnected)
+        helper.onExit?()
+        bar = model.controlBar
+        check([bar.webcam, bar.mic, bar.primary, bar.share, bar.call].allSatisfy {
+                  !$0.enabled && $0.help == "The camera service disconnected. Choose Reconnect Camera Service first." },
+              "a lost camera service dims every control with the stage's fix")
+    }
+
     do { // Start Camera and Create Link: one labelled action, then the link is copied.
         var created = examples["created"] as! [String: Any]
         var share = created["share"] as! [String: Any]
@@ -430,6 +487,10 @@ func runConsoleTests(conversations: [String: Any], sharing examples: [String: An
         model.launch()
         let creates = { helper.sharing.methods.filter { $0 == .create }.count }
         check(model.sharing.ingressReady && !model.sharing.canShare, "with the camera off, sharing alone can't create a link")
+        check(model.controlBar.share == ControlBarState.Control(title: "Share Link", symbol: "link", enabled: true,
+                                                                help: "Create a link that someone can open in a browser to watch.") &&
+              !model.controlBar.linkActive,
+              "with the camera off, Share Link opens the options, whose button starts the camera and creates a link")
         model.createShareLink()
         check(helper.methods.contains("start") && creates() == 0, "Start Camera and Create Link starts the camera first")
         helper.status = ["state": "streaming", "frames": 30]
@@ -440,6 +501,8 @@ func runConsoleTests(conversations: [String: Any], sharing examples: [String: An
         check(model.statusLine.extras == ["0 watching"] && model.statusLine.text(at: model.streamingSince!) == "Live for 0:00 · 0 watching" &&
               model.sharing.watchingLine == "0 watching",
               "the status line and the stage's badge say how many watch the link")
+        check(model.controlBar.share.title == "Sharing" && model.controlBar.share.enabled && model.controlBar.linkActive,
+              "while a link is active, Share Link reads Sharing and offers Copy Link and Stop Sharing")
         model.sharing.stopSharing()
         model.stop()
         model.createShareLink()

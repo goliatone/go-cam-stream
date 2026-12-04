@@ -14,7 +14,7 @@ The task installs locked frontend dependencies and uses the checkout's `.version
 Each run creates a fresh bundle under `dist/macos/camstream-camera-VERSION/build.XXXXXX/`.
 Open the `Camstream Camera.app` path printed at the end, or pass a fresh `.app`
 path to `./taskfile mac:build` to choose the destination.
-The window is a console: the camera stage with **Start Camera** under it, the
+The window is a console: the camera stage with the control bar under it, the
 status line under the window's title, and cards for the server stream, the
 share link and calls. One-time setup lives in **Settings** (⌘, or the gear in
 the toolbar), in six panes: **General**, **Camera**, **Network**, **Server**,
@@ -22,6 +22,19 @@ the toolbar), in six panes: **General**, **Camera**, **Network**, **Server**,
 window when Camstream Camera opens** is on by default. Turned off, the app
 opens with only its menu-bar and Dock icons, and the window still opens for the
 welcome guide, a second launch, a Dock click and `camstream://` links.
+
+The control bar holds, from left to right, the webcam menu and the mic control,
+**Start Camera** (**Stop Camera** while live) as the one prominent button, and
+**Share Link** and the **Call** menu. While the camera is off, the webcam menu
+and the mic control change the same saved settings as **Settings → Camera**,
+without opening a preview; while it is live they stay locked, and their help
+says why. **Share Link** opens the share options, and while a link is active it
+reads **Sharing** and offers **Copy Link** and **Stop Sharing**. The **Call**
+menu says that a call uses the camera and mic, so starting one pauses the
+stream, above **Start Call** and **Join…**. A control that can't act stays in
+place, dimmed, with its reason in its help tag; while the stage shows a
+problem, every control waits for its fix. During a call, the call's own
+controls take the bar's place.
 
 On first launch, while no settings are saved, a welcome guide takes three steps:
 **Allow Camera**, then the webcam and camera name (prefilled), then the optional
@@ -50,10 +63,10 @@ Denial leaves video-only use available by turning microphone audio off. Choose
 **Start Camera** explicitly.
 
 **Start Camera** applies any valid change that hasn't applied yet, then starts,
-so a returning user goes live in one click. While Start is unavailable, the line
-beside it names the step that blocks it, for example **Allow camera access
-first.** or an invalid port, with a link to the Settings pane that fixes it, and
-VoiceOver reads the same reason as the button's hint. A stream problem appears on
+so a returning user goes live in one click. While Start is unavailable, a line
+under the control bar names the step that blocks it, for example an invalid
+port, with a link to the Settings pane that fixes it, and VoiceOver reads the
+same reason as the button's hint. A stream problem appears on
 the stage with the actions that apply: **Allow Camera**, **Open Camera
 Settings**, **Try Again** or **Choose Webcam…**. Permission advice appears only
 while access is not allowed. Webcams and microphones that are connected or
