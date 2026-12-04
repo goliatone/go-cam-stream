@@ -11,6 +11,9 @@ import type { MovementSettingsProps } from "./movement-settings";
 import type { PatrolSettingsProps } from "./patrol-settings";
 import type { ViewpointSettingsProps } from "./viewpoint-settings";
 import { describeView, mediaLabel } from "./status";
+import { Button } from "../ui/button";
+import { Callout } from "../ui/callout";
+import { Field } from "../ui/field";
 
 /** What the page knows about the camera the drawer changes. */
 export interface CameraSettingsContext {
@@ -96,7 +99,7 @@ export function SettingsDrawer({ view, actions, settings = {} }: ManagementDialo
   // Progress and refusals show beside the action that caused them.
   const note = (at: Section, done = "") => <>
     <div role="status" aria-live="polite">{last === at && status || done}</div>
-    {last === at && message && <p class="management-error" role="alert">{message}</p>}
+    {last === at && message && <Callout tone="danger" role="alert">{message}</Callout>}
   </>;
   useEffect(() => {
     const before = document.activeElement;
@@ -134,13 +137,13 @@ export function SettingsDrawer({ view, actions, settings = {} }: ManagementDialo
   const others = Boolean(count && count > (watching ? 1 : 0));
   return <dialog ref={dialog} class="dialog management-dialog drawer" aria-labelledby="settings-title settings-camera" onCancel={(event) => { event.preventDefault(); if (ask) setAsk(undefined); else close(); }}>
     <div class="dialog-inner">
-      <div class="dialog-head"><h2 id="settings-title">Settings</h2><button type="button" class="icon-button" aria-label="Close settings" onClick={close}><CloseIcon /></button></div>
+      <div class="dialog-head"><h2 id="settings-title">Settings</h2><Button kind="ghost" icon={CloseIcon} aria-label="Close settings" onClick={close} /></div>
       {name && <p id="settings-camera" class="management-intro">{name}</p>}
-      {view.change?.removed ? <p class="callout" data-tone="success" role="status">The camera has been removed.</p> : <>
-        {camera && !editable && <p class="callout">{startup ? "The connection settings come from the server’s YAML configuration." : "Only the server’s configuration, or the manager who added this camera, can change it."}</p>}
+      {view.change?.removed ? <Callout tone="success" role="status">The camera has been removed.</Callout> : <>
+        {camera && !editable && <Callout>{startup ? "The connection settings come from the server’s YAML configuration." : "Only the server’s configuration, or the manager who added this camera, can change it."}</Callout>}
         {stuck && <>
           <div role="status" aria-live="polite">{status}</div>
-          {message && <p class="management-error" role="alert">{message}</p>}
+          {message && <Callout tone="danger" role="alert">{message}</Callout>}
           {view.unresolved && !error && !view.busy && <p>Your last change isn’t confirmed yet. Check again before making another.</p>}
         </>}
         {editing && <section class="drawer-section" aria-labelledby="settings-name">
@@ -151,8 +154,8 @@ export function SettingsDrawer({ view, actions, settings = {} }: ManagementDialo
             setLast("name");
             actions.rename?.(String(new FormData(event.currentTarget).get("name") ?? ""));
           }}>
-            <input name="name" aria-labelledby="settings-name" required maxLength={120} autoComplete="off" defaultValue={saved?.name ?? name} disabled={blocked || !saved} />
-            <button type="submit" class="secondary-button" disabled={blocked || !saved}>Save name</button>
+            <input class="input" name="name" aria-labelledby="settings-name" required maxLength={120} autoComplete="off" defaultValue={saved?.name ?? name} disabled={blocked || !saved} />
+            <Button type="submit" disabled={blocked || !saved}>Save name</Button>
           </form>
           {note("name", view.change ? "Name saved." : "")}
         </section>}
@@ -162,41 +165,42 @@ export function SettingsDrawer({ view, actions, settings = {} }: ManagementDialo
             <div><dt>Status</dt><dd>{describeView({ state: state ?? camera.availability }).label}</dd></div>
             {saved?.dial_address && <div><dt>Connects to</dt><dd>{saved.dial_address}</dd></div>}
           </dl>}
-          {reconnect && <button type="button" class="secondary-button" onClick={reconnect}>Reconnect</button>}
-          {view.saved ? <p class="callout" data-tone="success" role="status">{`The camera now uses the new ${draft?.endpoint ? "address" : draft ? "sign-in" : "settings"}.`}</p> : editing && <>
-            {ask === "stop" && count ? <div ref={prompt} class="callout" data-tone="warning" role="group" aria-labelledby="settings-stop-ask">
+          {reconnect && <Button onClick={reconnect}>Reconnect</Button>}
+          {view.saved ? <Callout tone="success" role="status">{`The camera now uses the new ${draft?.endpoint ? "address" : draft ? "sign-in" : "settings"}.`}</Callout> : editing && <>
+            {ask === "stop" && count ? <Callout ref={prompt} tone="warning" role="group" aria-labelledby="settings-stop-ask" action={<>
+              <Button kind="danger" disabled={blocked} onClick={() => run(true)}>Stop playback and save</Button>
+              <Button onClick={() => setAsk(undefined)}>Cancel</Button>
+            </>}>
               <p id="settings-stop-ask">{`Stop playback for ${people(count)}${watching ? ", including you" : ""}? Their video stops in every browser and can start again once this change is saved or canceled.`}</p>
-              <div class="drawer-row">
-                <button type="button" class="danger-button" disabled={blocked} onClick={() => run(true)}>Stop playback and save</button>
-                <button type="button" class="secondary-button" onClick={() => setAsk(undefined)}>Cancel</button>
-              </div>
-            </div> : <div class="callout" data-tone={count && !fenced ? "warning" : "info"}>
+            </Callout> : <Callout tone={count && !fenced ? "warning" : "info"}>
               <p id="settings-watchers" role="status">{fenced ? "Playback is stopped in every browser until this change is saved or canceled."
                 : count === undefined ? "A new address or sign-in can be saved only while no one is watching this camera, in any browser."
                 : !count ? "No one is watching this camera, so a new address or sign-in can be saved now."
                 : others ? `${watchers(count, watching)} this camera${watching ? ", including you" : ""}. A new address or sign-in can be saved once no one is, or after you stop everyone’s playback.`
                 : "You’re watching this camera. Stop watching to save a new address or sign-in."}</p>
               {/* The button goes once playback stops; focus moves on to the form. */}
-              {watching && stopWatching && !fenced && <button type="button" class="secondary-button" onClick={() => { stopWatching(); form.current?.querySelector<HTMLElement>("input:not(:disabled)")?.focus(); }}>Stop watching here</button>}
-              {others && !fenced && <button type="button" class="danger-button" data-ask="stop" disabled={blocked} onClick={() => setAsk("stop")}>Stop everyone’s playback…</button>}
-            </div>}
+              {watching && stopWatching && !fenced && <Button onClick={() => { stopWatching(); form.current?.querySelector<HTMLElement>("input:not(:disabled)")?.focus(); }}>Stop watching here</Button>}
+              {others && !fenced && <Button kind="danger" data-ask="stop" disabled={blocked} onClick={() => setAsk("stop")}>Stop everyone’s playback…</Button>}
+            </Callout>}
             <form id="settings-form" ref={form} onSubmit={(event) => { event.preventDefault(); if (!count || fenced) run(); }}>
               <fieldset disabled={blocked}>
-                <label>Address <input name="endpoint" maxLength={2048} autoComplete="off" spellcheck={false} defaultValue={shownAddress} disabled={!saved}
-                  aria-describedby={LOCAL.test(endpoint) ? "settings-address-hint settings-local-hint" : "settings-address-hint"} onInput={(event) => setAddress(event.currentTarget.value)} /></label>
-                <p id="settings-address-hint" class="hint">An address the server can reach, without a username or password.</p>
-                {LOCAL.test(endpoint) && <p id="settings-local-hint" class="hint">{draftWarnings.server_relative_localhost}</p>}
-                <label>Username <input name="username" autoComplete="off" maxLength={1024} aria-describedby="settings-username-hint" /></label>
-                <p id="settings-username-hint" class="hint">{anonymous ? "This camera connects without a sign-in. Leave both blank to keep it that way." : "Leave blank to keep the saved username."}</p>
-                <label>New password <input name="password" type="password" autoComplete="new-password" maxLength={4096} required={!kept && !endpoint} aria-describedby={pass ? "settings-password-hint" : undefined} /></label>
-                {pass && <p id="settings-password-hint" class="hint">{pass}</p>}
+                <Field label="Address" mono hint={["An address the server can reach, without a username or password.", LOCAL.test(endpoint) && draftWarnings.server_relative_localhost]}>
+                  <input name="endpoint" maxLength={2048} autoComplete="off" spellcheck={false} defaultValue={shownAddress} disabled={!saved}
+                    onInput={(event) => setAddress(event.currentTarget.value)} />
+                </Field>
+                <Field label="Username" hint={anonymous ? "This camera connects without a sign-in. Leave both blank to keep it that way." : "Leave blank to keep the saved username."}>
+                  <input name="username" autoComplete="off" maxLength={1024} />
+                </Field>
+                <Field label="New password" hint={pass}>
+                  <input name="password" type="password" autoComplete="new-password" maxLength={4096} required={!kept && !endpoint} />
+                </Field>
               </fieldset>
             </form>
             <div class="drawer-row">
-              <button class="primary-button" type="submit" form="settings-form" disabled={blocked || Boolean(count) && !fenced} aria-describedby="settings-watchers">{testing ? "Checking…" : view.phase === "saving" ? "Saving…" : "Check and save"}</button>
-              {testing && <button type="button" class="secondary-button" disabled={view.unresolved} onClick={actions.cancelTest}>Stop check</button>}
+              <Button kind="primary" type="submit" form="settings-form" disabled={blocked || Boolean(count) && !fenced} aria-describedby="settings-watchers">{testing ? "Checking…" : view.phase === "saving" ? "Saving…" : "Check and save"}</Button>
+              {testing && <Button disabled={view.unresolved} onClick={actions.cancelTest}>Stop check</Button>}
               {/* A browser that blocks autoplay plays the preview on a press. */}
-              {testing && view.test?.source_media_observed && <button type="button" class="secondary-button" onClick={() => { void video.current?.play().catch(() => {}); }}>Play preview</button>}
+              {testing && view.test?.source_media_observed && <Button onClick={() => { void video.current?.play().catch(() => {}); }}>Play preview</Button>}
             </div>
             {note("connection")}
           </>}
@@ -209,7 +213,7 @@ export function SettingsDrawer({ view, actions, settings = {} }: ManagementDialo
               onSaved={movement.onSaved} onClose={() => {
                 showMovement(false);
                 requestAnimationFrame(() => movementButton.current?.focus());
-              }} /> : <button ref={movementButton} type="button" class="secondary-button" disabled={blocked} onClick={() => showMovement(true)}>Open movement setup</button>}
+              }} /> : <Button ref={movementButton} disabled={blocked} onClick={() => showMovement(true)}>Open movement setup</Button>}
           </section>}
         {camera?.can_move && editable && movement &&
           <ViewpointSettings key={`${camera.id}:${settings.viewpointScope ?? ""}`} camera={camera.id}
@@ -226,24 +230,23 @@ export function SettingsDrawer({ view, actions, settings = {} }: ManagementDialo
         </section>}
         {removing && <section class="drawer-section" aria-labelledby="settings-remove">
           <h3 id="settings-remove">Remove camera</h3>
-          {ask === "remove" ? <div ref={prompt} class="callout" data-tone="warning" role="group" aria-labelledby="settings-remove-ask">
+          {ask === "remove" ? <Callout ref={prompt} tone="warning" role="group" aria-labelledby="settings-remove-ask" action={<>
+            <Button kind="danger" disabled={blocked || !saved} onClick={() => { setLast("remove"); setAsk(undefined); actions.remove?.(Boolean(count)); }}>{count ? "Stop playback and remove" : "Remove camera"}</Button>
+            <Button onClick={() => setAsk(undefined)}>Cancel</Button>
+          </>}>
             <p id="settings-remove-ask">{`Remove ${name}? ${startup ? "It leaves every camera list, including after a restart. Its YAML entry stays in the server configuration." : "It leaves every camera list, and its saved address and sign-in are deleted."}${count ? ` ${watchers(count, watching)} it${watching && count > 1 ? ", including you" : ""}, and removing it stops that playback.` : ""}`}</p>
-            <div class="drawer-row">
-              <button type="button" class="danger-button" disabled={blocked || !saved} onClick={() => { setLast("remove"); setAsk(undefined); actions.remove?.(Boolean(count)); }}>{count ? "Stop playback and remove" : "Remove camera"}</button>
-              <button type="button" class="secondary-button" onClick={() => setAsk(undefined)}>Cancel</button>
-            </div>
-          </div> : <button type="button" class="danger-button" data-ask="remove" disabled={blocked || !saved} onClick={() => setAsk("remove")}>Remove camera…</button>}
+          </Callout> : <Button kind="danger" data-ask="remove" disabled={blocked || !saved} onClick={() => setAsk("remove")}>Remove camera…</Button>}
           {note("remove")}
         </section>}
       </>}
       <div class="dialog-actions">
         {view.saved ? <>
-          <button class="primary-button" type="button" onClick={() => actions.watch(view.saved!.camera_id)}>Watch now</button>
-          <button type="button" class="secondary-button" onClick={close}>Close</button>
-        </> : view.change?.removed ? <button type="button" class="secondary-button" onClick={close}>Close</button> : stuck && <>
-          {view.storageReady && !view.busy && <button type="button" class="secondary-button" onClick={actions.recover}>Check again</button>}
-          {view.canRetrySave && <button type="button" class="secondary-button" disabled={view.busy} onClick={actions.retrySave}>Try saving again</button>}
-          {view.canAbandon && <button type="button" class="danger-button" onClick={actions.abandon}>Discard changes</button>}
+          <Button kind="primary" onClick={() => actions.watch(view.saved!.camera_id)}>Watch now</Button>
+          <Button onClick={close}>Close</Button>
+        </> : view.change?.removed ? <Button onClick={close}>Close</Button> : stuck && <>
+          {view.storageReady && !view.busy && <Button onClick={actions.recover}>Check again</Button>}
+          {view.canRetrySave && <Button disabled={view.busy} onClick={actions.retrySave}>Try saving again</Button>}
+          {view.canAbandon && <Button kind="danger" onClick={actions.abandon}>Discard changes</Button>}
         </>}
       </div>
     </div>

@@ -1,6 +1,7 @@
 import type { CameraSummary, StreamRef } from "../services/contracts";
 import { CameraChoice, cameraStatus } from "./camera-selector";
-import { TilePreview, type PreviewSource } from "./tile-preview";
+import type { PreviewSource } from "./tile-preview";
+import { CameraThumb } from "../ui/camera-thumb";
 import { StatusPill } from "../ui/status-pill";
 
 /**
@@ -43,7 +44,10 @@ export function CameraGrid({
                   shown && <StatusPill view={badge} />
                 )}
               </span>
-              <TilePreview source={previewFor(camera.id)} tile={i % 8} />
+              <CameraThumb
+                source={previewFor(camera.id)}
+                shortcut={camera.streams.length && i < 9 ? i + 1 : undefined}
+              />
             </CameraChoice>
           </li>
         );

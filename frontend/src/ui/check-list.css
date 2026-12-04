@@ -1,0 +1,55 @@
+/* Checks in order, each with a mark: a plain ring while it waits, a busy ring
+   turning while it runs, a check once passed and a cross once failed. A
+   duration or a code sits at the row's end. */
+.check-list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: var(--fs-body) / var(--lh-body) var(--font);
+}
+.check-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.check-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 2px solid transparent;
+  border-radius: 50%;
+}
+.check-list [data-state="waiting"] {
+  color: var(--text-3);
+}
+.check-list [data-state="waiting"] .check-mark {
+  border-color: var(--field-line);
+}
+.check-list [data-state="checking"] .check-mark {
+  border-color: var(--busy);
+  border-right-color: transparent;
+  animation: spin 0.8s linear infinite;
+}
+.check-list [data-state="passed"] .check-mark {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.check-list [data-state="failed"] .check-mark {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.check-detail {
+  margin-left: auto;
+  color: var(--text-3);
+  font: var(--fs-caption) / var(--lh-caption) var(--mono);
+  overflow-wrap: anywhere;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

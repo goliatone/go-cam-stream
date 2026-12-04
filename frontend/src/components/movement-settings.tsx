@@ -3,6 +3,10 @@ import type { CatalogRevision, MoveDirection, MovementDraft, MovementSettings, M
 import { ManagementFailure, managementCode, type ManagementClient } from "../services/management-api";
 import { managementMessage } from "../services/management-copy";
 import { operationKey } from "../services/management-storage";
+import { Button } from "../ui/button";
+import { Callout } from "../ui/callout";
+import { Checkbox } from "../ui/choice";
+import { Field } from "../ui/field";
 import { SetupPill } from "../ui/setup-pill";
 
 export interface MovementSettingsProps {
@@ -193,47 +197,47 @@ export default function MovementSettingsPanel({ camera, client, disabled, live, 
       void run("Checking the control connection…", () => check(form));
     }}>
       {!settings.read_only && <fieldset key={settings.catalog_revision.generation} disabled={blocked}>
-        <label>ONVIF port <input name="port" type="number" min={1} max={65535} step={1} required defaultValue={settings.port ?? 2020} /></label>
-        {settings.can_reuse_sign_in && <label><input type="checkbox" checked={separate} onChange={event => setSeparate(event.currentTarget.checked)} /> Use a separate ONVIF sign-in</label>}
+        <Field label="ONVIF port"><input name="port" type="number" min={1} max={65535} step={1} required defaultValue={settings.port ?? 2020} /></Field>
+        {settings.can_reuse_sign_in && <Checkbox label="Use a separate ONVIF sign-in" checked={separate} onChange={event => setSeparate(event.currentTarget.checked)} />}
         {separate && <>
-          <label>ONVIF username <input name="control-user" autoComplete="off" required maxLength={1024} /></label>
-          <label>ONVIF password <input name="control-password" type="password" autoComplete="new-password" required maxLength={4096} /></label>
+          <Field label="ONVIF username"><input name="control-user" autoComplete="off" required maxLength={1024} /></Field>
+          <Field label="ONVIF password"><input name="control-password" type="password" autoComplete="new-password" required maxLength={4096} /></Field>
         </>}
-        <label><input name="invert-pan" type="checkbox" defaultChecked={settings.invert_pan} /> Reverse left and right</label>
+        <Checkbox label="Reverse left and right" name="invert-pan" defaultChecked={settings.invert_pan} />
       </fieldset>}
-      <button type="submit" class="secondary-button" disabled={blocked}>Check pan and tilt</button>
+      <Button type="submit" disabled={blocked}>Check pan and tilt</Button>
     </form>}
     {draft?.checked && <>
       {live && <div class="management-preview"><video ref={preview} autoPlay muted playsInline aria-label="Live camera view for movement test" /></div>}
       <p>The control connection responded. Choose a direction and watch the camera during the short test.</p>
-      <div class="drawer-row">
-        <label>Direction <select disabled={blocked || saving} value={direction} onChange={event => {
+      <div class="drawer-row field-row">
+        <Field label="Direction"><select disabled={blocked || saving} value={direction} onChange={event => {
           setDirection(event.currentTarget.value as MoveDirection);
           setConfirmed(false);
           setDraft({ ...draft, tested: false });
         }}>
           <option value="left">Left</option><option value="right">Right</option><option value="up">Up</option><option value="down">Down</option>
-        </select></label>
-        <button ref={testButton} type="button" class="secondary-button" disabled={blocked || saving} onClick={() => void run("Testing movement…", test)}>Test move</button>
+        </select></Field>
+        <Button ref={testButton} disabled={blocked || saving} onClick={() => void run("Testing movement…", test)}>Test move</Button>
       </div>
       {draft.tested && !error && <p role="status">Test command complete.</p>}
       {draft.tested && !draft.read_only && <fieldset disabled={blocked || saving}>
-        <label><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.currentTarget.checked)} /> The camera moved as expected and stopped</label>
-        <label><input type="checkbox" checked={enabled} onChange={event => setEnabled(event.currentTarget.checked)} /> Enable pan and tilt in the viewer</label>
+        <Checkbox label="The camera moved as expected and stopped" checked={confirmed} onChange={event => setConfirmed(event.currentTarget.checked)} />
+        <Checkbox label="Enable pan and tilt in the viewer" checked={enabled} onChange={event => setEnabled(event.currentTarget.checked)} />
       </fieldset>}
       <div class="drawer-row">
-        {!draft.read_only && <button type="button" class="primary-button" disabled={blocked || !confirmed || !draft.tested} onClick={() => void run("Saving movement settings…", save)}>{saving ? "Check save" : "Save movement settings"}</button>}
-        <button type="button" class="secondary-button" disabled={blocked || saving} onClick={() => void run("Refreshing movement settings…", async () => {
+        {!draft.read_only && <Button kind="primary" disabled={blocked || !confirmed || !draft.tested} onClick={() => void run("Saving movement settings…", save)}>{saving ? "Check save" : "Save movement settings"}</Button>}
+        <Button disabled={blocked || saving} onClick={() => void run("Refreshing movement settings…", async () => {
           await cancel();
           setDraft(undefined);
           setConfirmed(false);
           await load();
-        })}>{draft.read_only ? "Finish check" : "Change setup"}</button>
+        })}>{draft.read_only ? "Finish check" : "Change setup"}</Button>
       </div>
     </>}
     <div role="status">{busy || note}</div>
-    {error && <p class="management-error" role="alert">{error}</p>}
-    {!settings && !busy && <button type="button" class="secondary-button" disabled={disabled} onClick={() => void run("Reading movement settings…", load)}>Retry</button>}
-    <button type="button" class="secondary-button" onClick={onClose}>Close movement setup</button>
+    {error && <Callout tone="danger" role="alert">{error}</Callout>}
+    {!settings && !busy && <Button disabled={disabled} onClick={() => void run("Reading movement settings…", load)}>Retry</Button>}
+    <Button onClick={onClose}>Close movement setup</Button>
   </>;
 }

@@ -2,3 +2,10 @@
    this before styles.css, and styles.test.ts reads the files in this order. */
 @import "./tokens.css";
 @import "./status-pill.css";
+@import "./button.css";
+@import "./field.css";
+@import "./choice.css";
+@import "./callout.css";
+@import "./stepper.css";
+@import "./check-list.css";
+@import "./camera-thumb.css";

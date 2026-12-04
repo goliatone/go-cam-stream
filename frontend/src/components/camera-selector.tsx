@@ -3,9 +3,12 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { CameraSummary, StreamRef } from "../services/contracts";
 import { stateLabels } from "../services/copy";
 import { linkFor } from "../services/links";
-import { CameraIcon, MoreIcon } from "./icon";
+import { MoreIcon } from "./icon";
+import { Button } from "../ui/button";
+import { CameraThumb } from "../ui/camera-thumb";
 import { StatusPill } from "../ui/status-pill";
 import { describeView, type ViewState } from "./status";
+import type { PreviewSource } from "./tile-preview";
 
 /** An entry of a camera's ⋯ menu: its label and what it does. */
 export type CameraAction = readonly [label: string, run: () => void];
@@ -85,6 +88,8 @@ export function CameraChoice({
   );
 }
 
+const noPreview = (): PreviewSource => ({ kind: "none" });
+
 export function CameraLinks({
   cameras,
   selected,
@@ -92,6 +97,7 @@ export function CameraLinks({
   onSelect,
   titles = false,
   actions,
+  previewFor = noPreview,
 }: {
   cameras: readonly CameraSummary[];
   selected: StreamRef | undefined;
@@ -102,6 +108,8 @@ export function CameraLinks({
   titles?: boolean;
   /** Each camera's ⋯ menu; a camera without entries has none. */
   actions?: ((camera: CameraSummary) => readonly CameraAction[]) | undefined;
+  /** What each camera's thumbnail shows. */
+  previewFor?: ((camera: string) => PreviewSource) | undefined;
 }) {
   return (
     <ul class="camera-list">
@@ -110,15 +118,16 @@ export function CameraLinks({
         const current = selected?.camera_id === camera.id;
         const { badge, shown, dim } = cameraStatus(camera, current ? view : undefined);
         const items = first ? (actions?.(camera) ?? []) : [];
-        // The tile's colour follows the camera's place in the list, so the
-        // first eight never share one. Its mark repeats the status, which is
+        const key = first && i < 9 ? i + 1 : undefined;
+        // The thumbnail's mark repeats the status, which with the thumbnail is
         // all the collapsed rail shows; idle has none.
         const content = (
           <>
-            <span class={`camera-tile tile-${i % 8}`}>
-              <CameraIcon />
-              {first && shown && badge.tone !== "idle" && <span class={`tone-${badge.tone}`} />}
-            </span>
+            <CameraThumb source={previewFor(camera.id)} shortcut={key} size="row">
+              {first && shown && badge.tone !== "idle" && (
+                <span class={`thumb-mark tone-${badge.tone}`} />
+              )}
+            </CameraThumb>
             <span class="camera-label">
               <strong>{camera.name}</strong>
               {!first ? (
@@ -127,9 +136,9 @@ export function CameraLinks({
                 shown && <StatusPill view={badge} />
               )}
             </span>
-            {first && i < 9 && (
+            {key && (
               <kbd class="camera-key" aria-hidden="true">
-                {i + 1}
+                {key}
               </kbd>
             )}
           </>
@@ -203,10 +212,11 @@ function CameraMenu({
   }, [open]);
   return (
     <>
-      <button
+      <Button
         ref={button}
-        type="button"
-        class="icon-button camera-more"
+        kind="ghost"
+        icon={MoreIcon}
+        class="camera-more"
         aria-label={`${name} actions`}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -223,9 +233,7 @@ function CameraMenu({
             });
           closing.current = false;
         }}
-      >
-        <MoreIcon />
-      </button>
+      />
       {at && (
         <div
           ref={menu}

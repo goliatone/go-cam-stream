@@ -17,7 +17,7 @@ export function renderDirections(
     directions.map((direction, index) => render("button", {
       key: direction,
       type: "button",
-      class: "control-button",
+      class: "btn stage-ghost btn-icon",
       "aria-label": `Move camera ${direction}`,
       "aria-disabled": busy,
       onClick: () => void run("Camera movement", () => move(direction)),
@@ -32,7 +32,7 @@ export function snapshot(
   const getVideo = () => section.current?.querySelector("video");
   return render("button", {
     type: "button",
-    class: "control-button",
+    class: "btn stage-ghost btn-icon",
     "aria-label": "Take snapshot",
     title: "Take snapshot",
     onClick: async () => {

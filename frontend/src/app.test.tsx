@@ -1271,7 +1271,7 @@ describe("live status and recovery", () => {
       />,
     );
     // Try again stays the first step while it may still work.
-    expect(choose()!.className).toBe("secondary-button");
+    expect(choose()!.className).toBe("btn stage-secondary");
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
     fireEvent.click(choose()!);
     const sheet = document.querySelector<HTMLElement>(".camera-sheet")!;
@@ -1314,7 +1314,7 @@ describe("live status and recovery", () => {
       retryable: false,
     });
     rerender(<App catalog={catalog} viewer={source} />);
-    expect(choose()!.className).toBe("primary-button");
+    expect(choose()!.className).toBe("btn stage-primary");
     // With no other camera there is nothing to choose.
     rerender(
       <App catalog={{ cameras: [catalog.cameras[0]!] }} viewer={source} />,
@@ -1496,7 +1496,7 @@ describe("camera actions", () => {
     screen.getAllByRole("menuitem").map((item) => item.textContent);
   const focused = () => document.activeElement?.textContent;
 
-  it("colours each tile by its place and hints the first nine keys", () => {
+  it("shows every camera's placeholder alike, with its number key, and hints the first nine keys", () => {
     const cameras = Array.from({ length: 10 }, (_, i) => ({
       id: `camera${i}`,
       name: `Camera ${i}`,
@@ -1509,19 +1509,32 @@ describe("camera actions", () => {
         },
       ],
     }));
-    render(<App catalog={{ cameras }} />);
-    const links = screen.getAllByRole("link", { name: /^Camera \d/ });
-    expect(
-      links.map((link) => link.querySelector(".camera-tile")!.classList[1]),
-    ).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 0, 1].map((n) => `tile-${n}`));
-    expect(links.map((link) => link.getAttribute("aria-keyshortcuts"))).toEqual(
+    const { rerender } = render(<App catalog={{ cameras }} />);
+    const links = () => screen.getAllByRole("link", { name: /^Camera \d/ });
+    const thumbs = () => links().map((link) => link.querySelector(".camera-thumb")!);
+    // No camera takes a look from its place in the list: each placeholder shows
+    // its number key, and the tenth, which has none, the camera icon.
+    expect(thumbs().map((thumb) => thumb.className)).toEqual(Array(10).fill("camera-thumb"));
+    expect(thumbs().map((thumb) => thumb.querySelector(".thumb-key")?.textContent ?? null)).toEqual(
       ["1", "2", "3", "4", "5", "6", "7", "8", "9", null],
     );
-    // The hint is drawn, not read: the link already names its shortcut.
-    expect(links[0]!.querySelector(".camera-key")!.getAttribute("aria-hidden")).toBe(
+    expect(thumbs()[9]!.querySelector("svg")).toBeTruthy();
+    expect(links().map((link) => link.getAttribute("aria-keyshortcuts"))).toEqual(
+      ["1", "2", "3", "4", "5", "6", "7", "8", "9", null],
+    );
+    // The hints are drawn, not read: the link already names its shortcut.
+    expect(links()[0]!.querySelector(".camera-key")!.getAttribute("aria-hidden")).toBe(
       "true",
     );
-    expect(links[9]!.querySelector(".camera-key")).toBeNull();
+    expect(links()[0]!.querySelector(".thumb-key")!.getAttribute("aria-hidden")).toBe("true");
+    expect(links()[9]!.querySelector(".camera-key")).toBeNull();
+    // Removing a camera moves the keys after it, as the shortcuts move, and
+    // changes nothing else about the others.
+    rerender(<App catalog={{ cameras: cameras.slice(1) }} />);
+    expect(thumbs().map((thumb) => thumb.className)).toEqual(Array(9).fill("camera-thumb"));
+    expect(thumbs().map((thumb) => thumb.querySelector(".thumb-key")?.textContent)).toEqual(
+      ["1", "2", "3", "4", "5", "6", "7", "8", "9"],
+    );
   });
 
   it("offers each camera's actions in a menu the keyboard drives", async () => {
@@ -1743,10 +1756,11 @@ describe("camera grid", () => {
     expect(document.title).toBe("All cameras · camstream");
     // Tiles name each camera and its status as the rail now does: the server's.
     await gridReady();
-    expect(within(tiles()).getAllByRole("link").map((link) => link.textContent)).toEqual([
-      "Room 1",
-      "Room 2Live",
-    ]);
+    expect(
+      within(tiles()).getAllByRole("link").map((link) => link.querySelector(".camera-label")!.textContent),
+    ).toEqual(["Room 1", "Room 2Live"]);
+    // A tile's number key is drawn, not read, as in the rail.
+    expect(within(tiles()).getByRole("link", { name: "Room 1" }).querySelector("kbd")!.getAttribute("aria-hidden")).toBe("true");
     expect(row("Room 1").querySelector(".pill")).toBeNull();
     expect(tile("Room 1").getAttribute("aria-current")).toBe("page");
     expect(tile("Room 1").getAttribute("href")).toBe(row("Room 1").getAttribute("href"));
@@ -1754,7 +1768,7 @@ describe("camera grid", () => {
     expect(tile("Room 2").getAttribute("aria-keyshortcuts")).toBe("2");
   });
 
-  it("shows each camera's last frame on its tile, or its colour tile", async () => {
+  it("shows each camera's last frame on its tile and rail row, or the placeholder with its key", async () => {
     const user = userEvent.setup();
     const previewFor = (id: string): PreviewSource =>
       id === "room2"
@@ -1765,11 +1779,19 @@ describe("camera grid", () => {
     await gridReady();
     expect(tile("Room 2").querySelector("img")?.getAttribute("src")).toBe("data:image/jpeg;base64,cm9vbTI=");
     expect(tile("Room 2").textContent).toBe("Room 2LiveSeen just now");
-    expect(tile("Room 1").querySelector(".tile-preview.tile-0 svg")).toBeTruthy();
+    expect(tile("Room 2").querySelector("kbd")).toBeNull();
+    expect(tile("Room 1").querySelector(".camera-thumb svg")).toBeTruthy();
+    expect(tile("Room 1").querySelector(".camera-thumb kbd")!.textContent).toBe("1");
     expect(tile("Room 1").querySelector("img")).toBeNull();
-    // A failed camera is dimmed, as in the rail, and keeps its place's colour.
+    // A failed camera is dimmed, as in the rail, and shows the same placeholder.
     expect(tile("Room 3").classList.contains("dim")).toBe(true);
-    expect(tile("Room 3").querySelector(".tile-preview.tile-2")).toBeTruthy();
+    expect(tile("Room 3").querySelector(".camera-thumb kbd")!.textContent).toBe("3");
+    // The rail shows the same frame in its row's square, without its age.
+    expect(row("Room 2").querySelector(".camera-thumb img")?.getAttribute("src")).toBe(
+      "data:image/jpeg;base64,cm9vbTI=",
+    );
+    expect(row("Room 2").textContent).not.toContain("Seen");
+    expect(row("Room 1").querySelector(".thumb-key")!.textContent).toBe("1");
   });
 
   it("plays a chosen tile in Focus view and keeps focus in the viewer", async () => {

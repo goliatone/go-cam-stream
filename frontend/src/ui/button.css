@@ -1,0 +1,108 @@
+/* Buttons. A kind gives the look: primary for the one main step of a view,
+   secondary, ghost for quiet steps and danger for removing or interrupting
+   something. A button on the video takes the stage's colours from its own
+   class, so no page colour reaches it in any state. Hover and disabled rules
+   weigh the same, and disabled comes later, so it wins. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--control-h);
+  padding: 0 var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  font: 500 var(--fs-body) / var(--lh-body) var(--font);
+  text-decoration: none;
+}
+.btn svg {
+  flex: none;
+}
+.btn-primary,
+.stage-primary {
+  font-weight: 600;
+}
+.btn-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.btn-primary:hover {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+}
+.btn-secondary {
+  border-color: var(--line-strong);
+  background: var(--surface);
+  color: var(--text);
+}
+.btn-ghost {
+  padding: 0 var(--space-3);
+  color: var(--text-2);
+}
+.btn-secondary:hover,
+.btn-ghost:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+.btn-danger {
+  border-color: var(--danger);
+  background: var(--surface);
+  color: var(--danger);
+}
+.btn-danger:hover {
+  background: var(--danger-soft);
+}
+:is(.btn-primary, .btn-secondary, .btn-danger):disabled {
+  border-color: var(--line);
+  background: var(--raised);
+  color: var(--text-3);
+}
+.btn-ghost:disabled {
+  background: none;
+  color: var(--text-3);
+}
+/* On the video */
+.stage-primary {
+  border-color: var(--on-stage);
+  background: var(--on-stage);
+  color: var(--stage);
+}
+.stage-primary:hover {
+  border-color: var(--on-stage-strong);
+  background: var(--on-stage-strong);
+}
+.stage-secondary {
+  border-color: var(--stage-line-strong);
+  background: var(--glass-weak);
+  color: var(--on-stage);
+}
+.stage-secondary:hover {
+  background: var(--stage-hover);
+}
+.stage-ghost {
+  padding: 0 var(--space-3);
+  color: var(--on-stage-strong);
+}
+.stage-ghost:hover {
+  background: var(--on-stage-hover);
+}
+:is(.stage-primary, .stage-secondary):disabled {
+  border-color: var(--stage-line);
+  background: var(--stage-hover);
+  color: var(--on-stage-2);
+}
+/* A control that explains why it is unavailable stays focusable. */
+.stage-ghost:is(:disabled, [aria-disabled="true"]) {
+  background: none;
+  color: var(--on-stage-disabled);
+}
+.stage-ghost[aria-disabled="true"] {
+  cursor: default;
+}
+/* An icon alone makes a square. */
+.btn-icon {
+  width: var(--control-h);
+  padding: 0;
+}
