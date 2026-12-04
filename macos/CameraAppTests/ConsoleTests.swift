@@ -1,6 +1,6 @@
 import AppKit
 
-// The camera console: stage, status line, control bar and banner projections,
+// The camera console: stage, status line, control bar, details panel and banner projections,
 // Start Camera applying valid edits, hot-plugged devices, calls on the stage
 // with Start Call and Join, the first-run welcome guide, and Start Camera and
 // Create Link. Fixture helpers only; nothing here can open a sensor.
@@ -200,8 +200,8 @@ func runConsoleTests(conversations: [String: Any], sharing examples: [String: An
         model.writeClipboard = { _ in }
         defer { _ = model.quit() }
         model.launch()
-        check(model.banner == nil && model.callCardLine == "No call. Start one, or join from an invitation.",
-              "an idle console has no message")
+        check(model.banner == nil && model.callDetails == CallDetails(state: "No call", help: CameraModel.callHelp),
+              "an idle console has no message, and the panel's Call section says what a call does to the stream")
         model.copyEndpoint()
         check(model.banner == ConsoleBanner(source: .camera, text: "RTSP address copied. The password is only in the exported .env file.", problem: false),
               "a result shows in the banner")
@@ -236,18 +236,20 @@ func runConsoleTests(conversations: [String: Any], sharing examples: [String: An
         helper.heldConversationMethods = [.create]
         model.startConversation()
         check(model.stage == .call(.opening(model.conversationProgress?.message ?? "Opening the invitation…")) &&
-              model.callCardLine != "No call. Start one, or join from an invitation.",
-              "a call that is opening takes the stage with what it waits for")
+              model.callDetails.state == "Opening…" && model.callDetails.help == model.conversationProgress?.message,
+              "a call that is opening takes the stage with what it waits for, and the panel says it is opening")
         helper.heldConversationMethods = []
         helper.pendingConversation.removeValue(forKey: .create)?(admission("host"))
         guard let surface = model.conversationSurface else { check(false, "a host call opens"); return }
         check(model.stage == .call(.page) && model.statusLine.text(at: Date()) == "In call" &&
-              model.callCardLine == "Hosting call · Camera off · Mic off",
-              "an open call shows its page on the stage, in the status line and on its card")
+              model.callDetails.state == "Open" && model.callDetails.help == "Hosting call · Camera off · Mic off" &&
+              !model.callDetails.active,
+              "an open call shows its page on the stage, in the status line and in the panel's Call section")
         _ = model.reportConversationState(ConversationCallState(role: .host, phase: .connected, camera: false, microphone: false), from: surface)
         let line = model.statusLine
         check(line.tone == .live && line.since != nil &&
-              line.text(at: line.since!.addingTimeInterval(61)) == "In call for 1:01 · Guest connected",
+              line.text(at: line.since!.addingTimeInterval(61)) == "In call for 1:01 · Guest connected" &&
+              model.callDetails.state == "Connected" && model.callDetails.active,
               "a connected call counts its time and says the guest is connected")
         var lease: UUID?
         model.requestConversationCapture(stop: {}) { lease = $0 }
@@ -511,5 +513,45 @@ func runConsoleTests(conversations: [String: Any], sharing examples: [String: An
         check(creates() == 1 && copied == [link], "stopping the camera cancels Start Camera and Create Link")
         model.createShareLink()
         check(creates() == 2 && copied == [link, link], "with the camera live, Create Link shares and copies at once")
+    }
+
+    do { // The details panel: open by default and remembered, and the share link's words.
+        let suite = "camstream-details-test-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var created = examples["created"] as! [String: Any]
+        var share = created["share"] as! [String: Any]
+        share["expires_at"] = ISO8601DateFormatter().string(from: Date().addingTimeInterval(3600))
+        created["share"] = share
+        let helper = FixtureSharingCamera()
+        helper.sharing.replies[.setup] = examples["native_setup_reply"] as? [String: Any]
+        helper.sharing.replies[.status] = ["result": ["camera_id": "local-camera", "state": "stopped", "media": "idle", "viewers": 0, "viewer_limit": 0]]
+        helper.sharing.replies[.create] = ["result": created]
+        helper.sharing.replies[.copyLink] = ["result": ["url": "https://view.example.test/s/fixture#fixture-token"]]
+        let model = CameraModel(client: helper, permissions: FixturePermissions(), directory: directory, defaults: defaults)
+        model.sharing.writeLink = { _ in }
+        defer { _ = model.quit() }
+        check(model.showsDetails, "the details panel opens by default")
+        model.launch()
+        check(model.shareDetails(at: Date()) == ShareDetails(state: "Off", help: CameraModel.shareHelp),
+              "before a link exists, Share link says Off and what a link does")
+        live(model) { helper.status = $0 }
+        model.createShareLink()
+        if let deadline = model.sharing.deadline {
+            check(model.shareDetails(at: deadline.addingTimeInterval(-47 * 60)) == ShareDetails(
+                      state: "Active", active: true,
+                      rows: [DetailsRow(title: "Watching", value: "0 of 1"), DetailsRow(title: "Expires", value: "in 47 min")],
+                      controls: true, help: "Public link. Video only. Guests don’t hear your mic."),
+                  "an active link lists who watches and the time left, with Copy Link and Stop Sharing, and says it is public and video only")
+        } else {
+            check(false, "the active link has a deadline")
+        }
+        check(([47 * 60, 46 * 60 + 1, 3600, 3600 + 5 * 60, 0, 30] as [TimeInterval]).map(CameraModel.timeLeft) ==
+              ["in 47 min", "in 47 min", "in 1 h", "in 1 h 5 min", "now", "in 1 min"],
+              "the time left rounds up to the minute and counts hours past an hour")
+        model.showsDetails = false
+        let next = CameraModel(client: FixtureCameraHelper(), permissions: FixturePermissions(), directory: directory, defaults: defaults)
+        defer { _ = next.quit() }
+        check(!next.showsDetails, "the window remembers that the person closed the panel")
     }
 }

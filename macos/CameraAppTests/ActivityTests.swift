@@ -145,8 +145,8 @@ func runActivityTests(conversations: [String: Any], sharing: [String: Any], chec
         menus.showWindow = { windows += 1 }
         menus.openSettings = { panes.append($0) }
         model.confirm = { confirmation, _ in asked.append(confirmation) }
-        check(menus.main.items.map(\.title) == ["Camstream Camera", "File", "Edit", "Camera", "Call", "Window", "Help"],
-              "the app has standard Mac menus plus Camera and Call, and no View menu since calls show on the stage")
+        check(menus.main.items.map(\.title) == ["Camstream Camera", "File", "Edit", "View", "Camera", "Call", "Window", "Help"],
+              "the app has standard Mac menus plus Camera and Call, and View shows or hides the details panel")
         func find(_ title: String) -> NSMenuItem? {
             for menu in menus.main.items.compactMap(\.submenu) {
                 if let item = menu.items.first(where: { $0.title == title }) { return item }
@@ -156,7 +156,8 @@ func runActivityTests(conversations: [String: Any], sharing: [String: Any], chec
         let expected: [(String, String, NSEvent.ModifierFlags)] = [
             ("Settings…", ",", .command), ("Hide Camstream Camera", "h", .command), ("Hide Others", "h", [.command, .option]),
             ("Quit Camstream Camera", "q", .command), ("Close Window", "w", .command), ("Undo", "z", .command),
-            ("Redo", "z", [.command, .shift]), ("Start Camera", "s", [.command, .shift]), ("Minimize", "m", .command),
+            ("Redo", "z", [.command, .shift]), ("Hide Details", "i", [.control, .command]), ("Start Camera", "s", [.command, .shift]),
+            ("Minimize", "m", .command),
         ]
         for (title, key, modifiers) in expected {
             let item = find(title)
@@ -170,6 +171,17 @@ func runActivityTests(conversations: [String: Any], sharing: [String: Any], chec
         let shortcuts = menus.main.items.compactMap(\.submenu).flatMap(\.items).filter { !$0.keyEquivalent.isEmpty }
             .map { "\($0.keyEquivalentModifierMask.rawValue)-\($0.keyEquivalent)" }
         check(Set(shortcuts).count == shortcuts.count, "no two commands share a key equivalent")
+        model.showsDetails = true
+        let details = find("Hide Details")!
+        check(menus.validateMenuItem(details), "View offers Hide Details while the panel is open")
+        (details.target as! NSObject).perform(details.action, with: details)
+        check(!model.showsDetails && menus.validateMenuItem(details) && details.title == "Show Details" && windows == 0,
+              "Hide Details closes the panel, and the command then reads Show Details")
+        (details.target as! NSObject).perform(details.action, with: details)
+        check(model.showsDetails && details.title == "Show Details" && menus.validateMenuItem(details) &&
+              details.title == "Hide Details" && windows == 1,
+              "Show Details opens the panel and brings the window forward")
+        windows = 0
 
         let start = find("Start Camera")!
         check(menus.validateMenuItem(start) && find("Save Settings") == nil, "Start is available, with no separate Save command")

@@ -42,9 +42,18 @@ func testServerMonitor() async {
     let monitor = ServerMonitor(defaults: defaults, interval: .milliseconds(120), probe: fixture.check)
     check(monitor.viewerURL == nil && monitor.canCheck && monitor.address == ServerMonitor.defaultAddress,
           "the default address is editable and Server starts hidden")
+    // The details panel's Your server section follows the monitor.
+    let model = CameraModel(client: FixtureCameraHelper(), permissions: FixturePermissions(),
+                            directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), defaults: defaults)
+    defer { _ = model.quit() }
+    model.launch()
+    let address = model.saved?.endpoint
+    check(address != nil && model.serverDetails(monitor) == ServerDetails(state: "Not checked", address: address),
+          "the panel shows the stream address before the server is checked")
     monitor.setVisible(true)
     let started = await waitForServer { fixture.urls.count == 1 }
     check(started && monitor.checking, "the visible window starts an asynchronous check")
+    check(model.serverDetails(monitor).state == "Checking…", "the panel says the first check is running")
     monitor.checkNow()
     await Task.yield()
     check(fixture.urls.count == 1, "Check Now coalesces with an in-flight check")
@@ -59,11 +68,17 @@ func testServerMonitor() async {
     fixture.reply(1, .reachable)
     let reached = await waitForServer { monitor.viewerURL == local?.viewer }
     check(reached, "a successful current check supplies the URL for Open Viewer")
+    check(model.serverDetails(monitor) == ServerDetails(state: "Reachable", address: address, viewer: local?.viewer),
+          "a reachable server offers Open in Browser beside the stream address")
     let refreshing = await waitForServer { fixture.urls.count == 3 }
     check(refreshing && monitor.viewerURL == local?.viewer, "background checks keep the tab available while a refresh is pending")
+    check(model.serverDetails(monitor).state == "Reachable", "and the panel keeps the last result while a check repeats")
     fixture.reply(2, .unavailable)
     let lost = await waitForServer { monitor.status == .unavailable }
     check(lost && monitor.viewerURL == nil && monitor.canCheck, "a failed refresh removes the tab and allows a retry")
+    check(model.serverDetails(monitor) == ServerDetails(state: "Unreachable", address: address,
+                                                        help: "The server didn’t respond.", settings: .server),
+          "an unreachable server drops Open in Browser and points to Server settings")
 
     let nextPoll = await waitForServer { fixture.urls.count == 4 }
     check(nextPoll, "the app retries automatically while visible")
@@ -77,4 +92,7 @@ func testServerMonitor() async {
     await Task.yield()
     check(fixture.urls.count == 4 && !monitor.canCheck && ServerMonitor(defaults: defaults).address.isEmpty,
           "clearing the address disables checks across launches")
+    check(model.serverDetails(monitor) == ServerDetails(state: "Not set up", address: address,
+                                                        help: "Add your server’s address.", settings: .server),
+          "without an address, the panel asks for one in Server settings")
 }

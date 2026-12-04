@@ -311,7 +311,7 @@ struct ControlBar: View {
 
     private func callMenu(_ control: ControlBarState.Control) -> some View {
         Menu {
-            Text("A call uses your camera and mic, so starting one pauses the stream.")
+            Text(CameraModel.callHelp)
             Divider()
             Button("Start Call", action: model.startCall).help(startCallHelp)
             Button("Join…") { model.showingJoin = true }

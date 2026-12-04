@@ -7,9 +7,6 @@ import SwiftUI
 struct StageView: View {
     @ObservedObject var model: CameraModel
     @ObservedObject var preview: PreviewController
-    /// Beside the cards, the call page takes the column's height. Stacked
-    /// above them, it keeps a fixed shape.
-    var fillsHeight = false
 
     var body: some View {
         let state = model.stage
@@ -61,15 +58,11 @@ struct StageView: View {
         }
     }
 
-    /// The call page lays out its own video and controls.
-    @ViewBuilder private func callPage(_ surface: ConversationMediaSurface) -> some View {
-        let page = CallPageView(surface: surface).id(ObjectIdentifier(surface))
+    /// The call page lays out its own video and controls in the stage's height.
+    private func callPage(_ surface: ConversationMediaSurface) -> some View {
+        CallPageView(surface: surface).id(ObjectIdentifier(surface))
             .accessibilityIdentifier("conversation-media")
-        if fillsHeight {
-            page.frame(minHeight: 300, maxHeight: .infinity)
-        } else {
-            page.aspectRatio(4 / 3, contentMode: .fit)
-        }
+            .frame(minHeight: 300, maxHeight: .infinity)
     }
 
     @ViewBuilder private func overlay(_ state: StageState) -> some View {

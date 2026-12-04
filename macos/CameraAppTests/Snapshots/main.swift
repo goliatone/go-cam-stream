@@ -21,6 +21,8 @@ struct SnapshotState {
     let size: NSSize
     /// What this render can't show as the reference does.
     var note: String? = nil
+    /// Whether the details panel is open, as the reference draws it.
+    var details = true
     let prepare: @MainActor (SnapshotScene) async throws -> Void
     /// The model state the render must show, checked right before drawing.
     let expect: @MainActor (CameraModel) -> Bool
@@ -51,6 +53,21 @@ let smallestWindow = NSSize(width: 680, height: 476)
     return [bar.webcam, bar.mic, bar.primary, bar.share, bar.call].allSatisfy { !$0.enabled } && bar.primary.title == "Start Camera"
 }
 
+/// The details panel's Share link section with the sample link: 2 of 3
+/// watching and 47 minutes left.
+@MainActor func showsSampleLink(_ model: CameraModel) -> Bool {
+    model.shareDetails(at: model.clock()) == ShareDetails(
+        state: "Active", active: true,
+        rows: [DetailsRow(title: "Watching", value: "2 of 3"), DetailsRow(title: "Expires", value: "in 47 min")],
+        controls: true, help: "Public link. Video only. Guests don’t hear your mic.")
+}
+
+/// The panel's Share link and Call sections with no link and no call.
+@MainActor func showsNoLinkOrCall(_ model: CameraModel) -> Bool {
+    model.shareDetails(at: model.clock()) == ShareDetails(state: "Off", help: CameraModel.shareHelp) &&
+        model.callDetails == CallDetails(state: "No call", help: CameraModel.callHelp)
+}
+
 @MainActor func liveAndSharing(_ scene: SnapshotScene) async throws {
     try await scene.launch()
     try await scene.goLive(for: 12 * 60 + 41)
@@ -62,7 +79,8 @@ let smallestWindow = NSSize(width: 680, height: 476)
         model.capture.audioState == "live" && model.sharing.phase == .active &&
         model.sharing.share?.viewers == 2 && model.sharing.share?.viewerLimit == 3 &&
         model.sharing.deadline.map { $0.timeIntervalSince(model.clock()) } == 47 * 60 &&
-        status(model) == "Live for 12:41 · 2 watching" && showsLiveBar(model, sharing: true)
+        status(model) == "Live for 12:41 · 2 watching" && showsLiveBar(model, sharing: true) && showsSampleLink(model) &&
+        model.callDetails == CallDetails(state: "No call", help: CameraModel.callHelp)
 }
 
 let snapshotStates: [SnapshotState] = [
@@ -73,12 +91,11 @@ let snapshotStates: [SnapshotState] = [
     }, expect: { model in
         model.capture.phase == .streaming && elapsed(model, since: model.streamingSince) == 761 &&
             model.capture.audioState == "live" && model.sharing.phase == .idle && status(model) == "Live for 12:41" &&
-            showsLiveBar(model, sharing: false)
+            showsLiveBar(model, sharing: false) && showsNoLinkOrCall(model)
     }),
-    SnapshotState(id: "02d-main-details-closed", size: mainWindow,
-                  note: "The window has no details panel to close yet, so this draws as 02a.",
+    SnapshotState(id: "02d-main-details-closed", size: mainWindow, details: false,
                   prepare: liveAndSharing, expect: showsLiveAndSharing),
-    SnapshotState(id: "03b-small-setup-needed", size: smallestWindow, prepare: { scene in
+    SnapshotState(id: "03b-small-setup-needed", size: smallestWindow, details: false, prepare: { scene in
         scene.permissions.video = "not_determined"
         scene.permissions.audio = "not_determined"
         try await scene.launch()
@@ -86,7 +103,7 @@ let snapshotStates: [SnapshotState] = [
         if case .needsAccess = model.stage { return status(model) == "Setup needed" && showsDimmedBar(model) }
         return false
     }),
-    SnapshotState(id: "03c-small-needs-attention", size: smallestWindow, prepare: { scene in
+    SnapshotState(id: "03c-small-needs-attention", size: smallestWindow, details: false, prepare: { scene in
         try await scene.launch()
         try await scene.loseService()
     }, expect: { model in
@@ -95,7 +112,7 @@ let snapshotStates: [SnapshotState] = [
         }
         return false
     }),
-    SnapshotState(id: "03d-small-live-notice", size: smallestWindow, prepare: { scene in
+    SnapshotState(id: "03d-small-live-notice", size: smallestWindow, details: false, prepare: { scene in
         try await scene.launch()
         try await scene.failCallStart()
         try await scene.goLive(for: 3600 + 2 * 60 + 9)
@@ -229,11 +246,20 @@ final class OffscreenWindow: NSWindow {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
-/// The title bar's glass platters draw as plain discs offscreen, so they
-/// are hidden before drawing. Their items still draw.
-func glassViews(in view: NSView) -> [NSView] {
-    guard let glass = NSClassFromString("NSGlassEffectView") else { return [] }
-    return (view.isKind(of: glass) ? [view] : []) + view.subviews.flatMap { glassViews(in: $0) }
+/// Glass draws wrongly offscreen: the title bar's platters as plain discs,
+/// and the details panel's column as its lensing map. Before drawing, the
+/// harness hides the platters, whose items still draw, and the column's own
+/// drawing, so the panel draws over the window's background.
+func offscreenGlass(in window: NSWindow) -> [NSView] {
+    guard let glass = NSClassFromString("NSGlassEffectView"), let frame = window.contentView?.superview else { return [] }
+    func all(_ view: NSView) -> [NSView] { (view.isKind(of: glass) ? [view] : []) + view.subviews.flatMap(all) }
+    let titleBar = window.contentLayoutRect.maxY
+    return all(frame).flatMap { view -> [NSView] in
+        if view.convert(view.bounds, to: nil).minY >= titleBar { return [view] }
+        // Below the title bar, the subview that holds the glass's content stays.
+        guard view.responds(to: Selector(("contentView"))), let content = view.value(forKey: "contentView") as? NSView else { return [] }
+        return view.subviews.filter { !content.isDescendant(of: $0) }
+    }
 }
 
 /// Lets the toolbar and SwiftUI settle with the window key, so it draws as
@@ -289,6 +315,7 @@ struct SnapshotRoot: View {
     defer { scene.close() }
     try await state.prepare(scene)
     scene.model.preview.showStill(Still.picture())
+    scene.model.showsDetails = state.details
 
     // The window as main.swift builds it, except its size: the reference's.
     let content = NSHostingController(rootView: SnapshotRoot(model: scene.model, server: scene.server))
@@ -312,6 +339,10 @@ struct SnapshotRoot: View {
         throw HarnessError("\(state.id): the window is \(window.frame.size), not \(state.size)")
     }
     guard state.expect(scene.model) else { throw HarnessError("\(state.id): the model isn't in this state") }
+    let server = ServerDetails(state: "Reachable", address: Sample.endpoint, viewer: URL(string: Sample.server + "/"))
+    guard !state.details || scene.model.serverDetails(scene.server) == server else {
+        throw HarnessError("\(state.id): the panel's Your server section isn't \(server)")
+    }
     guard window.subtitle == status(scene.model) else {
         throw HarnessError("\(state.id): the subtitle reads \"\(window.subtitle)\", not \"\(status(scene.model))\"")
     }
@@ -320,7 +351,7 @@ struct SnapshotRoot: View {
         throw HarnessError("\(state.id): the state asked for a permission or opened the webcam")
     }
     let frame = window.contentView!.superview!
-    for view in glassViews(in: frame) { view.isHidden = true }
+    for view in offscreenGlass(in: window) { view.isHidden = true }
     try png(of: frame).write(to: file, options: .atomic)
 
     var notes = state.note.map { [$0] } ?? []

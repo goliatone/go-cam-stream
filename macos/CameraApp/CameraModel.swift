@@ -47,6 +47,10 @@ final class CameraModel: ObservableObject {
         didSet { defaults.set(opensWindowAtLaunch, forKey: Self.opensWindowAtLaunchKey) }
     }
     private static let opensWindowAtLaunchKey = "opensWindowAtLaunch"
+    /// Whether the main window shows its details panel. It opens by default,
+    /// and the window remembers when the person closes it.
+    @Published var showsDetails: Bool { didSet { defaults.set(showsDetails, forKey: Self.showsDetailsKey) } }
+    private static let showsDetailsKey = "showsDetails"
     private let defaults: UserDefaults
     /// The Join sheet: the Call card and the Call menu open it.
     @Published var showingJoin = false
@@ -233,6 +237,7 @@ final class CameraModel: ObservableObject {
         self.defaults = defaults
         _callStart = Published(initialValue: defaults.string(forKey: Self.callStartKey).flatMap(CallStart.init) ?? .cameraOff)
         _opensWindowAtLaunch = Published(initialValue: defaults.object(forKey: Self.opensWindowAtLaunchKey) as? Bool ?? true)
+        _showsDetails = Published(initialValue: defaults.object(forKey: Self.showsDetailsKey) as? Bool ?? true)
         sharing = SharingModel(helper: client as? SharingHelper)
         sharingObserver = sharing.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
         sharing.didChange = { [weak self] in self?.sharingChanged() }

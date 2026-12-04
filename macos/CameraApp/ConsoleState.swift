@@ -235,15 +235,6 @@ extension CameraModel {
         case .call: dismissConversationNotice()
         }
     }
-
-    /// The Call card's one state line.
-    var callCardLine: String {
-        if let call = conversationActivity { return Self.callLine(call) }
-        if ready, !conversationsSupported { return "Calls aren't available in this build." }
-        if openingConversation { return conversationProgress?.message ?? "Opening the invitation…" }
-        if closingConversation { return "Ending the call…" }
-        return "No call. Start one, or join from an invitation."
-    }
 }
 
 extension SharingModel {

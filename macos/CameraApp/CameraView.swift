@@ -1,13 +1,17 @@
 import SwiftUI
 
 /// The main window: the welcome guide on first run, then the console, whose
-/// stage also shows a call. The title bar shows Camstream Camera with the
-/// status line under it, and the toolbar holds the Settings button. The
-/// window bridges the title as well as the toolbar, so AppKit draws both and
-/// VoiceOver reads them together.
+/// stage also shows a call, with the details panel beside it. The title bar
+/// shows Camstream Camera with the status line under it, and the toolbar
+/// holds the Settings button and the panel's toggle. The window bridges the
+/// title as well as the toolbar, so AppKit draws both and VoiceOver reads
+/// them together.
 struct CameraView: View {
     @ObservedObject var model: CameraModel
     @ObservedObject var server: ServerMonitor
+    /// The content at the window's smallest size, 680 × 476 points with the
+    /// title bar: the stage and the control bar fit with the panel closed.
+    static let minimumSize = CGSize(width: 680, height: 424)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -22,12 +26,16 @@ struct CameraView: View {
             if let step = model.welcomeShown {
                 WelcomeView(model: model, step: step)
             } else {
-                ConsoleView(model: model, server: server)
+                ConsoleView(model: model)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .padding(20)
-        .frame(minWidth: 640, minHeight: 520)
+        .frame(minWidth: Self.minimumSize.width, minHeight: Self.minimumSize.height)
+        .inspector(isPresented: detailsShown) {
+            DetailsPanel(model: model, server: server, sharing: model.sharing)
+                .inspectorColumnWidth(min: 260, ideal: 296, max: 360)
+        }
         .navigationTitle("Camstream Camera")
         .background {
             // Only the subtitle redraws each second while its time counts.
@@ -40,11 +48,24 @@ struct CameraView: View {
                 Button { model.showSettings(nil) } label: { Label("Settings", systemImage: "gearshape") }
                     .help("Settings (⌘,)")
             }
+            ToolbarItem(placement: .primaryAction) {
+                Toggle(isOn: detailsShown) { Label("Details", systemImage: "sidebar.right") }
+                    .disabled(model.welcomeShown != nil)
+                    .help(model.showsDetails ? "Hide Details (⌃⌘I)" : "Show Details (⌃⌘I)")
+                    .accessibilityIdentifier("toggle-details")
+            }
         }
         .sheet(isPresented: $model.showingJoin) {
             JoinCallView(model: model) { model.showingJoin = false }
         }
         .onChange(of: model.activity) { old, new in Self.announce(from: old, to: new) }
+    }
+
+    /// The panel waits while the welcome guide shows, which keeps the
+    /// person's choice for after it.
+    private var detailsShown: Binding<Bool> {
+        Binding(get: { model.showsDetails && model.welcomeShown == nil },
+                set: { shown in if model.welcomeShown == nil { model.showsDetails = shown } })
     }
 
     private static func announce(from old: ActivitySummary, to new: ActivitySummary) {

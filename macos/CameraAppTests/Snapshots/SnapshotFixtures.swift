@@ -13,6 +13,8 @@ enum Sample {
     static let microphone = "MacBook Pro Microphone"
     static let microphoneID = "snapshot-built-in-microphone"
     static let server = "http://localhost:8081"
+    /// The stream address the sample settings give.
+    static let endpoint = "rtsp://192.168.1.20:8554/macbook"
     static let shareID = "k7"
     static let shareLink = "https://camera.example.com/s/k7#snapshot-token"
     static let roomID = String(repeating: "A", count: 43)

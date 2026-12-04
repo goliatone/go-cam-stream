@@ -78,6 +78,11 @@ final class AppMenus: NSObject, NSMenuDelegate {
             edit.addItem(withTitle: title, action: Selector(action), keyEquivalent: key)
         }
 
+        // ⌃⌘I is the system's inspector shortcut.
+        let details = item("Hide Details", #selector(toggleDetails), "i")
+        details.keyEquivalentModifierMask = [.control, .command]
+        submenu("View").addItem(details)
+
         let camera = submenu("Camera")
         let toggle = item("Start Camera", #selector(toggleCapture), "s")
         toggle.keyEquivalentModifierMask = [.command, .shift]
@@ -151,6 +156,11 @@ final class AppMenus: NSObject, NSMenuDelegate {
 
     @objc private func showSettings() { openSettings(nil) }
     @objc private func showMainWindow() { showWindow() }
+    /// The window remembers the choice; showing the panel brings it forward.
+    @objc private func toggleDetails() {
+        model.showsDetails.toggle()
+        if model.showsDetails { showWindow() }
+    }
     @objc private func toggleCapture() { if model.capture.active { model.stop() } else { model.startCamera() } }
     /// The export result and checklist show in Settings → Server.
     @objc private func exportFiles() {
@@ -181,6 +191,10 @@ extension AppMenus: NSMenuItemValidation {
         case #selector(toggleCapture):
             item.title = model.capture.active ? "Stop Camera" : "Start Camera"
             return model.capture.active ? model.canStop : model.canStartCamera
+        case #selector(toggleDetails):
+            // The welcome guide has no panel.
+            item.title = model.showsDetails ? "Hide Details" : "Show Details"
+            return model.welcomeShown == nil
         case #selector(exportFiles): return model.canExport
         case #selector(revealFiles): return !model.exported.isEmpty
         case #selector(copyShareLink): return model.sharing.canCopyLink
