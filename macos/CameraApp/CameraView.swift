@@ -1,8 +1,10 @@
 import SwiftUI
 
 /// The main window: the welcome guide on first run, then the console, whose
-/// stage also shows a call. Its toolbar holds the status pill and the
-/// Settings button.
+/// stage also shows a call. The title bar shows Camstream Camera with the
+/// status line under it, and the toolbar holds the Settings button. The
+/// window bridges the title as well as the toolbar, so AppKit draws both and
+/// VoiceOver reads them together.
 struct CameraView: View {
     @ObservedObject var model: CameraModel
     @ObservedObject var server: ServerMonitor
@@ -26,8 +28,14 @@ struct CameraView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .padding(20)
         .frame(minWidth: 640, minHeight: 520)
+        .navigationTitle("Camstream Camera")
+        .background {
+            // Only the subtitle redraws each second while its time counts.
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                Color.clear.navigationSubtitle(model.statusLine.text(at: model.clock()))
+            }
+        }
         .toolbar {
-            ToolbarItem(placement: .principal) { StatusPillView(model: model) }
             ToolbarItem(placement: .primaryAction) {
                 Button { model.showSettings(nil) } label: { Label("Settings", systemImage: "gearshape") }
                     .help("Settings (⌘,)")

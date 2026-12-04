@@ -107,13 +107,13 @@ func runPopoverTests(conversations: [String: Any], sharing examples: [String: An
         defer { _ = model.quit() }
         var content = model.popover
         check(content.picture == .progress("Starting the camera service…") && content.primary == nil &&
-              content.pill.text == "Starting…", "while the camera service starts, the popover says so and offers no primary action")
+              content.status.text(at: Date()) == "Starting…", "while the camera service starts, the popover says so and offers no primary action")
         model.launch()
         content = model.popover
         check(content.picture == .message(symbol: "video.slash", title: "Camera off", detail: "Built-in camera · macbook", attention: false) &&
               content.primary == PopoverButton(action: .startCamera) && content.primaryNote == nil &&
-              content.pill == model.statusPill && content.lines == model.activity.lines && content.banner == nil,
-              "a stopped camera shows the stage's message, the pill, the activity lines and Start Camera")
+              content.status == model.statusLine && content.lines == model.activity.lines && content.banner == nil,
+              "a stopped camera shows the stage's message, the status line, the activity lines and Start Camera")
         check(content.actions == [PopoverButton(action: .startCall(asks: false)), PopoverButton(action: .joinCall)] &&
               content.actions.map(\.action.title) == ["Start Call", "Join Call…"],
               "without a call, the popover offers Start Call and Join Call…")
@@ -143,7 +143,7 @@ func runPopoverTests(conversations: [String: Any], sharing examples: [String: An
         helper.onFailure?(.disconnected)
         helper.onExit?()
         content = model.popover
-        check(content.primary == PopoverButton(action: .fix(.retryHelper)) && content.pill.text == "Needs attention" &&
+        check(content.primary == PopoverButton(action: .fix(.retryHelper)) && content.status.text(at: Date()) == "Needs attention" &&
               content.actions.allSatisfy { !$0.enabled }, "a lost camera service offers Reconnect, and the call actions wait for it")
     }
 

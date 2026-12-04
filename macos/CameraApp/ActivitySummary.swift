@@ -1,7 +1,8 @@
 import AppKit
 
-/// What Camstream is doing now. The menu bar item, its menu, the app menus
-/// and the window header read this one projection so they cannot disagree.
+/// What Camstream is doing now. The menu bar item, its menu and popover, the
+/// app menus and the window's status line read this one projection so they
+/// cannot disagree.
 struct ActivitySummary: Equatable {
     enum Icon: String { case idle = "video", streaming = "video.fill", attention = "video.slash", call = "phone.fill" }
 
@@ -15,6 +16,9 @@ struct ActivitySummary: Equatable {
     /// A share link is active. The status item shows a link badge, so the
     /// indicator does not depend on color.
     let shared: Bool
+    /// The state in a few words, for example "Live for 12:41 · 2 watching":
+    /// the window's subtitle and the popover's status.
+    let status: StatusLine
 
     var lines: [String] { [stream] + [share, call].compactMap { $0 } }
     var label: String { "Camstream Camera: " + lines.joined(separator: "; ") }
@@ -79,7 +83,7 @@ extension CameraModel {
         let icon: ActivitySummary.Icon = call != nil ? .call : capture.phase == .streaming ? .streaming :
             capture.phase == .error || helperFailure != nil ? .attention : .idle
         return ActivitySummary(stream: streamLine, share: sharing.activityLine, call: call.map(Self.callLine),
-                               icon: icon, shared: sharing.showsHeaderStatus)
+                               icon: icon, shared: sharing.showsHeaderStatus, status: statusLine)
     }
 
     /// Stream state with the selected devices while the stream runs. An

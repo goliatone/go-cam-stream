@@ -27,7 +27,8 @@ func runActivityTests(conversations: [String: Any], sharing: [String: Any], chec
 
     do { // Stream states and their icons.
         let (model, helper) = launched()
-        check(model.activity == ActivitySummary(stream: "Camera stopped · Microphone off", share: nil, call: nil, icon: .idle, shared: false) &&
+        check(model.activity == ActivitySummary(stream: "Camera stopped · Microphone off", share: nil, call: nil, icon: .idle, shared: false,
+                                                status: model.statusLine) && model.activity.status.state == "Off" &&
               model.activity.label == "Camstream Camera: Camera stopped · Microphone off" && model.activity.statusImage?.isTemplate == true,
               "an idle app reports one stopped stream line with the outlined icon")
         check(model.endConfirmation == nil, "nothing asks for confirmation without a call")
@@ -57,7 +58,8 @@ func runActivityTests(conversations: [String: Any], sharing: [String: Any], chec
         check(activity.share?.hasPrefix("Shared publicly · until ") == true && activity.share?.hasSuffix(" · 0 of 1 viewers") == true &&
               activity.shared && activity.lines.count == 2 && activity.label.contains("; Shared publicly"),
               "an active public link reads as public with its end time and viewers")
-        let plain = ActivitySummary(stream: activity.stream, share: nil, call: nil, icon: activity.icon, shared: false).statusImage
+        let plain = ActivitySummary(stream: activity.stream, share: nil, call: nil, icon: activity.icon, shared: false,
+                                    status: activity.status).statusImage
         check(activity.statusImage?.isTemplate == true && plain != nil && activity.statusImage!.size.width > plain!.size.width,
               "the shared icon adds a monochrome link badge")
     }

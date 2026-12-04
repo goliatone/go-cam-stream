@@ -1,6 +1,6 @@
 import AppKit
 
-// The camera console: stage, status pill and banner projections, Start Camera
+// The camera console: stage, status line and banner projections, Start Camera
 // applying valid edits, hot-plugged devices, calls on the stage with Start
 // Call and Join, the first-run welcome guide, and Start Camera and Create
 // Link. Fixture helpers only; nothing here can open a sensor.
@@ -12,16 +12,16 @@ func runConsoleTests(conversations: [String: Any], sharing examples: [String: An
         model.tick()
     }
 
-    do { // One state for the stage and the pill.
+    do { // One state for the stage and the status line.
         let helper = FixtureCameraHelper()
         let permissions = FixturePermissions()
         permissions.video = "not_determined"
         let model = CameraModel(client: helper, permissions: permissions, directory: directory)
         defer { _ = model.quit() }
-        check(model.stage == .serviceStarting("Starting the camera service…") && model.statusPill.label(at: Date()) == "Starting…",
-              "before the camera service is ready, the stage and the pill say it is starting")
+        check(model.stage == .serviceStarting("Starting the camera service…") && model.statusLine.text(at: Date()) == "Starting…",
+              "before the camera service is ready, the stage and the status line say it is starting")
         model.launch()
-        check(model.statusPill == StatusPill(text: "Setup needed", tone: .attention) &&
+        check(model.statusLine == StatusLine(state: "Setup needed", tone: .attention) &&
               model.stage.feedback?.title == "Camstream needs camera access" && model.stage.feedback?.actions == [.allowCamera],
               "without camera access the stage asks for it, with Allow Camera as its action")
         permissions.video = "denied"
@@ -29,28 +29,28 @@ func runConsoleTests(conversations: [String: Any], sharing examples: [String: An
         check(model.stage.feedback?.actions == [.openCameraSettings], "denied access points to System Settings")
         permissions.video = "authorized"
         model.refreshPermission()
-        check(model.stage == .off(webcam: "Built-in camera", name: "macbook") && model.statusPill.label(at: Date()) == "Off",
-              "a stopped camera shows its webcam and camera name, and the pill says Off")
+        check(model.stage == .off(webcam: "Built-in camera", name: "macbook") && model.statusLine.text(at: Date()) == "Off · Built-in camera",
+              "a stopped camera shows its webcam and camera name, and the status line says Off with the webcam")
         model.draft.device = "Studio Display Camera"
         check(model.stage == .off(webcam: "Studio Display Camera", name: "macbook"), "the stage names a chosen webcam")
         model.draft.device = "auto"
         model.startCamera()
-        check(model.stage == .starting && model.statusPill.text == "Starting…", "Start Camera shows the starting state")
+        check(model.stage == .starting && model.statusLine.text(at: Date()) == "Starting…", "Start Camera shows the starting state")
         helper.status = ["state": "streaming", "frames": 30]
         model.tick()
-        let pill = model.statusPill
-        check(model.stage == .live && pill.tone == .live && pill.since != nil &&
-              pill.label(at: pill.since!.addingTimeInterval(75)) == "Live · 1:15" &&
-              pill.label(at: pill.since!.addingTimeInterval(3725)) == "Live · 1:02:05",
-              "a live stream counts its time in the pill")
+        let line = model.statusLine
+        check(model.stage == .live && line.tone == .live && line.since != nil &&
+              line.text(at: line.since!.addingTimeInterval(75)) == "Live for 1:15" &&
+              line.text(at: line.since!.addingTimeInterval(3725)) == "Live for 1:02:05",
+              "a live stream counts its time in the status line")
         helper.onEvent?(["event": "capture_stopped", "error": ["code": "capture_failed"]])
         check(model.stage.feedback?.title == "Camera needs attention" && model.stage.feedback?.actions == [.startCamera, .chooseWebcam] &&
-              model.statusPill == StatusPill(text: "Needs attention", tone: .attention) && model.streamingSince == nil,
+              model.statusLine == StatusLine(state: "Needs attention", tone: .attention) && model.streamingSince == nil,
               "a camera problem shows its cause with Try Again and Choose Webcam, and the timer stops")
         helper.onFailure?(.disconnected)
         helper.onExit?()
         check(model.stage.feedback?.title == "The camera service disconnected" && model.stage.feedback?.actions == [.retryHelper] &&
-              model.statusPill.text == "Needs attention", "a lost camera service shows one message and Reconnect")
+              model.statusLine.text(at: Date()) == "Needs attention", "a lost camera service shows one message and Reconnect")
     }
 
     do { // Settings apply when valid; Start Camera applies pending edits first.
@@ -226,7 +226,7 @@ func runConsoleTests(conversations: [String: Any], sharing examples: [String: An
                     "admission": ["room": waiting, "role": role, "token": "fixture-grant"]]]
     }
 
-    do { // Calls: the call takes the stage; the pill and card follow it.
+    do { // Calls: the call takes the stage; the status line and card follow it.
         let helper = FixtureSharingCamera()
         helper.conversationReply = admission("host")
         let model = CameraModel(client: helper, permissions: FixturePermissions(), directory: directory, openBrowser: { _ in true })
@@ -241,21 +241,22 @@ func runConsoleTests(conversations: [String: Any], sharing examples: [String: An
         helper.heldConversationMethods = []
         helper.pendingConversation.removeValue(forKey: .create)?(admission("host"))
         guard let surface = model.conversationSurface else { check(false, "a host call opens"); return }
-        check(model.stage == .call(.page) && model.statusPill.text == "In call" &&
+        check(model.stage == .call(.page) && model.statusLine.text(at: Date()) == "In call" &&
               model.callCardLine == "Hosting call · Camera off · Mic off",
-              "an open call shows its page on the stage, in the pill and on its card")
+              "an open call shows its page on the stage, in the status line and on its card")
         _ = model.reportConversationState(ConversationCallState(role: .host, phase: .connected, camera: false, microphone: false), from: surface)
-        let pill = model.statusPill
-        check(pill.tone == .live && pill.since != nil && pill.label(at: pill.since!.addingTimeInterval(61)) == "In call · 1:01",
-              "a connected call counts its time")
+        let line = model.statusLine
+        check(line.tone == .live && line.since != nil &&
+              line.text(at: line.since!.addingTimeInterval(61)) == "In call for 1:01 · Guest connected",
+              "a connected call counts its time and says the guest is connected")
         var lease: UUID?
         model.requestConversationCapture(stop: {}) { lease = $0 }
         check(lease != nil && model.stage == .call(.page), "the camera in the call keeps the page on the stage")
         if let lease { model.releaseConversationCapture(lease) }
         model.closeConversation()
-        check(model.statusPill.text == "Off" && model.callConnectedSince == nil && model.callStage == nil &&
+        check(model.statusLine.text(at: Date()) == "Off · Built-in camera" && model.callConnectedSince == nil && model.callStage == nil &&
               model.stage == .off(webcam: "Built-in camera", name: "macbook"),
-              "closing the call returns the stage to the camera and the pill to Off")
+              "closing the call returns the stage to the camera and the status line to Off")
 
         model.startConversationInBrowser()
         var browserStage = false
@@ -436,8 +437,9 @@ func runConsoleTests(conversations: [String: Any], sharing examples: [String: An
         check(creates() == 1 && model.sharing.phase == .active && copied == [link] &&
               model.banner?.source == .sharing && model.banner?.text.hasPrefix("Link copied.") == true,
               "once the stream is live it creates the link and copies it")
-        check(model.statusPill.extras == ["0 viewers"] && model.statusPill.label(at: model.streamingSince!) == "Live · 0:00 · 0 viewers",
-              "the pill adds the link's viewer count")
+        check(model.statusLine.extras == ["0 watching"] && model.statusLine.text(at: model.streamingSince!) == "Live for 0:00 · 0 watching" &&
+              model.sharing.watchingLine == "0 watching",
+              "the status line and the stage's badge say how many watch the link")
         model.sharing.stopSharing()
         model.stop()
         model.createShareLink()

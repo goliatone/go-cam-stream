@@ -33,6 +33,9 @@ let smallestWindow = NSSize(width: 680, height: 476)
     start.map { model.clock().timeIntervalSince($0) }
 }
 
+/// The status line the window's subtitle shows.
+@MainActor func status(_ model: CameraModel) -> String { model.statusLine.text(at: model.clock()) }
+
 @MainActor func liveAndSharing(_ scene: SnapshotScene) async throws {
     try await scene.launch()
     try await scene.goLive(for: 12 * 60 + 41)
@@ -43,7 +46,8 @@ let smallestWindow = NSSize(width: 680, height: 476)
     model.capture.phase == .streaming && elapsed(model, since: model.streamingSince) == 761 &&
         model.capture.audioState == "live" && model.sharing.phase == .active &&
         model.sharing.share?.viewers == 2 && model.sharing.share?.viewerLimit == 3 &&
-        model.sharing.deadline.map { $0.timeIntervalSince(model.clock()) } == 47 * 60
+        model.sharing.deadline.map { $0.timeIntervalSince(model.clock()) } == 47 * 60 &&
+        status(model) == "Live for 12:41 · 2 watching"
 }
 
 let snapshotStates: [SnapshotState] = [
@@ -53,7 +57,7 @@ let snapshotStates: [SnapshotState] = [
         try await scene.goLive(for: 12 * 60 + 41)
     }, expect: { model in
         model.capture.phase == .streaming && elapsed(model, since: model.streamingSince) == 761 &&
-            model.capture.audioState == "live" && model.sharing.phase == .idle
+            model.capture.audioState == "live" && model.sharing.phase == .idle && status(model) == "Live for 12:41"
     }),
     SnapshotState(id: "02d-main-details-closed", size: mainWindow,
                   note: "The window has no details panel to close yet, so this draws as 02a.",
@@ -63,14 +67,14 @@ let snapshotStates: [SnapshotState] = [
         scene.permissions.audio = "not_determined"
         try await scene.launch()
     }, expect: { model in
-        if case .needsAccess = model.stage { return true }
+        if case .needsAccess = model.stage { return status(model) == "Setup needed" }
         return false
     }),
     SnapshotState(id: "03c-small-needs-attention", size: smallestWindow, prepare: { scene in
         try await scene.launch()
         try await scene.loseService()
     }, expect: { model in
-        if case .serviceDown = model.stage { return model.canRetryHelper }
+        if case .serviceDown = model.stage { return model.canRetryHelper && status(model) == "Needs attention" }
         return false
     }),
     SnapshotState(id: "03d-small-live-notice", size: smallestWindow, prepare: { scene in
@@ -79,7 +83,7 @@ let snapshotStates: [SnapshotState] = [
         try await scene.goLive(for: 3600 + 2 * 60 + 9)
     }, expect: { model in
         model.capture.phase == .streaming && elapsed(model, since: model.streamingSince) == 3729 &&
-            model.banner?.source == .call && model.banner?.problem == true
+            model.banner?.source == .call && model.banner?.problem == true && status(model) == "Live for 1:02:09"
     }),
     SnapshotState(id: "04-call", size: mainWindow,
                   note: "The call page is a web page that the harness doesn't load, so its area draws black.",
@@ -89,7 +93,7 @@ let snapshotStates: [SnapshotState] = [
     }, expect: { model in
         model.stage == .call(.page) && model.conversationActivity?.phase == .connected &&
             model.conversationActivity?.camera == true && model.conversationActivity?.microphone == true &&
-            elapsed(model, since: model.callConnectedSince) == 492
+            elapsed(model, since: model.callConnectedSince) == 492 && status(model) == "In call for 8:12 · Guest connected"
     }),
 ]
 
@@ -269,7 +273,7 @@ struct SnapshotRoot: View {
 
     // The window as main.swift builds it, except its size: the reference's.
     let content = NSHostingController(rootView: SnapshotRoot(model: scene.model, server: scene.server))
-    content.sceneBridgingOptions = [.toolbars]
+    content.sceneBridgingOptions = [.title, .toolbars]
     content.sizingOptions = []
     let window = OffscreenWindow(contentViewController: content)
     window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
@@ -289,6 +293,9 @@ struct SnapshotRoot: View {
         throw HarnessError("\(state.id): the window is \(window.frame.size), not \(state.size)")
     }
     guard state.expect(scene.model) else { throw HarnessError("\(state.id): the model isn't in this state") }
+    guard window.subtitle == status(scene.model) else {
+        throw HarnessError("\(state.id): the subtitle reads \"\(window.subtitle)\", not \"\(status(scene.model))\"")
+    }
     guard scene.permissions.requested.isEmpty, scene.model.webcamPreview.surface == nil,
           !scene.model.webcamPreview.ownsCapture else {
         throw HarnessError("\(state.id): the state asked for a permission or opened the webcam")

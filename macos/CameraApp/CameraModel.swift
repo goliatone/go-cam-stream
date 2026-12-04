@@ -66,7 +66,7 @@ final class CameraModel: ObservableObject {
     /// When the stream went live and when the call connected, for elapsed time.
     private(set) var streamingSince: Date?
     private(set) var callConnectedSince: Date?
-    /// The time those count from and the status pill reads. The snapshot
+    /// The time those count from and the status line reads. The snapshot
     /// harness fixes it, so a render always shows the same elapsed time.
     var clock: () -> Date = Date.init
     private var applyRequested = false

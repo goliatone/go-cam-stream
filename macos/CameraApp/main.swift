@@ -44,9 +44,10 @@ final class CameraApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSApp.mainMenu = menus.main
         NSApp.windowsMenu = menus.windowMenu
         NSApp.helpMenu = menus.helpMenu
-        // The SwiftUI toolbar (status pill, Settings) bridges into this window.
+        // The SwiftUI title, status line and toolbar (Settings) bridge into
+        // this window.
         let content = NSHostingController(rootView: CameraView(model: model, server: server))
-        content.sceneBridgingOptions = [.toolbars]
+        content.sceneBridgingOptions = [.title, .toolbars]
         content.sizingOptions = [.minSize]
         window = NSWindow(contentViewController: content)
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable]

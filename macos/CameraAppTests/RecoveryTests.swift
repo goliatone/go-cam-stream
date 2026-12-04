@@ -448,9 +448,11 @@ func runRecoveryTests(conversations: [String: Any], check: (Bool, String) -> Voi
         _ = model.quit()
     }
 
-    let idle = ActivitySummary(stream: "Camera stopped · Microphone off", share: nil, call: nil, icon: .idle, shared: false)
+    let idle = ActivitySummary(stream: "Camera stopped · Microphone off", share: nil, call: nil, icon: .idle, shared: false,
+                               status: StatusLine(state: "Off", tone: .neutral))
     let browser = ActivitySummary(stream: idle.stream, share: "Shared publicly · until 18:48 · 1 of 3 viewers",
-                                  call: "Call hosted in browser · Connected", icon: .call, shared: true)
+                                  call: "Call hosted in browser · Connected", icon: .call, shared: true,
+                                  status: StatusLine(state: "In call", tone: .live, since: Date(), extras: ["Guest connected", "1 watching"]))
     check(CameraView.announcement(from: idle, to: browser) == "Shared publicly · until 18:48 · 1 of 3 viewers. Call hosted in browser · Connected" &&
           CameraView.announcement(from: browser, to: idle) == "Share link ended. Call ended" &&
           CameraView.announcement(from: idle, to: idle) == nil,

@@ -14,14 +14,14 @@ The task installs locked frontend dependencies and uses the checkout's `.version
 Each run creates a fresh bundle under `dist/macos/camstream-camera-VERSION/build.XXXXXX/`.
 Open the `Camstream Camera.app` path printed at the end, or pass a fresh `.app`
 path to `./taskfile mac:build` to choose the destination.
-The window is a console: the camera stage with **Start Camera** under it, a
-status pill in the toolbar, and cards for the server stream, the share link and
-calls. One-time setup lives in **Settings** (⌘, or the gear in the toolbar), in
-six panes: **General**, **Camera**, **Network**, **Server**, **Sharing** and
-**Calls**. **General** holds app-wide choices: **Show the window when Camstream
-Camera opens** is on by default. Turned off, the app opens with only its menu-bar
-and Dock icons, and the window still opens for the welcome guide, a second
-launch, a Dock click and `camstream://` links.
+The window is a console: the camera stage with **Start Camera** under it, the
+status line under the window's title, and cards for the server stream, the
+share link and calls. One-time setup lives in **Settings** (⌘, or the gear in
+the toolbar), in six panes: **General**, **Camera**, **Network**, **Server**,
+**Sharing** and **Calls**. **General** holds app-wide choices: **Show the
+window when Camstream Camera opens** is on by default. Turned off, the app
+opens with only its menu-bar and Dock icons, and the window still opens for the
+welcome guide, a second launch, a Dock click and `camstream://` links.
 
 On first launch, while no settings are saved, a welcome guide takes three steps:
 **Allow Camera**, then the webcam and camera name (prefilled), then the optional
@@ -63,16 +63,19 @@ problems first, and × dismisses it. If the helper stops, the app offers only
 **Quit Camstream Camera**; reopen it to continue. The window narrows to 640 ×
 520 pt. Below 860 pt the cards stack under the stage.
 
-The menu-bar icon, its popover and menu, its tooltip and the toolbar status pill
-share one status summary: the camera stream, any share link (public or tailnet,
-end time and viewers) and any open call (role, phase and local camera/mic when
-known). The pill adds elapsed time while live or in a call, for example
-**Live · 12:04 · 2 viewers** or **In call · 04:12**, and its tooltip lists each
-activity. The icon is outlined while stopped, filled while live, crossed out
-after a stream error and a phone during a call; an active share link adds a link
-badge.
+The menu-bar icon, its popover and menu, its tooltip and the window's status
+line share one status summary: the camera stream, any share link (public or
+tailnet, end time and viewers) and any open call (role, phase and local
+camera/mic when known). The status line is the window's subtitle and says the
+state in a few words, with the time while live or in a call, for example
+**Live for 12:04 · 2 watching** or **In call for 4:12 · Guest connected**.
+While live, the picture carries a **LIVE** badge with the same time, whose
+help tag says what closing the window keeps running; while a link is shared, a
+second badge says how many are watching. The icon is outlined while stopped,
+filled while live, crossed out after a stream error and a phone during a call;
+an active share link adds a link badge.
 
-Click the icon for a popover with the status pill, the same activity lines, a
+Click the icon for a popover with the status line, the same activity lines, a
 16:9 preview while the camera is live (**Preview starting…** until the first
 frame), any banner message with its first fix, the **Browser Tab Closed** prompt
 after a call hosted in the browser ends, and the window's main action: **Start
@@ -440,7 +443,7 @@ settings never starts capture; only **Start Camera and Create Link** does, as it
 label says. Sharing is video only, with one fixed quality profile and no
 microphone, PIN or approval controls. While a link is active the menu-bar menu
 shows its end time and viewer count with **Copy Share Link** and **Stop Sharing**,
-and the toolbar status pill adds the viewer count.
+and the window's status line and the picture's badge say how many watch it.
 
 The sharing checks in the camera-free suite replay `data/api/sharing_examples.json`
 and `macos/fixtures/sharing-ingress-modes.json` through in-memory fixtures and

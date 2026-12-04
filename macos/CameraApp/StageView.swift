@@ -33,7 +33,7 @@ struct StageView: View {
     }
 
     /// Failures are announced, as the recovery cards were; other states show
-    /// in the status pill, which VoiceOver reads on change.
+    /// in the status line, and `CameraView` announces each change.
     private static func announced(_ state: StageState) -> Feedback? {
         switch state {
         case .serviceDown(let feedback), .problem(let feedback): return feedback
@@ -118,7 +118,7 @@ struct StageView: View {
     }
 
     private var live: some View {
-        ZStack(alignment: .topLeading) {
+        ZStack(alignment: .top) {
             Group {
                 if let image = preview.image {
                     Image(decorative: image, scale: 1).resizable().scaledToFit()
@@ -128,17 +128,38 @@ struct StageView: View {
                             title: previewTitle, detail: previewDetail)
                 }
             }
-            // Fills the stage, so the badges sit in its corner rather than the message's.
+            // Fills the stage, so the badges sit in its corners rather than the message's.
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            HStack(spacing: 6) {
-                badge("Live", symbol: "circle.fill", tint: .green)
-                if model.capture.audioEnabled {
-                    badge(model.capture.audioState == "live" ? "Mic" : "Mic starting…", symbol: "mic.fill", tint: .white)
+            HStack(alignment: .top) {
+                liveBadge
+                Spacer(minLength: 8)
+                if let watching = model.sharing.watchingLine {
+                    badge(watching, symbol: "eye")
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(watching)
+                        .accessibilityIdentifier("watching-badge")
                 }
             }
             .padding(12)
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(previewStatus)
+        }
+    }
+
+    /// LIVE and the time live, counted on the model's clock like the status line.
+    private var liveBadge: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
+            let time = model.streamingSince.map { StatusLine.elapsed(model.clock().timeIntervalSince($0)) }
+            HStack(spacing: 5) {
+                Circle().fill(Color.green).frame(width: 7, height: 7)
+                Text("LIVE").fontWeight(.bold)
+                if let time { Text(time).monospacedDigit() }
+            }
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 8).padding(.vertical, 4)
+            .background(Capsule().fill(Color.black.opacity(0.55)))
+            .help("Closing this window keeps the server stream and share link running. Stop Camera or Quit ends them.")
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(time.map { "Live for " + $0 } ?? "Live")
             .accessibilityIdentifier("preview-status")
         }
     }
@@ -157,19 +178,11 @@ struct StageView: View {
         default: return nil
         }
     }
-    private var previewStatus: String {
-        let mic = model.capture.audioEnabled ? (model.capture.audioState == "live" ? ", microphone live" : ", microphone starting") : ""
-        switch preview.phase {
-        case .live: return "Live" + mic
-        default: return "Live, " + previewTitle.lowercased() + mic
-        }
-    }
-
-    private func badge(_ text: String, symbol: String, tint: Color) -> some View {
+    private func badge(_ text: String, symbol: String) -> some View {
         Label {
             Text(text)
         } icon: {
-            Image(systemName: symbol).foregroundStyle(tint).imageScale(.small)
+            Image(systemName: symbol).imageScale(.small)
         }
         .font(.caption.weight(.semibold))
         .foregroundStyle(.white)

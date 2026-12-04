@@ -62,19 +62,23 @@ enum CallStage: Equatable {
     case ending
 }
 
-/// The toolbar's one status: state, elapsed time and any share link.
-struct StatusPill: Equatable {
+/// The status line: the window's subtitle, and the menu bar popover's status.
+/// A state, how long it has lasted, and what goes with it, for example
+/// "Live for 12:41 · 2 watching".
+struct StatusLine: Equatable {
     enum Tone: Equatable { case neutral, live, attention }
-    let text: String
+    /// For example "Live", "Off" or "Setup needed".
+    let state: String
     let tone: Tone
-    /// Elapsed time counts from here, for a live stream or a connected call.
+    /// A live stream or a connected call counts from here.
     var since: Date?
-    /// Further activity, for example "In call" or "2 viewers".
+    /// What goes with the state, for example "FaceTime HD Camera",
+    /// "Guest connected" or "2 watching".
     var extras: [String] = []
 
-    func label(at now: Date) -> String {
-        var first = text
-        if let since { first += " · " + Self.elapsed(now.timeIntervalSince(since)) }
+    func text(at now: Date) -> String {
+        var first = state
+        if let since { first += " for " + Self.elapsed(now.timeIntervalSince(since)) }
         return ([first] + extras).joined(separator: " · ")
     }
 
@@ -153,38 +157,40 @@ extension CameraModel {
         }
     }
 
-    var statusPill: StatusPill {
+    var statusLine: StatusLine {
         guard ready else {
-            return helperFailure != nil ? StatusPill(text: "Needs attention", tone: .attention) : StatusPill(text: "Starting…", tone: .neutral)
+            return helperFailure != nil ? StatusLine(state: "Needs attention", tone: .attention) : StatusLine(state: "Starting…", tone: .neutral)
         }
-        var extras: [String] = []
         let call = conversationActivity
-        var pill: StatusPill
+        var line: StatusLine
         switch capture.phase {
         case .streaming:
-            pill = StatusPill(text: "Live", tone: .live, since: streamingSince)
-            if call != nil { extras.append("In call") }
-        case .starting: pill = StatusPill(text: "Starting…", tone: .neutral)
-        case .stopping: pill = StatusPill(text: "Stopping…", tone: .neutral)
-        case .error: pill = StatusPill(text: "Needs attention", tone: .attention)
+            line = StatusLine(state: "Live", tone: .live, since: streamingSince)
+            if call != nil { line.extras.append("In call") }
+        case .starting: line = StatusLine(state: "Starting…", tone: .neutral)
+        case .stopping: line = StatusLine(state: "Stopping…", tone: .neutral)
+        case .error: line = StatusLine(state: "Needs attention", tone: .attention)
         case .stopped:
-            if let call { pill = Self.callPill(call, since: callConnectedSince) }
-            else if permission != "authorized" { pill = StatusPill(text: "Setup needed", tone: .attention) }
-            else { pill = StatusPill(text: "Off", tone: .neutral) }
+            if let call { line = Self.callStatus(call, since: callConnectedSince) }
+            else if permission != "authorized" { line = StatusLine(state: "Setup needed", tone: .attention) }
+            else if case .off(let webcam, _) = stage { line = StatusLine(state: "Off", tone: .neutral, extras: [webcam]) }
+            else { line = StatusLine(state: "Off", tone: .neutral) }
         }
-        if let share = sharing.pillText { extras.append(share) }
-        pill.extras = extras
-        return pill
+        if let watching = sharing.watchingLine { line.extras.append(watching) }
+        else if sharing.showsHeaderStatus { line.extras.append("Sharing") }
+        return line
     }
 
-    private static func callPill(_ call: ConversationActivity, since: Date?) -> StatusPill {
+    private static func callStatus(_ call: ConversationActivity, since: Date?) -> StatusLine {
         switch call.phase {
-        case .connected: return StatusPill(text: "In call", tone: .live, since: since)
-        case .waiting: return StatusPill(text: call.role == .host ? "Waiting for guest" : "Waiting for host", tone: .neutral)
-        case .connecting: return StatusPill(text: "Joining call…", tone: .neutral)
-        case .reconnecting: return StatusPill(text: "Reconnecting call…", tone: .attention)
-        case .prejoin: return StatusPill(text: "Call open", tone: .neutral)
-        case .unknown: return StatusPill(text: "In call", tone: .neutral)
+        case .connected:
+            return StatusLine(state: "In call", tone: .live, since: since,
+                              extras: [call.role == .host ? "Guest connected" : "Host connected"])
+        case .waiting: return StatusLine(state: call.role == .host ? "Waiting for guest" : "Waiting for host", tone: .neutral)
+        case .connecting: return StatusLine(state: "Joining call…", tone: .neutral)
+        case .reconnecting: return StatusLine(state: "Reconnecting call…", tone: .attention)
+        case .prejoin: return StatusLine(state: "Call open", tone: .neutral)
+        case .unknown: return StatusLine(state: "In call", tone: .neutral)
         }
     }
 
@@ -235,10 +241,10 @@ extension CameraModel {
 }
 
 extension SharingModel {
-    /// The share link's part of the status pill, while a link exists.
-    var pillText: String? {
-        guard showsHeaderStatus else { return nil }
-        guard let share, phase == .active || phase == .degraded else { return "Sharing" }
-        return share.viewers == 1 ? "1 viewer" : "\(share.viewers) viewers"
+    /// Who watches the active link, for the status line and the stage's
+    /// badge: "2 watching". Nil while no link is active.
+    var watchingLine: String? {
+        guard showsHeaderStatus, let share, phase == .active || phase == .degraded else { return nil }
+        return "\(share.viewers) watching"
     }
 }
