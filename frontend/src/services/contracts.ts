@@ -12,7 +12,7 @@ export type ErrorCode =
   | "server_unavailable" | "access_denied" | "csrf_invalid" | "canceled" | "deadline_exceeded" | "internal";
 export interface MediaCapabilities { video: boolean; audio: boolean }
 export interface StreamSummary { can_capture_clips?: boolean | undefined; can_replay_clips?: boolean | undefined; can_reconnect?: boolean | undefined; recovery_required?: boolean | undefined; id: StreamID; name: string; capabilities: MediaCapabilities }
-export interface CameraSummary { can_update_credentials?: boolean | undefined; can_remove?: boolean | undefined; can_move?: boolean | undefined; can_configure_movement?: boolean | undefined; id: CameraID; name: string; availability: State; streams: readonly StreamSummary[] }
+export interface CameraSummary { can_update_credentials?: boolean | undefined; can_remove?: boolean | undefined; can_move?: boolean | undefined; can_configure_movement?: boolean | undefined; can_replay_device_recordings?: boolean | undefined; id: CameraID; name: string; availability: State; streams: readonly StreamSummary[] }
 export type MoveDirection = "up" | "down" | "left" | "right";
 export interface CameraList { revision?: CatalogRevision | undefined; cameras: readonly CameraSummary[] }
 export type CameraDetail = CameraSummary;
@@ -209,6 +209,10 @@ export interface Clip {
   started_at: string; expires_at: string; bytes: number;
 }
 export interface ClipList { clips: readonly Clip[] }
+export interface DeviceRecording {
+  id: string; origin: "camera"; camera_id: CameraID; started_at: string; ended_at: string;
+}
+export interface DeviceRecordingList { recordings: readonly DeviceRecording[]; next_offset?: number }
 export interface ClipCapture {
   id: string; camera_id: CameraID; stream_id: StreamID;
   state: "recording" | "stopping" | "saved" | "failed";

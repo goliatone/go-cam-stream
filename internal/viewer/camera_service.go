@@ -18,6 +18,7 @@ import (
 type CameraService struct {
 	core                 *cs.Service
 	clips                *ClipService
+	deviceRecordings     *DeviceRecordingService
 	timeout              time.Duration
 	catalogState         atomic.Pointer[catalogSnapshot]
 	publication          sync.Mutex

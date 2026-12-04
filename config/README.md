@@ -243,3 +243,39 @@ footage. Restore it with the same installation ID, UID, GID and private modes
 while the service is stopped. On startup Camstream verifies the index and
 removes incomplete or uncommitted media that it owns. If clip storage cannot
 open, live playback stays available and capture requests report a storage error.
+
+## Tapo camera recordings
+
+Camera archives are off by default. The verified Tapo adapter supports C260
+hardware 1.0 with firmware `1.2.3 Build 260805 Rel.20715n` and initialized
+microSD storage. Enable Third-Party Compatibility in the owner's Tapo app
+for the local vendor session. The host uses the owner password only on the
+configured LAN camera. Keep that password in a service environment secret.
+
+Configure the absolute path to a Python 3.11+ environment containing
+`pytapo==3.4.43` and to an FFmpeg build with `libx264`. Install FFprobe beside
+FFmpeg. `identity` is the lowercase SHA-256 hex digest of the camera's
+lowercase MAC address without separators. Obtain the MAC address from device
+info in the Tapo app. The `camera_id`, `physical_id`, private IPv4 address and
+`stream_id` must describe the same configured source, including for a managed
+camera. Reserve the address on the LAN to keep the binding stable.
+
+```yaml
+device_recordings:
+  python: /opt/camstream/tapo-venv/bin/python
+  ffmpeg: /usr/bin/ffmpeg
+  tapo:
+    - camera_id: room1
+      physical_id: rtsp-room-001
+      stream_id: default
+      address: 192.168.1.42
+      identity: '<64-character SHA-256 digest>'
+      owner_password_ref: env://TAPO_C260_OWNER_PASSWORD
+      replay: [viewer@example.test]
+```
+
+The adapter reads the archive index and exports recordings in segments of up
+to 60 seconds. Camstream transcodes supported video to H.264 MP4 for browser
+replay. Media is temporary and independent of the Camstream clip library.
+List and replay require the explicit archive grant and view access to the
+bound stream. These operations use the camera's read-only LAN interface.

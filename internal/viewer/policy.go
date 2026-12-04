@@ -104,6 +104,9 @@ func (s *CameraService) summary(ctx context.Context, id cs.CameraID) (api.Camera
 		return api.CameraSummary{}, false
 	}
 	summary := api.CameraSummary{ID: id, Name: camera.Camera.Name, Streams: []api.StreamSummary{}, CanUpdateCredentials: s.canUpdateCredentials(ctx, id)}
+	if s.deviceRecordings != nil {
+		summary.CanReplayDeviceRecordings = s.deviceRecordings.bindings[id].allowed(s.snapshot(ctx), principal(ctx))
+	}
 	for _, stream := range camera.Streams {
 		if s.allowed(ctx, id, stream.ID, view) {
 			entry := streamSummary(stream)

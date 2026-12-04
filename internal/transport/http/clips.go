@@ -53,28 +53,7 @@ func (h Routes) registerClips(r admin.AdminRouter) {
 			return replyError(c, cs.NewError(cs.CodeInternal, nil))
 		}
 		err := service.Play(c.Context(), camera(c), c.Param("clip_id"), func(ctx context.Context, info api.Clip, content io.ReadSeeker) error {
-			req, response := hc.Request().WithContext(ctx), hc.Response()
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			// Bound multipart amplification and let the standard library serve
-			// ordinary byte ranges and HEAD from the same authenticated path.
-			ranges := req.Header.Values("Range")
-			if len(ranges) > 1 || len(ranges) == 1 && strings.Contains(ranges[0], ",") {
-				return cs.NewError(cs.CodeInvalidArgument, nil)
-			}
-			response.Header().Set("Content-Type", "video/mp4")
-			response.Header().Set("Cache-Control", "private, no-store")
-			controller := http.NewResponseController(response)
-			defer controller.SetWriteDeadline(time.Time{}) //nolint:errcheck // The response is complete and legacy writers may not support deadlines.
-			writer := &clipResponse{ResponseWriter: response, ctx: ctx, controller: controller}
-			http.ServeContent(writer, req, "clip.mp4", info.StartedAt, content)
-			if writer.interrupted || ctx.Err() != nil {
-				// ServeContent may have declared a length. Abort this HTTP
-				// response rather than flushing a buffered unauthorized tail.
-				panic(http.ErrAbortHandler)
-			}
-			return nil
+			return servePrivateMP4(hc, ctx, info.StartedAt, content)
 		})
 		if err != nil {
 			return managementResult(c, nil, err)
@@ -83,6 +62,31 @@ func (h Routes) registerClips(r admin.AdminRouter) {
 	}
 	r.Get(clips+"/:clip_id/media", media)
 	r.Head(clips+"/:clip_id/media", media)
+}
+
+func servePrivateMP4(hc router.HTTPContext, ctx context.Context, started time.Time, content io.ReadSeeker) error {
+	req, response := hc.Request().WithContext(ctx), hc.Response()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	// Bound multipart amplification and serve HEAD and ordinary byte ranges
+	// through the same authenticated route.
+	ranges := req.Header.Values("Range")
+	if len(ranges) > 1 || len(ranges) == 1 && strings.Contains(ranges[0], ",") {
+		return cs.NewError(cs.CodeInvalidArgument, nil)
+	}
+	response.Header().Set("Content-Type", "video/mp4")
+	response.Header().Set("Cache-Control", "private, no-store")
+	controller := http.NewResponseController(response)
+	defer controller.SetWriteDeadline(time.Time{}) //nolint:errcheck // The response is complete and legacy writers may not support deadlines.
+	writer := &clipResponse{ResponseWriter: response, ctx: ctx, controller: controller}
+	http.ServeContent(writer, req, "recording.mp4", started, content)
+	if writer.interrupted || ctx.Err() != nil {
+		// ServeContent may have declared a length. Abort an interrupted response
+		// to avoid flushing buffered media after authorization ends.
+		panic(http.ErrAbortHandler)
+	}
+	return nil
 }
 
 type clipResponse struct {

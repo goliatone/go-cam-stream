@@ -35,17 +35,20 @@ func (s *CameraService) trackDeviceWork(parent context.Context, key, alternate c
 // The callback returns after its resources are closed or marks cleanup uncertain.
 func (s *CameraService) runDeviceWork(ctx context.Context, ref api.StreamRef, action config.CameraAction, run func(context.Context) error) error {
 	login := principal(ctx)
-	s.mu.Lock()
-	state := s.catalogState.Load()
-	key := state.deviceKeys[ref.CameraID]
-	allowed := func(state *catalogSnapshot) bool {
-		if key == "" || state.deviceKeys[ref.CameraID] != key {
-			return false
-		}
+	return s.runAuthorizedDeviceWork(ctx, ref.CameraID, func(state *catalogSnapshot) bool {
 		if action == config.ActionReplayMedia || action == config.ActionCaptureClips {
 			return s.clipAllowed(state, login, ref, action)
 		}
 		return state.access[login][scope{ref.CameraID, ref.StreamID}].view && state.cameras[ref.CameraID].Actions.Allows(action, login)
+	}, run)
+}
+
+func (s *CameraService) runAuthorizedDeviceWork(ctx context.Context, camera cs.CameraID, authorize func(*catalogSnapshot) bool, run func(context.Context) error) error {
+	s.mu.Lock()
+	state := s.catalogState.Load()
+	key := state.deviceKeys[camera]
+	allowed := func(state *catalogSnapshot) bool {
+		return key != "" && state.deviceKeys[camera] == key && authorize(state)
 	}
 	if !allowed(state) || s.privacyBlocked[key] {
 		s.mu.Unlock()

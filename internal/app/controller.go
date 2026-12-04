@@ -20,6 +20,7 @@ import (
 	httptransport "github.com/goliatone/go-cam-stream/internal/transport/http"
 	"github.com/goliatone/go-cam-stream/internal/viewer"
 	"github.com/goliatone/go-cam-stream/internal/viewer/onvif"
+	"github.com/goliatone/go-cam-stream/internal/viewer/tapoarchive"
 	cs "github.com/goliatone/go-cam-stream/pkg/camstream"
 	"github.com/goliatone/go-cam-stream/pkg/camstream/backends/go2rtc"
 	rtspencoder "github.com/goliatone/go-cam-stream/pkg/camstream/backends/go2rtc/rtsp"
@@ -31,12 +32,13 @@ import (
 // VerifyClean must prove the exclusively owned deployment boundary has no old
 // workers before the host retires its private files. The host owns all mutations.
 type Dependencies struct {
-	Backend     cs.Backend
-	Runtime     cs.Runtime
-	Providers   []config.Provider
-	VerifyClean func(context.Context) error
-	Logger      admin.Logger
-	Secrets     *viewer.ManagedSecrets
+	Backend          cs.Backend
+	Runtime          cs.Runtime
+	Providers        []config.Provider
+	VerifyClean      func(context.Context) error
+	Logger           admin.Logger
+	Secrets          *viewer.ManagedSecrets
+	DeviceRecordings []viewer.DeviceRecordingBinding
 }
 type Controller struct {
 	cfg                config.Config
@@ -108,6 +110,16 @@ func newController(cfg config.Config, deps Dependencies, prepare startupCatalogP
 		c.bus.Close()
 		return nil, err
 	}
+	bindings, err := tapoarchive.Bindings(cfg.DeviceRecordings, deps.Secrets)
+	if err != nil {
+		c.bus.Close()
+		return nil, safe(err)
+	}
+	recordings, err := service.RegisterDeviceRecordings(append(bindings, deps.DeviceRecordings...))
+	if err != nil {
+		c.bus.Close()
+		return nil, safe(err)
+	}
 	c.commands, err = viewer.Register(c.bus, service)
 	if err != nil {
 		c.bus.Close()
@@ -125,7 +137,7 @@ func newController(cfg config.Config, deps Dependencies, prepare startupCatalogP
 	service.RegisterMovementAdapters(map[string]viewer.CameraMover{
 		config.MovementONVIF: onvif.New(c.secrets),
 	})
-	handler, err := httptransport.New(context.Background(), cfg, service, c.bus, c.ready.Load, deps.Logger, httptransport.ManagementRoutes{Service: c.management, Recovery: c.recovery, Clips: c.clips})
+	handler, err := httptransport.New(context.Background(), cfg, service, c.bus, c.ready.Load, deps.Logger, httptransport.ManagementRoutes{Service: c.management, Recovery: c.recovery, Clips: c.clips, DeviceRecordings: recordings})
 	if err != nil {
 		closeErr := errors.Join(c.commands.Close(), c.managementCommands.Close())
 		c.bus.Close()

@@ -35,14 +35,15 @@ type StreamSummary struct {
 }
 
 type CameraSummary struct {
-	ID                   camstream.CameraID `json:"id"`
-	Name                 string             `json:"name"`
-	Availability         camstream.State    `json:"availability"`
-	Streams              []StreamSummary    `json:"streams"`
-	CanRemove            bool               `json:"can_remove,omitempty"`
-	CanUpdateCredentials bool               `json:"can_update_credentials,omitempty"`
-	CanMove              bool               `json:"can_move,omitempty"`
-	CanConfigureMovement bool               `json:"can_configure_movement,omitempty"`
+	ID                        camstream.CameraID `json:"id"`
+	Name                      string             `json:"name"`
+	Availability              camstream.State    `json:"availability"`
+	Streams                   []StreamSummary    `json:"streams"`
+	CanRemove                 bool               `json:"can_remove,omitempty"`
+	CanUpdateCredentials      bool               `json:"can_update_credentials,omitempty"`
+	CanMove                   bool               `json:"can_move,omitempty"`
+	CanConfigureMovement      bool               `json:"can_configure_movement,omitempty"`
+	CanReplayDeviceRecordings bool               `json:"can_replay_device_recordings,omitempty"`
 }
 
 type MoveDirection string

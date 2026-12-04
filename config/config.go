@@ -22,6 +22,7 @@ import (
 type Config struct {
 	ClipsEnabled     bool             `koanf:"clips_enabled"`
 	ClipAccess       []ClipAccess     `koanf:"clip_access"`
+	DeviceRecordings DeviceRecordings `koanf:"device_recordings"`
 	Management       Management       `koanf:"management"`
 	CameraMovement   []CameraMovement `koanf:"camera_movement"`
 	InstallationID   string           `koanf:"installation_id"`
@@ -119,6 +120,9 @@ func ValidLogin(value string) bool {
 }
 
 func (c Config) Validate() error {
+	if err := c.DeviceRecordings.validate(); err != nil {
+		return err
+	}
 	if _, err := ClipGrantMap(c.ClipAccess); err != nil {
 		return err
 	}

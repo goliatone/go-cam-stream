@@ -17,9 +17,10 @@ import (
 )
 
 type ManagementRoutes struct {
-	Clips    *viewer.ClipService
-	Service  viewer.CameraManagement
-	Recovery viewer.CameraRecovery
+	DeviceRecordings *viewer.DeviceRecordingService
+	Clips            *viewer.ClipService
+	Service          viewer.CameraManagement
+	Recovery         viewer.CameraRecovery
 }
 
 func managementResult(c router.Context, value any, err error) error {

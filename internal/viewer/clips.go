@@ -410,7 +410,7 @@ func (s *ClipService) Play(ctx context.Context, camera cs.CameraID, id string, d
 			return err
 		}
 		defer file.Close() //nolint:errcheck // Closing a read-only file cannot affect a completed delivery.
-		return deliver(ctx, clip.Clip, &clipReader{ctx: ctx, file: file, allowed: recheck})
+		return deliver(ctx, clip.Clip, &replayReader{ctx: ctx, file: file, allowed: recheck})
 	})
 }
 
@@ -448,13 +448,13 @@ func (s *ClipService) openReplay(clip storedClip) (*os.File, error) {
 	return s.store.open(clip)
 }
 
-type clipReader struct {
+type replayReader struct {
 	ctx     context.Context
-	file    *os.File
+	file    io.ReadSeeker
 	allowed func() bool
 }
 
-func (r *clipReader) Read(p []byte) (int, error) {
+func (r *replayReader) Read(p []byte) (int, error) {
 	if err := r.ctx.Err(); err != nil {
 		return 0, err
 	}
@@ -463,7 +463,7 @@ func (r *clipReader) Read(p []byte) (int, error) {
 	}
 	return r.file.Read(p[:min(len(p), 32<<10)])
 }
-func (r *clipReader) Seek(offset int64, whence int) (int64, error) {
+func (r *replayReader) Seek(offset int64, whence int) (int64, error) {
 	return r.file.Seek(offset, whence)
 }
 

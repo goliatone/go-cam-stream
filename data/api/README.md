@@ -60,6 +60,27 @@ privacy activation, removal or revocation. An active or interrupted capture
 never appears in the list. A clip can outlive the live viewer and the process
 only once its file and index are committed.
 
+### Camera-stored recordings
+
+The host can register a verified camera archive. `can_replay_device_recordings`
+is present on the camera for a caller with an independent archive grant and
+view access to its bound stream.
+
+| Method and path under `/api/cameras/:camera_id` | Result |
+| --- | --- |
+| GET `/device-recordings?from=…&to=…&offset=…` | `DeviceRecordingList` with up to 50 entries, newest first |
+| GET or HEAD `/device-recordings/:recording_id/media` | Authenticated `video/mp4`, with single byte ranges |
+
+`from` and `to` are RFC3339 timestamps. The interval includes its start, ends
+before `to` and is limited to 24 hours. The list filters by recording start
+time. Omit `offset` on the first page and preserve the interval when following
+`next_offset`. Each entry has `origin: "camera"`, an opaque `id`, `camera_id`,
+`started_at` and `ended_at`. IDs have a ten-minute lifetime and can expire
+earlier under catalog traffic. Relist to refresh an expired ID. Missing device
+storage can return `storage_unavailable`. Media and list responses are private
+and uncacheable. Media access is checked on each request and is canceled on
+device removal or access revocation.
+
 Reconnect targets the canonical source selected by the route and reports all affected aliases. No redundant camera/stream IDs are accepted in its body. Diagnose without `stream_id` covers the authorized camera's configured streams and returns capabilities plus sanitized source/backend/media checks. Checks distinguish passed, failed and unknown; dispatch success does not establish a passing diagnosis. Operator requests map to `camera.diagnose.v1` and `camera.reconnect.v1` service-backed commands in T06; no handlers are implemented in T02. Read requests use focused services. The CLI uses these exact payloads through Serve and has no direct-backend fallback.
 
 A camera's `availability` summarizes the profiles the principal may view, from the service's latest background observations: `playing` when any plays, then `failed` (including a latched source fault), `offline`, `reconnecting` or `connecting` when any is; `idle` when all are idle; otherwise `unknown`, including an observation too old to trust. Listing performs no backend I/O and does not wait for a busy source. `idle` means no session or upstream, not that the camera can play.

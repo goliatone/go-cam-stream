@@ -47,6 +47,7 @@ func New(ctx context.Context, cfg config.Config, service *viewer.CameraService, 
 	h.register(r)
 	h.registerManagement(r)
 	h.registerClips(r)
+	h.registerDeviceRecordings(r)
 	// Core go-admin starts a legacy process-global registry whenever its bus is
 	// enabled during Initialize. Keep it disabled through bootstrap; our committed
 	// owner runtimes are independent and enabled only after route registration.

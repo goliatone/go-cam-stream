@@ -122,3 +122,4 @@ secrets.env
 *.p12
 *.pfx
 *.keychain-db
+ops/creds/cams/*
