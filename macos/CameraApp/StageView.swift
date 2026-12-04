@@ -4,7 +4,8 @@ import SwiftUI
 /// Start or Stop Camera is the window's one prominent button. A problem that
 /// stops the camera draws on the stage with its fix, and a notice floats over
 /// the top of the picture. A call takes the stage while it opens, runs or
-/// ends, with its own controls under it in place of the control bar.
+/// ends: the call page alone, with its own controls and no control bar, or
+/// where the call is with its actions while the bar waits, dimmed.
 /// `CameraView` announces problems and notices as they appear.
 struct StageView: View {
     @ObservedObject var model: CameraModel
@@ -13,10 +14,14 @@ struct StageView: View {
     var body: some View {
         let state = model.stage
         let notice = model.banner
+        let page = state == .call(.page) ? model.conversationSurface : nil
         VStack(spacing: 12) {
-            screen(state, notice: notice != nil)
+            // Above the call page rather than over it, so the page's own
+            // controls stay in reach.
+            if page != nil, let notice { NoticeView(notice: notice, model: model, onPicture: false) }
+            screen(state, page: page, notice: notice != nil)
                 .overlay(alignment: .top) {
-                    if let notice { NoticeView(notice: notice, model: model).padding(10) }
+                    if page == nil, let notice { NoticeView(notice: notice, model: model).padding(10) }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .accessibilityElement(children: .contain)
@@ -25,11 +30,8 @@ struct StageView: View {
                 .frame(maxWidth: .infinity)
                 // The stage takes the column's height first; the controls keep theirs.
                 .layoutPriority(1)
-            if case .call(let call) = state {
-                HStack(alignment: .center, spacing: 10) { callControls(call) }.controlSize(.large)
-            } else {
-                ControlBar(model: model, sharing: model.sharing)
-            }
+            // The call page has its own controls.
+            if page == nil { ControlBar(model: model, sharing: model.sharing) }
         }
     }
 
@@ -38,9 +40,11 @@ struct StageView: View {
         return false
     }
 
-    @ViewBuilder private func screen(_ state: StageState, notice: Bool) -> some View {
-        if case .call(.page) = state, let surface = model.conversationSurface {
-            callPage(surface)
+    /// The call page in the stage's height, or the camera and a call that
+    /// isn't on its page at 16:9.
+    @ViewBuilder private func screen(_ state: StageState, page: ConversationMediaSurface?, notice: Bool) -> some View {
+        if let page {
+            callPage(page)
         } else {
             ZStack {
                 Color.black
@@ -96,19 +100,38 @@ struct StageView: View {
         }
     }
 
+    /// Where the call is, with its actions, as a problem shows its fix. Join
+    /// Here leads while the call waits to be joined, and End Call while it
+    /// runs in the browser.
     @ViewBuilder private func callOverlay(_ call: CallStage) -> some View {
         switch call {
         case .opening(let text):
-            message(progress: true, title: text, id: "call-progress")
+            message(progress: true, title: text, id: "call-progress") {
+                Button("Cancel", action: model.endCall).controlSize(.large).accessibilityIdentifier("call-cancel")
+            }
         case .page:
             // The page replaces this as soon as its view exists.
             message(progress: true, title: "Opening the call…")
         case .ready(let host):
             message(symbol: "phone", title: host ? "Your call is ready" : "The call didn’t open here",
-                    detail: host ? "Join it here, or host it from your browser." : "Join again to open it here.")
+                    detail: host ? "Join it here, or host it from your browser." : "Join again to open it here.") {
+                HStack(spacing: 10) {
+                    Button("Join Here", action: model.joinConversationHere).buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("call-join-here")
+                    if host {
+                        Button("Open in Browser", action: model.hostConversationInBrowser)
+                            .help("Opens the host controls in your default browser, which then uses your camera and mic.")
+                            .accessibilityIdentifier("call-open-browser")
+                    }
+                    endButton
+                }
+                .controlSize(.large)
+            }
         case .browser(let status):
             message(symbol: "safari", title: status,
-                    detail: "The host controls are open in your browser. Turn on your camera and mic there.", id: "browser-room")
+                    detail: "The host controls are open in your browser. Turn on your camera and mic there.", id: "browser-room") {
+                endButton.buttonStyle(.borderedProminent).tint(.red).controlSize(.large)
+            }
         case .ending:
             message(progress: true, title: "Ending the call…")
         }
@@ -224,66 +247,43 @@ struct StageView: View {
         .padding(24)
     }
 
-    // MARK: A call's controls under the stage
-
-    /// End Call is the call's one prominent action; a call that isn't open
-    /// yet offers Join Here first.
-    @ViewBuilder private func callControls(_ call: CallStage) -> some View {
-        switch call {
-        case .opening:
-            Button("Cancel", action: model.endCall)
-        case .page, .browser:
-            endButton.buttonStyle(.borderedProminent).tint(.red)
-        case .ready(let host):
-            Button("Join Here", action: model.joinConversationHere).buttonStyle(.borderedProminent)
-            if host {
-                Button("Open in Browser", action: model.hostConversationInBrowser)
-                    .help("Opens the host controls in your default browser, which then uses your camera and mic.")
-            }
-            endButton
-        case .ending:
-            endButton.disabled(true)
-        }
-        // A stream that was already running keeps the camera from the call.
-        if model.capture.active, call != .ending {
-            Label("Your camera is streaming to your server. Stop Camera to use it in this call.", systemImage: "info.circle")
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("call-camera-busy")
-            Button("Stop Camera", action: model.stop).disabled(!model.canStop)
-        }
-    }
-
+    /// End Call for the host, Leave Call for a guest.
     private var endButton: some View {
         let guest = model.conversationActivity?.role == .guest
         return Button(guest ? "Leave Call" : "End Call", action: model.endCall)
             .help(guest ? "Leave the call. The host stays in it." : "End the call for everyone in it.")
+            .accessibilityIdentifier("call-end")
     }
 }
 
-/// A result, or a problem that leaves the stream running, over the top of
-/// the picture: its symbol, its name in bold and its cause, at most two
-/// actions and a close button, on a dark translucent fill.
+/// A result, or a problem that leaves the stream running: its symbol, its
+/// name in bold and its cause, at most two actions and a close button. Over
+/// the picture it sits on a dark translucent fill; above the call page, on
+/// the window's quiet fill in the window's appearance.
 private struct NoticeView: View {
     let notice: ConsoleBanner
     @ObservedObject var model: CameraModel
+    var onPicture = true
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let text = onPicture ? Color.white : DetailsPanel.label
         HStack(alignment: .center, spacing: 10) {
             Image(systemName: notice.problem ? "exclamationmark.triangle" : "info.circle")
-                .foregroundStyle(notice.problem ? Color.orange : Color.white.opacity(0.75))
+                .foregroundStyle(notice.problem ? Color.orange : onPicture ? Color.white.opacity(0.75) : DetailsPanel.secondaryLabel)
                 .accessibilityHidden(true)
             message
-                .foregroundStyle(.white)
+                .foregroundStyle(text)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier(identifier)
             ForEach(Array(notice.actions.prefix(2).enumerated()), id: \.offset) { _, action in
                 Button(action.title) { model.perform(action) }
-                    .buttonStyle(QuietButtonStyle(foreground: .white))
+                    .buttonStyle(QuietButtonStyle(foreground: text))
             }
             if notice.dismissible {
                 Button { model.dismissBanner() } label: {
-                    Image(systemName: "xmark").foregroundStyle(.white.opacity(0.7))
+                    Image(systemName: "xmark").foregroundStyle(onPicture ? Color.white.opacity(0.7) : DetailsPanel.secondaryLabel)
                 }
                 .buttonStyle(.borderless)
                 .help("Dismiss")
@@ -291,12 +291,14 @@ private struct NoticeView: View {
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.black.opacity(0.72)))
-        .environment(\.colorScheme, .dark)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+            .fill(onPicture ? Color.black.opacity(0.72) : Color.primary.opacity(0.06)))
+        .environment(\.colorScheme, onPicture ? .dark : colorScheme)
         .accessibilityElement(children: .contain)
     }
 
     private var identifier: String {
+        if let id = notice.id { return id }
         switch notice.source {
         case .camera: return "camera-notice"
         case .sharing: return notice.problem ? "sharing-error" : "sharing-notice"

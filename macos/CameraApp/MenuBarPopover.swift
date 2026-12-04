@@ -87,7 +87,8 @@ enum PopoverAction: Equatable {
             // These open Settings, System Settings, Finder or the browser.
             case .chooseWebcam, .openCameraSettings, .openSetupGuide, .openInstallGuide, .showSettingsFolder:
                 return .close
-            case .allowCamera, .startCamera, .retryHelper, .checkConversationRoute, .reconnectCallConnector, .retryConversationClose:
+            case .allowCamera, .startCamera, .retryHelper, .checkConversationRoute, .reconnectCallConnector, .retryConversationClose,
+                 .stopCamera:
                 return .stay
             }
         }

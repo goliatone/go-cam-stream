@@ -23,6 +23,8 @@ struct SnapshotState {
     var note: String? = nil
     /// Whether the details panel is open, as the reference draws it.
     var details = true
+    /// The panel's Your server section, checked while the panel is open.
+    var server = ServerDetails(state: "Reachable", address: Sample.endpoint, viewer: URL(string: Sample.server + "/"))
     let prepare: @MainActor (SnapshotScene) async throws -> Void
     /// The model state the render must show, checked right before drawing.
     let expect: @MainActor (CameraModel) -> Bool
@@ -128,13 +130,23 @@ let snapshotStates: [SnapshotState] = [
     }),
     SnapshotState(id: "04-call", size: mainWindow,
                   note: "The call page is a web page that the harness doesn't load, so its area draws black.",
+                  server: ServerDetails(state: "Paused",
+                                        help: "The stream paused for the call. Start Camera after the call to stream again."),
                   prepare: { scene in
-        try await scene.launch()
+        try await liveAndSharing(scene)
         try await scene.connectCall(for: 8 * 60 + 12)
     }, expect: { model in
+        // The call page alone, and the panel with Call first: you, the guest
+        // and the invitation, the stream paused and the link ended.
         model.stage == .call(.page) && model.conversationActivity?.phase == .connected &&
             model.conversationActivity?.camera == true && model.conversationActivity?.microphone == true &&
-            elapsed(model, since: model.callConnectedSince) == 492 && status(model) == "In call for 8:12 · Guest connected"
+            elapsed(model, since: model.callConnectedSince) == 492 && status(model) == "In call for 8:12 · Guest connected" &&
+            model.banner == nil &&
+            model.callDetails == CallDetails(state: "Connected", active: true, rows: [
+                DetailsRow(title: "You", value: "Camera on · Mic on"), DetailsRow(title: "Guest", value: "Connected"),
+                DetailsRow(title: "Invitation", value: "Expires in 52 min"),
+            ], copiesInvitation: true) &&
+            model.shareDetails(at: model.clock()) == ShareDetails(state: "Off", help: "Sharing ended when the stream paused.")
     }),
 ]
 
@@ -219,11 +231,17 @@ struct HarnessError: Error, CustomStringConvertible {
     }
 
     /// Hosts a call with the camera and mic on, connected for `elapsed`
-    /// seconds at `Sample.now`.
+    /// seconds at `Sample.now`. A stream that runs stops for it, once Start
+    /// Call's question is confirmed, and its link ends with it.
     func connectCall(for elapsed: TimeInterval) async throws {
         try await until("calls") { model.canStartConversation }
         helper.callReply = Sample.hostAdmission
-        model.startConversation()
+        model.confirm = { _, confirmed in confirmed() }
+        model.startCall()
+        try await until("the stream to stop") { !model.capture.active }
+        // The camera service ends the link with the stream.
+        helper.share = nil
+        helper.publishShare()
         guard let surface = model.conversationSurface else { throw HarnessError("the call page didn't open") }
         let blocker = PageBlocker()
         self.blocker = blocker
@@ -344,9 +362,8 @@ struct SnapshotRoot: View {
         throw HarnessError("\(state.id): the window is \(window.frame.size), not \(state.size)")
     }
     guard state.expect(scene.model) else { throw HarnessError("\(state.id): the model isn't in this state") }
-    let server = ServerDetails(state: "Reachable", address: Sample.endpoint, viewer: URL(string: Sample.server + "/"))
-    guard !state.details || scene.model.serverDetails(scene.server) == server else {
-        throw HarnessError("\(state.id): the panel's Your server section isn't \(server)")
+    guard !state.details || scene.model.serverDetails(scene.server) == state.server else {
+        throw HarnessError("\(state.id): the panel's Your server section isn't \(state.server)")
     }
     guard window.subtitle == status(scene.model) else {
         throw HarnessError("\(state.id): the subtitle reads \"\(window.subtitle)\", not \"\(status(scene.model))\"")

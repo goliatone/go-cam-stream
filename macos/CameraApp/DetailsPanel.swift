@@ -36,12 +36,14 @@ struct ShareDetails: Equatable {
     var settings: SettingsPane?
 }
 
-/// Call: no call yet, or the call's state and its invitation.
+/// Call: no call yet, or the call's state, its people and its invitation.
 struct CallDetails: Equatable {
     /// For example "No call", "Waiting" or "Connected".
     var state: String
-    /// A connected call's state reads in the primary color.
+    /// A connected call's state reads in the primary color, after a green dot.
     var active = false
+    /// You, the guest or the host, and the invitation's time left.
+    var rows: [DetailsRow] = []
     var help: String?
     var copiesInvitation = false
     var checkingRoute = false
@@ -55,6 +57,13 @@ extension CameraModel {
     static let callHelp = "A call uses your camera and mic, so starting one pauses the stream."
 
     @MainActor func serverDetails(_ server: ServerMonitor) -> ServerDetails {
+        // While a call has the stage the stream doesn't run, unless it kept
+        // the camera from the call.
+        if callStage != nil, !capture.active {
+            return streamPausedForCall
+                ? ServerDetails(state: "Paused", help: "The stream paused for the call. Start Camera after the call to stream again.")
+                : ServerDetails(state: "Off", help: "The stream is off during the call.")
+        }
         var details = ServerDetails(state: "Not checked", address: saved?.endpoint, viewer: server.viewerURL)
         if server.address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             (details.state, details.help, details.settings) = ("Not set up", "Add your server’s address.", .server)
@@ -69,12 +78,20 @@ extension CameraModel {
             case .unavailable: (details.state, details.help, details.settings) = ("Unreachable", "The server didn’t respond.", .server)
             }
         }
+        // After the call the stream stays off until the person starts it.
+        if streamPausedForCall, !capture.active, details.help == nil {
+            details.help = "The stream stopped for the call. Start Camera to stream again."
+        }
         if details.address == nil, details.help == nil { details.help = "Start Camera once to create this camera’s address." }
         return details
     }
 
     func shareDetails(at now: Date) -> ShareDetails {
         let sharing = self.sharing
+        if callStage != nil, !capture.active {
+            let ended = streamPausedForCall && sharing.phase == .ended(.cameraStopped)
+            return ShareDetails(state: "Off", help: ended ? "Sharing ended when the stream paused." : "Sharing is off during the call.")
+        }
         guard sharing.connected, sharing.supported else {
             if sharing.phase == .ended(.interrupted) {
                 return ShareDetails(state: "Ended", help: "The camera service stopped, so the link no longer works.")
@@ -137,7 +154,8 @@ extension CameraModel {
         } else if let call = conversationActivity {
             details.state = Self.callState(call)
             details.active = call.phase == .connected
-            details.help = localCallNote ?? Self.callLine(call)
+            details.rows = callRows(call)
+            details.help = localCallNote ?? (details.rows.isEmpty ? Self.callLine(call) : nil)
         } else if ready, !conversationsSupported {
             (details.state, details.help) = ("Unavailable", "This version of the camera service can’t host or join calls.")
         }
@@ -156,6 +174,58 @@ extension CameraModel {
         }
     }
 
+    /// You, then the other person, then the invitation's time left for the
+    /// host. The page reports your camera and mic; the other person's show
+    /// only on the page, so their row says whether they are in the call. A
+    /// call hosted in the browser has both from the room's status.
+    private func callRows(_ call: ConversationActivity) -> [DetailsRow] {
+        var rows: [DetailsRow] = []
+        let other = call.role == .host ? "Guest" : "Host"
+        if call.hostedInBrowser {
+            if let room = browserRoom {
+                let you = room.participants.first { $0.role == call.role }
+                let them = room.participants.first { $0.role != call.role }
+                rows.append(DetailsRow(title: "You", value: you.flatMap(Self.presence) ?? "Not joined"))
+                rows.append(DetailsRow(title: other, value: them.flatMap(Self.presence) ?? "Not joined yet"))
+            }
+        } else {
+            if call.phase == .prejoin {
+                rows.append(DetailsRow(title: "You", value: "Not joined"))
+            } else if let camera = call.camera, let microphone = call.microphone {
+                rows.append(DetailsRow(title: "You", value: Self.inputs(camera: camera, microphone: microphone)))
+            }
+            let presence: String?
+            switch call.phase {
+            case .waiting: presence = "Not joined yet"
+            case .connecting: presence = "Joining…"
+            case .connected: presence = "Connected"
+            case .reconnecting: presence = "Reconnecting…"
+            case .prejoin, .unknown: presence = nil
+            }
+            if let presence { rows.append(DetailsRow(title: other, value: presence)) }
+        }
+        if let invitation = invitationTimeLeft { rows.append(DetailsRow(title: "Invitation", value: invitation)) }
+        return rows
+    }
+
+    /// A participant who joined, by what they send.
+    private static func presence(_ participant: ConversationParticipant) -> String? {
+        participant.joined ? inputs(camera: participant.publication.camera, microphone: participant.publication.microphone) : nil
+    }
+
+    private static func inputs(camera: Bool, microphone: Bool) -> String {
+        (camera ? "Camera on" : "Camera off") + " · " + (microphone ? "Mic on" : "Mic off")
+    }
+
+    /// The host's invitation stops working when the room expires, which
+    /// also ends the call. It counts down by the minute, as a link does.
+    private var invitationTimeLeft: String? {
+        guard let prejoin = conversationPrejoin, prejoin.admission.role == .host,
+              let expires = SharingModel.date(prejoin.admission.room.expiresAt) else { return nil }
+        let left = expires.timeIntervalSince(clock())
+        return left > 0 ? "Expires " + Self.timeLeft(left) : "Expired"
+    }
+
     /// A call started with Test on This Mac can be joined only here.
     private var localCallNote: String? {
         guard let prejoin = conversationPrejoin, prejoin.admission.role == .host,
@@ -166,7 +236,8 @@ extension CameraModel {
 
 /// The details panel beside the stage: Your server, Share link and Call,
 /// each a heading with a short state, quiet rows and at most one line of
-/// help. `CameraView` shows it in the inspector column.
+/// help. While a call has the stage, Call comes first. `CameraView` shows it
+/// in the inspector column.
 struct DetailsPanel: View {
     @ObservedObject var model: CameraModel
     @ObservedObject var server: ServerMonitor
@@ -175,18 +246,23 @@ struct DetailsPanel: View {
     /// The panel's text uses the label colors. In the glass column SwiftUI
     /// draws hierarchical styles with vibrancy, which a window drawn
     /// offscreen can't blend, so the snapshot harness would show them black.
+    /// SwiftUI's own green draws white there for the same reason.
     static let label = Color(nsColor: .labelColor)
     static let secondaryLabel = Color(nsColor: .secondaryLabelColor)
+    static let live = Color(nsColor: .systemGreen)
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                serverSection(model.serverDetails(server))
-                // The time left counts down by the minute.
-                TimelineView(.periodic(from: .now, by: 15)) { _ in
-                    shareSection(model.shareDetails(at: sharing.clock()))
+                if model.callStage != nil {
+                    call
+                    serverSection(model.serverDetails(server))
+                    share
+                } else {
+                    serverSection(model.serverDetails(server))
+                    share
+                    call
                 }
-                callSection(model.callDetails)
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -197,6 +273,14 @@ struct DetailsPanel: View {
     }
 
     // MARK: Sections
+
+    // The link's and the invitation's time left count down by the minute.
+    private var share: some View {
+        TimelineView(.periodic(from: .now, by: 15)) { _ in shareSection(model.shareDetails(at: sharing.clock())) }
+    }
+    private var call: some View {
+        TimelineView(.periodic(from: .now, by: 15)) { _ in callSection(model.callDetails) }
+    }
 
     private func serverSection(_ details: ServerDetails) -> some View {
         section("Your server", symbol: "server.rack", state: details.state, id: "details-server") {
@@ -249,17 +333,7 @@ struct DetailsPanel: View {
 
     private func shareSection(_ details: ShareDetails) -> some View {
         section("Share link", symbol: "link", state: details.state, active: details.active, id: "details-share") {
-            if !details.rows.isEmpty {
-                group {
-                    ForEach(Array(details.rows.enumerated()), id: \.offset) { index, item in
-                        if index > 0 { separator }
-                        row(item.title) { Text(item.value).monospacedDigit().foregroundStyle(Self.label) }
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(item.title)
-                            .accessibilityValue(item.value)
-                    }
-                }
-            }
+            rows(details.rows)
             if details.controls {
                 HStack(spacing: 8) {
                     Button(sharing.copying ? "Copying…" : "Copy Link", action: sharing.copyLink)
@@ -278,7 +352,9 @@ struct DetailsPanel: View {
     }
 
     private func callSection(_ details: CallDetails) -> some View {
-        section("Call", symbol: "phone", state: details.state, active: details.active, id: "details-call") {
+        section("Call", symbol: "phone", state: details.state, active: details.active, live: details.active,
+                id: "details-call") {
+            rows(details.rows)
             if details.checkingRoute {
                 ProgressView("Checking the guest link…").controlSize(.small).font(.callout)
                     .foregroundStyle(Self.secondaryLabel)
@@ -289,7 +365,7 @@ struct DetailsPanel: View {
                     .help("Copies the link your guest opens to join.")
                     .accessibilityIdentifier("copy-invitation")
             }
-            help(details.help, underGroup: details.copiesInvitation)
+            help(details.help, underGroup: details.copiesInvitation || !details.rows.isEmpty)
             if details.diagnostics {
                 Button("Copy Diagnostics", action: model.copyConversationDiagnostics)
                     .buttonStyle(.link).font(.callout)
@@ -300,14 +376,17 @@ struct DetailsPanel: View {
 
     // MARK: Parts
 
-    /// A heading with the section's symbol, title and short state, then its content.
-    private func section<Content: View>(_ title: String, symbol: String, state: String, active: Bool = false, id: String,
+    /// A heading with the section's symbol, title and short state, then its
+    /// content. A live state, a connected call, has a green dot.
+    private func section<Content: View>(_ title: String, symbol: String, state: String, active: Bool = false,
+                                        live: Bool = false, id: String,
                                         @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 7) {
                 Image(systemName: symbol).foregroundStyle(Self.secondaryLabel).frame(width: 16)
                 Text(title).font(.body.weight(.semibold)).foregroundStyle(Self.label)
                 Spacer(minLength: 8)
+                if live { Circle().fill(Self.live).frame(width: 7, height: 7) }
                 Text(state).font(.callout).foregroundStyle(active ? Self.label : Self.secondaryLabel).lineLimit(1)
             }
             .accessibilityElement(children: .ignore)
@@ -319,6 +398,21 @@ struct DetailsPanel: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(id)
+    }
+
+    /// Each label and its value, read together.
+    @ViewBuilder private func rows(_ items: [DetailsRow]) -> some View {
+        if !items.isEmpty {
+            group {
+                ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+                    if index > 0 { separator }
+                    row(item.title) { Text(item.value).monospacedDigit().foregroundStyle(Self.label).lineLimit(1) }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(item.title)
+                        .accessibilityValue(item.value)
+                }
+            }
+        }
     }
 
     /// Rows on a quiet fill, divided by hairlines.

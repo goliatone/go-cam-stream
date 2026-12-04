@@ -226,44 +226,70 @@ func runConsoleTests(conversations: [String: Any], sharing examples: [String: An
                     "admission": ["room": waiting, "role": role, "token": "fixture-grant"]]]
     }
 
-    do { // Calls: the call takes the stage; the status line and card follow it.
+    do { // Calls: the call takes the stage; the status line, the bar and the panel follow it.
         let helper = FixtureSharingCamera()
         helper.conversationReply = admission("host")
         let model = CameraModel(client: helper, permissions: FixturePermissions(), directory: directory, openBrowser: { _ in true })
         defer { _ = model.quit() }
+        // 48 minutes before the fixture's room expires.
+        let now = ISO8601DateFormatter().date(from: "2026-11-19T15:12:00Z")!
+        model.clock = { now }
         model.launch()
         check(model.callStage == nil, "without a call the stage shows the camera")
+        func waits(_ reason: String) -> Bool {
+            let bar = model.controlBar
+            return [bar.webcam, bar.mic, bar.primary, bar.share, bar.call].allSatisfy { !$0.enabled && $0.help == reason }
+        }
         helper.heldConversationMethods = [.create]
         model.startConversation()
         check(model.stage == .call(.opening(model.conversationProgress?.message ?? "Opening the invitation…")) &&
               model.callDetails.state == "Opening…" && model.callDetails.help == model.conversationProgress?.message,
               "a call that is opening takes the stage with what it waits for, and the panel says it is opening")
+        check(model.statusLine == StatusLine(state: "Opening call…", tone: .neutral) && waits("Wait for the call to open."),
+              "the status line says the call is opening, and the bar waits for it, dimmed in place")
         helper.heldConversationMethods = []
         helper.pendingConversation.removeValue(forKey: .create)?(admission("host"))
         guard let surface = model.conversationSurface else { check(false, "a host call opens"); return }
-        check(model.stage == .call(.page) && model.statusLine.text(at: Date()) == "In call" &&
-              model.callDetails.state == "Open" && model.callDetails.help == "Hosting call · Camera off · Mic off" &&
-              !model.callDetails.active,
-              "an open call shows its page on the stage, in the status line and in the panel's Call section")
+        check(model.stage == .call(.page) && model.statusLine.text(at: now) == "In call" &&
+              model.callDetails.state == "Open" && !model.callDetails.active && model.callDetails.help == nil &&
+              model.callDetails.rows == [DetailsRow(title: "You", value: "Camera off · Mic off"),
+                                         DetailsRow(title: "Invitation", value: "Expires in 48 min")],
+              "an open call shows its page on the stage, in the status line and in the panel, with your camera and mic and the invitation's time left")
+        check(model.shareDetails(at: now) == ShareDetails(state: "Off", help: "Sharing is off during the call."),
+              "Share link says sharing is off during the call")
         _ = model.reportConversationState(ConversationCallState(role: .host, phase: .connected, camera: false, microphone: false), from: surface)
         let line = model.statusLine
         check(line.tone == .live && line.since != nil &&
               line.text(at: line.since!.addingTimeInterval(61)) == "In call for 1:01 · Guest connected" &&
-              model.callDetails.state == "Connected" && model.callDetails.active,
-              "a connected call counts its time and says the guest is connected")
+              model.callDetails.state == "Connected" && model.callDetails.active &&
+              model.callDetails.rows == [DetailsRow(title: "You", value: "Camera off · Mic off"), DetailsRow(title: "Guest", value: "Connected"),
+                                         DetailsRow(title: "Invitation", value: "Expires in 48 min")],
+              "a connected call counts its time, and the panel says the guest is connected")
+        model.clock = { now.addingTimeInterval(48 * 60) }
+        check(model.callDetails.rows.last == DetailsRow(title: "Invitation", value: "Expired"), "the invitation row says when it has expired")
+        model.clock = { now }
         var lease: UUID?
         model.requestConversationCapture(stop: {}) { lease = $0 }
         check(lease != nil && model.stage == .call(.page), "the camera in the call keeps the page on the stage")
         if let lease { model.releaseConversationCapture(lease) }
+        helper.heldConversationMethods = [.end]
         model.closeConversation()
-        check(model.statusLine.text(at: Date()) == "Off · Built-in camera" && model.callConnectedSince == nil && model.callStage == nil &&
-              model.stage == .off(webcam: "Built-in camera", name: "macbook"),
-              "closing the call returns the stage to the camera and the status line to Off")
+        check(model.stage == .call(.ending) && model.statusLine == StatusLine(state: "Ending call…", tone: .neutral) &&
+              model.callDetails.state == "Ending…" && waits("Wait for the call to end."),
+              "while the call ends, the status line says so and the bar waits for it")
+        helper.heldConversationMethods = []
+        helper.pendingConversation.removeValue(forKey: .end)?(["result": [:]])
+        let ended = Date().addingTimeInterval(1)
+        while model.callStage != nil && Date() < ended { RunLoop.current.run(until: Date().addingTimeInterval(0.01)) }
+        check(model.statusLine.text(at: now) == "Off · Built-in camera" && model.callConnectedSince == nil && model.callStage == nil &&
+              model.stage == .off(webcam: "Built-in camera", name: "macbook") && model.controlBar.primary.enabled,
+              "closing the call returns the stage to the camera, the status line to Off and the bar to Start Camera")
 
         model.startConversationInBrowser()
         var browserStage = false
         if case .call(.browser) = model.stage { browserStage = true }
-        check(browserStage && model.conversationSurface == nil, "hosting in the browser shows the room's state on the stage")
+        check(browserStage && model.conversationSurface == nil && waits("End the call first."),
+              "hosting in the browser shows the room's state on the stage, and the bar waits for the call to end")
         model.closeConversation()
     }
 
@@ -554,4 +580,92 @@ func runConsoleTests(conversations: [String: Any], sharing examples: [String: An
         defer { _ = next.quit() }
         check(!next.showsDetails, "the window remembers that the person closed the panel")
     }
+}
+
+/// Your server, Share link and the notice while a call has the stage, and
+/// after it. Your server reads the server monitor, which runs on the main
+/// actor.
+@MainActor
+func testCallStreamDetails(conversations: [String: Any], sharing examples: [String: Any]) {
+    let suite = "camstream-call-stream-test-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let server = ServerMonitor(defaults: defaults)
+    let waiting = conversations["waiting"] as! [String: Any]
+    let page = "https://call.example.test/r/" + (waiting["room_id"] as! String)
+    func admission(_ role: String) -> [String: Any] {
+        ["result": ["page_url": page, "invitation_url": page + "#invitation-secret",
+                    "admission": ["room": waiting, "role": role, "token": "fixture-grant"]]]
+    }
+    var created = examples["created"] as! [String: Any]
+    var share = created["share"] as! [String: Any]
+    share["expires_at"] = ISO8601DateFormatter().string(from: Date().addingTimeInterval(3600))
+    created["share"] = share
+    let helper = FixtureSharingCamera()
+    helper.conversationReply = admission("host")
+    helper.sharing.replies[.setup] = examples["native_setup_reply"] as? [String: Any]
+    helper.sharing.replies[.status] = ["result": ["camera_id": "local-camera", "state": "stopped", "media": "idle", "viewers": 0, "viewer_limit": 0]]
+    helper.sharing.replies[.create] = ["result": created]
+    helper.sharing.replies[.copyLink] = ["result": ["url": "https://view.example.test/s/fixture#fixture-token"]]
+    let model = CameraModel(client: helper, permissions: FixturePermissions(),
+                            directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString),
+                            openBrowser: { _ in true }, defaults: defaults)
+    model.sharing.writeLink = { _ in }
+    model.confirm = { _, confirmed in confirmed() }
+    defer { _ = model.quit() }
+    model.launch()
+    func live() {
+        model.startCamera()
+        helper.status = ["state": "streaming", "frames": 30]
+        model.tick()
+    }
+    let address = model.saved?.endpoint
+    let paused = ServerDetails(state: "Paused", help: "The stream paused for the call. Start Camera after the call to stream again.")
+    let stopped = "The stream stopped for the call. Start Camera to stream again."
+
+    model.startCall()
+    check(model.stage == .call(.page) && model.serverDetails(server) == ServerDetails(state: "Off", help: "The stream is off during the call.") &&
+          model.shareDetails(at: Date()) == ShareDetails(state: "Off", help: "Sharing is off during the call."),
+          "with the camera off, Your server and Share link say they are off during the call")
+    model.endCall()
+    check(address != nil && model.callStage == nil && model.serverDetails(server) == ServerDetails(state: "Not checked", address: address),
+          "a call the stream didn't run in leaves Your server as it was")
+
+    live()
+    model.createShareLink()
+    check(model.sharing.phase == .active, "a link is active before the call")
+    model.startCall()
+    check(model.stage == .call(.page) && !model.capture.active && model.streamPausedForCall && model.serverDetails(server) == paused &&
+          model.shareDetails(at: Date()) == ShareDetails(state: "Off", help: "Sharing ended when the stream paused."),
+          "Start Call pauses a running stream, and the panel says the stream paused and the link ended")
+    model.endCall()
+    check(model.callStage == nil && !model.capture.active && model.serverDetails(server).help == stopped,
+          "after the call the stream stays off, and Your server says Start Camera streams again")
+    live()
+    check(!model.streamPausedForCall && model.serverDetails(server) == ServerDetails(state: "Not checked", address: address),
+          "Start Camera clears that line")
+
+    // A call opened without Start Call leaves a running stream alone.
+    model.startConversation()
+    let busy = ConsoleBanner(source: .call, text: CameraModel.callCameraBusy, problem: false, actions: [.stopCamera],
+                             dismissible: false, id: "call-camera-busy")
+    let bar = model.controlBar
+    check(model.stage == .call(.page) && model.capture.active && model.banner == busy &&
+          model.serverDetails(server) == ServerDetails(state: "Not checked", address: address) &&
+          bar.primary.title == "Stop Camera" && bar.primary.enabled && !bar.share.enabled && bar.share.help == "End the call first.",
+          "a stream that keeps the camera from a call shows a notice with Stop Camera, which stays enabled in the bar")
+    model.dismissBanner()
+    check(model.banner == busy, "the notice stays until the stream stops")
+    model.perform(.stopCamera)
+    check(!model.capture.active && model.streamPausedForCall && model.banner == nil && model.serverDetails(server) == paused,
+          "Stop Camera frees the camera for the call, and Your server says the stream paused")
+    model.endCall()
+
+    helper.conversationReply = admission("guest")
+    live()
+    model.joinCall("camstream://conversation/join?v=1#fixture")
+    check(model.conversationPrejoin?.admission.role == .guest && !model.capture.active && model.serverDetails(server) == paused,
+          "Join pauses a running stream the same way")
+    model.endCall()
+    check(model.callStage == nil && model.serverDetails(server).help == stopped, "and leaving the call keeps it off")
 }

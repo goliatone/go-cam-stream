@@ -63,12 +63,13 @@ enum Sample {
          "viewers": viewers, "viewer_limit": limit]
     }
 
-    /// Start Call's reply: a hosted room on the sample server.
+    /// Start Call's reply: a hosted room on the sample server, whose
+    /// invitation expires 52 minutes from `now`, as on the board.
     static var hostAdmission: [String: Any] {
         let page = "https://camera.example.com/r/" + roomID
         let room: [String: Any] = [
             "room_id": roomID, "version": 1, "state": "waiting", "generation": 1,
-            "expires_at": "2026-12-03T23:00:00Z",
+            "expires_at": "2026-12-03T21:46:00Z",
             "participants": [["role": "host", "joined": false, "publication": ["microphone": false, "camera": false]]],
         ]
         return ["result": ["page_url": page, "invitation_url": page + "#snapshot-invitation",

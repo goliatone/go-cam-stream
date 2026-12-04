@@ -494,6 +494,7 @@ do {
 var serverTestsFinished = false
 Task { @MainActor in
     await testServerMonitor()
+    testCallStreamDetails(conversations: conversationViews, sharing: sharingExamplesForActivity)
     serverTestsFinished = true
 }
 let serverTestDeadline = Date().addingTimeInterval(10)

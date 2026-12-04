@@ -70,6 +70,10 @@ final class CameraModel: ObservableObject {
     /// When the stream went live and when the call connected, for elapsed time.
     private(set) var streamingSince: Date?
     private(set) var callConnectedSince: Date?
+    /// A call stopped the stream: to start, to join, or while it was open.
+    /// The stream stays off after the call, and the details panel says so
+    /// until Start Camera runs it again.
+    @Published private(set) var streamPausedForCall = false
     /// The time those count from and the status line reads. The snapshot
     /// harness fixes it, so a render always shows the same elapsed time.
     var clock: () -> Date = Date.init
@@ -500,9 +504,16 @@ final class CameraModel: ObservableObject {
         }
         guard canStop else { start(); return }
         confirm(streamStopConfirmation) { [weak self] in
-            self?.stop()
+            self?.stopForCall()
             start()
         }
+    }
+
+    /// Stops the stream so a call can have the camera.
+    private func stopForCall() {
+        guard canStop else { return }
+        streamPausedForCall = true
+        stop()
     }
 
     var streamStopConfirmation: Confirmation {
@@ -517,7 +528,7 @@ final class CameraModel: ObservableObject {
     func joinCall(_ invitation: String) {
         let value = invitation.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canStartConversation, !value.isEmpty else { return }
-        if canStop { stop() }
+        stopForCall()
         openConversationInvitation(value)
     }
 
@@ -1425,6 +1436,7 @@ final class CameraModel: ObservableObject {
         refreshPermission()
         guard canStart else { cancelShareChain(); changed(); return }
         notice = nil
+        streamPausedForCall = false
         // Starting the camera, from the menus too, ends the welcome guide.
         if welcome != nil { welcome = nil; welcomeDone = true }
         let awaitingPreview = webcamPreview.ownsCapture
@@ -1470,6 +1482,8 @@ final class CameraModel: ObservableObject {
     func stop() {
         guard canStop else { return }
         if cancelPreviewStart() { changed(); return }
+        // A stream stopped while a call is open frees the camera for it.
+        if callStage != nil { streamPausedForCall = true }
         capture.stop(); changed()
         let token = capture.generation
         client.request("stop") { [weak self] reply in

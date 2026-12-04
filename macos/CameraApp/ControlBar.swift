@@ -59,17 +59,19 @@ extension CameraModel {
     }
 
     var controlBar: ControlBarState {
-        let blocked = stageBlockedReason
-        func control(_ title: String, _ symbol: String, can: Bool, reason: String?, help: String) -> ControlBarState.Control {
-            let reason = blocked ?? reason
+        let blocked = stageBlockedReason ?? callBlockedReason
+        func control(_ title: String, _ symbol: String, can: Bool, reason: String?, help: String,
+                     waitsForCall: Bool = true) -> ControlBarState.Control {
+            let reason = (waitsForCall ? blocked : stageBlockedReason) ?? reason
             return ControlBarState.Control(title: title, symbol: symbol, enabled: can && reason == nil, help: reason ?? help)
         }
         let micOn = draft.audioEnabled
         let unsupported: String? = audioSupported || micOn ? nil : "This version of the camera service doesn’t support microphone audio."
         let stops = capture.active
+        // A stream that still runs during a call can always stop.
         let primary = stops
             ? control("Stop Camera", "stop.fill", can: canStop, reason: canStop ? nil : "Wait for the camera to stop.",
-                      help: "Stop Camera (⇧⌘S)")
+                      help: "Stop Camera (⇧⌘S)", waitsForCall: false)
             : control("Start Camera", "circle.fill", can: canStartCamera, reason: startCameraBlockedReason,
                       help: "Start Camera (⇧⌘S)")
         return ControlBarState(
@@ -96,6 +98,19 @@ extension CameraModel {
         }
         guard let fix = feedback.actions.first else { return feedback.title + "." }
         return "\(feedback.title). Choose \(fix.title) first."
+    }
+
+    /// While a call opens, waits to be joined, runs in the browser or ends,
+    /// the bar stays in place, dimmed, as it does under a problem. The call
+    /// page hides it.
+    private var callBlockedReason: String? {
+        switch callStage {
+        case nil: return nil
+        case .opening?: return "Wait for the call to open."
+        case .ending?: return "Wait for the call to end."
+        default:
+            return conversationPrejoin?.admission.role == .guest ? "Leave the call first." : "End the call first."
+        }
     }
 
     private func shareControl(_ blocked: String?) -> ControlBarState.Control {

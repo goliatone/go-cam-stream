@@ -33,8 +33,12 @@ reads **Sharing** and offers **Copy Link** and **Stop Sharing**. The **Call**
 menu says that a call uses the camera and mic, so starting one pauses the
 stream, above **Start Call** and **Join…**. A control that can't act stays in
 place, dimmed, with its reason in its help tag; while the stage shows a
-problem, every control waits for its fix. During a call, the call's own
-controls take the bar's place.
+problem, every control waits for its fix. While a call opens, waits to be
+joined, runs in the browser or ends, the stage shows its state with its
+actions (**Cancel**, **Join Here**, **Open in Browser** or **End Call**) and the
+bar waits for the call, dimmed; **Stop Camera** still works while a stream runs.
+Once the call page opens, it has the stage to itself with its own controls,
+and the bar hides until the call ends.
 
 The details panel has three sections, each a heading with a short state.
 **Your server** shows the stream address with a copy button, **Open in
@@ -43,9 +47,16 @@ link to **Settings → Server** when the server needs setup or doesn't respond.
 **Share link** reads **Off** with one line on what a link does, and while a
 link is active it lists who is watching against the limit and the time left,
 with **Copy Link** and **Stop Sharing**. **Call** says what a call does to the
-stream, or the call's state with **Copy Invitation** while hosting. The
-toolbar's panel button and **View → Show Details** or **Hide Details** (⌃⌘I)
-open and close it. It opens by default, and the window remembers when you
+stream, or the call's state, after a green dot once connected. Its rows say
+whether **You** have your camera and mic on and whether the guest (or the host)
+has joined, and, while hosting, when the invitation expires, which also ends
+the call; **Copy Invitation** follows. A call hosted in the browser shows both
+people's camera and mic from the room's status. While a call has the stage,
+**Call** comes first, **Your server** reads **Paused** when the call stopped
+the stream (**Off** when it wasn't running), and **Share link** reads **Off**
+with the reason. After the call the stream stays off, and **Your server** says
+so until **Start Camera** runs it again. The toolbar's panel button and **View →
+Show Details** or **Hide Details** (⌃⌘I) open and close it. It opens by default, and the window remembers when you
 close it; the welcome guide has no panel.
 
 On first launch, while no settings are saved, a welcome guide takes three steps:
@@ -85,7 +96,8 @@ Permission advice appears only while access is not allowed. Webcams and
 microphones that are connected or removed show up in Settings without a refresh;
 while the camera is live the lists wait until it stops. Results, and problems
 that leave the stream running, show as one notice over the top of the picture,
-problems first, with at most two actions, and × dismisses it. While a notice
+or above the call page so the page's controls stay in reach, problems first,
+with at most two actions, and × dismisses it. While a notice
 shows, the **LIVE** and watching badges move to the picture's bottom corners. If
 the helper stops, the app offers only **Quit Camstream Camera**; reopen it to
 continue. The window opens at 1,120 × 600 pt and narrows to 680 × 476 pt, where
@@ -276,8 +288,8 @@ The report of today's window, before the redesign, is in the spec's
 For a same-Mac development call, set `"loopback": true` in the private
 `conversation-settings.json` in `~/Library/Application Support/camstream-camera-app`.
 Use mode `0600` and restart the app after changing host settings. On the main
-window's **Call** menu under the stage, choose **Start Call**. The call takes the stage, and the
-Mac enters the room with its camera and microphone off. **Settings → Calls →
+window's **Call** menu under the stage, choose **Start Call**. The call page takes the stage,
+and the Mac enters the room with its camera and microphone off. **Settings → Calls →
 Starting calls** chooses what **Start Call** does instead: **Start with camera
 and mic off** (the default), **Check camera and mic before starting** or **Host
 in your browser**. While it waits, the call area offers **Copy invitation**; the
@@ -316,21 +328,25 @@ Join and asks for a new invitation. A guest whose call ends is told to ask the
 host for a new invitation. A browser guest who leaves can **Rejoin** while the
 host keeps the call open. A host whose call stops starts a new one from the
 notice over the stage with **Start New Call**. While hosting in the browser, the stage
-shows the room state and the details panel offers **Copy Invitation**. If the call
+shows the room state with **End Call**, and the details panel shows both people's
+camera and mic with **Copy Invitation**. If the call
 ends while the browser may still hold the camera and microphone, the window and
 the menu-bar popover ask you to close the call tab; choose **Browser Tab Closed**
 once it is closed. To test Chrome → Mac with a single camera and microphone, keep
-the Mac inputs off. Under the stage, **End Call** ends the call for both people
-and **Leave Call** leaves a guest's seat; both ask first.
+the Mac inputs off. **End Call**, on the call page, on the stage while the page
+isn't open and in the **Call** menu, ends the call for both people, and **Leave
+Call** leaves a guest's seat; both ask first.
 
 The camera streams or takes a call, not both. While the camera streams, **Start
 Call** asks **Stop the stream and start a call?**: **Stop Stream** stops it and
-then starts the call, **Cancel** keeps the stream. To join someone else's call,
+then starts the call, **Cancel** keeps the stream. After the call the stream
+stays off until you choose **Start Camera**. To join someone else's call,
 open its `camstream://` link, or choose **Join…** in the **Call** menu under the
 stage (or **Call → Join Call…**) and paste the invitation into the field, which names the server
 that issued it. While streaming, that sheet's button reads **Stop Stream and
 Join**. An invitation opened from a link while the camera streams opens the call
-without stopping the stream; the stage says so and offers **Stop Camera**.
+without stopping the stream; a notice above the call says the camera is
+streaming to your server and offers **Stop Camera** to free it for the call.
 After a stream stops or fails, call devices become available once the helper confirms
 that capture was released. If that confirmation is missing, the call device action asks
 the helper to confirm cleanup first and never stops a live stream. The stream error stays

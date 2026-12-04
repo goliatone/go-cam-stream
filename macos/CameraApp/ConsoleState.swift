@@ -29,8 +29,8 @@ enum SettingsPane: Int, CaseIterable {
 }
 
 /// What the stage draws: one state at a time. States with a fix carry the
-/// message and actions; the actions show under the stage. A call takes the
-/// stage from the camera while it opens, runs or ends.
+/// message and actions, which show on the stage. A call takes the stage from
+/// the camera while it opens, runs or ends.
 enum StageState: Equatable {
     case serviceStarting(String)
     case serviceDown(Feedback)
@@ -90,9 +90,9 @@ struct StatusLine: Equatable {
     }
 }
 
-/// The notice over the top of the picture: one at a time, problems first.
-/// Camera and service problems draw on the stage instead, with their fix;
-/// call problems bring their fixes here.
+/// The notice over the top of the picture, or above the call page: one at a
+/// time, problems first. Camera and service problems draw on the stage
+/// instead, with their fix; call problems bring their fixes here.
 struct ConsoleBanner: Equatable {
     enum Source: Equatable { case camera, sharing, call }
     let source: Source
@@ -105,6 +105,8 @@ struct ConsoleBanner: Equatable {
     /// A condition that clears by itself, such as an unreachable guest link,
     /// stays until it does.
     var dismissible = true
+    /// The notice's accessibility identifier, where its source's doesn't fit.
+    var id: String?
 
     /// What VoiceOver says when the notice appears.
     var announcement: String { title.map { $0 + ". " + text } ?? text }
@@ -192,6 +194,8 @@ extension CameraModel {
         case .error: line = StatusLine(state: "Needs attention", tone: .attention)
         case .stopped:
             if let call { line = Self.callStatus(call, since: callConnectedSince) }
+            else if case .opening? = callStage { line = StatusLine(state: "Opening call…", tone: .neutral) }
+            else if callStage == .ending { line = StatusLine(state: "Ending call…", tone: .neutral) }
             else if permission != "authorized" { line = StatusLine(state: "Setup needed", tone: .attention) }
             else if case .off(let webcam, _) = stage { line = StatusLine(state: "Off", tone: .neutral, extras: [webcam]) }
             else { line = StatusLine(state: "Off", tone: .neutral) }
@@ -238,8 +242,16 @@ extension CameraModel {
         if let notice { return ConsoleBanner(source: .camera, text: notice, problem: false) }
         if let notice = sharing.notice { return ConsoleBanner(source: .sharing, text: notice, problem: false) }
         if let callNotice = conversationNotice { return ConsoleBanner(source: .call, text: callNotice.text, problem: false) }
+        // A stream that was already running keeps the camera from the call
+        // until it stops. A result shows first and closes back to this.
+        if let call = callStage, call != .ending, capture.active {
+            return ConsoleBanner(source: .call, text: Self.callCameraBusy, problem: false,
+                                 actions: canStop ? [.stopCamera] : [], dismissible: false, id: "call-camera-busy")
+        }
         return nil
     }
+
+    static let callCameraBusy = "Your camera is streaming to your server. Stop Camera to use it in this call."
 
     func dismissBanner() {
         guard let banner, banner.dismissible else { return }
