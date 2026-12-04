@@ -7,6 +7,13 @@ import { ConnectionCheck } from "./connection-check";
 import { CloseIcon } from "./icon";
 import { lazyDialog } from "./lazy-management";
 import type { CameraSettingsContext } from "./settings-drawer";
+import { Button } from "../ui/button";
+import { Callout } from "../ui/callout";
+import { Checkbox, Segmented } from "../ui/choice";
+import { Field } from "../ui/field";
+import { Stepper } from "../ui/stepper";
+
+const STEPS = ["Connect", "Check", "Save"];
 
 export type ManagementPhase = "editing" | "importing" | "review" | "testing" | "saving" | "saved" | "recovering" | "canceled";
 export interface ManagementView {
@@ -178,20 +185,16 @@ export function AddCameraDialog({ view, actions, mode: initialMode = "manual" }:
   </section>;
   return <dialog ref={dialog} class="dialog management-dialog" aria-labelledby="management-title" onCancel={(event) => { event.preventDefault(); close(); }}>
     <div class="dialog-inner">
-      <div class="dialog-head"><h2 id="management-title">{view.saved ? "Camera saved" : error === "receipt_expired" ? "Camera save" : "Add Camera"}</h2><button type="button" class="icon-button" aria-label="Close Add Camera" onClick={close}><CloseIcon /></button></div>
-      {open && <ol class="stepper" aria-label="Steps">{["Connect", "Check", "Save"].map((label, i) => <li key={label} class={i < step ? "done" : undefined} aria-current={i === step ? "step" : undefined}>{label}{i < step && <span class="sr-only"> (done)</span>}</li>)}</ol>}
+      <div class="dialog-head"><h2 id="management-title">{view.saved ? "Camera saved" : error === "receipt_expired" ? "Camera save" : "Add Camera"}</h2><Button kind="ghost" icon={CloseIcon} aria-label="Close Add Camera" onClick={close} /></div>
+      {open && <Stepper label="Steps" steps={STEPS.map((label, i) => ({ label, state: i < step ? "done" : i === step ? "current" : "todo" }))} />}
       <div role="status" aria-live="polite">{status}</div>
-      {error && <p class="management-error" role="alert">{managementMessage(error)}</p>}
-      {view.duplicateCamera && actions.openSettings && <button type="button" class="secondary-button" disabled={blocked} onClick={() => { clearSecrets(); actions.openSettings?.(view.duplicateCamera!); }}>Open camera settings</button>}
+      {error && <Callout tone="danger" role="alert">{managementMessage(error)}</Callout>}
+      {view.duplicateCamera && actions.openSettings && <Button disabled={blocked} onClick={() => { clearSecrets(); actions.openSettings?.(view.duplicateCamera!); }}>Open camera settings</Button>}
       {stuck && view.unresolved && !error && !view.busy && <p>Your last change isn’t confirmed yet. Check again before making another.</p>}
       {open && step === 0 && <>
-        {(!draft || editing && actions.switchConnection) && <div class="segmented" role="radiogroup" aria-label="Camera type">{([
+        {(!draft || editing && actions.switchConnection) && <Segmented label="Camera type" name="management-mode" options={[
           ["manual", "Network camera (RTSP)"], ["tapo-c260", "TP-Link Tapo C260"], ["import", "Camstream Mac app"],
-        ] as const).map(([value, label]) =>
-          <label key={value} class="segment"><input type="radio" name="management-mode"
-            checked={(draft && mode === "import" ? "manual" : mode) === value} disabled={blocked}
-            onChange={() => { void switchMode(value); }} /><span>{label}</span></label>
-        )}</div>}
+        ] as const} value={draft && mode === "import" ? "manual" : mode} disabled={blocked} onChange={value => { void switchMode(value); }} />}
         <form id="management-form" ref={form} key={`${key}:${mode}`} onSubmit={(event) => {
           event.preventDefault(); if (blocked) return;
           const data = new FormData(event.currentTarget);
@@ -228,35 +231,37 @@ export function AddCameraDialog({ view, actions, mode: initialMode = "manual" }:
           {mode === "import" && !draft ? <>
             <div class={over ? "drop-zone over" : "drop-zone"} onDragOver={(event) => { event.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(event) => { event.preventDefault(); setOver(false); take(event.dataTransfer?.files); }}>
               <p>Drop the exported .yaml and .env files here</p>
-              <button type="button" class="secondary-button" aria-describedby={fileError ? "management-files-hint management-file-error" : "management-files-hint"} onClick={() => picker.current?.click()}>Choose files</button>
+              <Button aria-describedby={fileError ? "management-files-hint management-file-error" : "management-files-hint"} onClick={() => picker.current?.click()}>Choose files</Button>
               <input ref={picker} type="file" multiple hidden onChange={(event) => { take(event.currentTarget.files); event.currentTarget.value = ""; }} />
               {(files.yaml || files.env) && <ul class="file-list">{files.yaml && <li>{files.yaml.name} · connection</li>}{files.env && <li>{files.env.name} · sign-in</li>}</ul>}
             </div>
             <p id="management-files-hint" class="hint">{files.yaml && !files.env ? "Without the .env file, you’ll enter the username and password next. " : ""}{warnings.imported_grants_ignored}</p>
-            {fileError && <p id="management-file-error" class="field-error" role="alert">{fileError}</p>}
+            {fileError && <p id="management-file-error" class="hint error" role="alert">{fileError}</p>}
             <details class="disclosure"><summary>Where do I find these?</summary><p>In the Mac app, choose Connection Details → Export Connection Files → Show Files in Finder. Keep the camera running for the check.</p></details>
           </> : <>
-            <label>Camera name <input name="name" required maxLength={120} defaultValue={draft?.name ?? ""} autoComplete="off" /></label>
+            <Field label="Camera name"><input name="name" required maxLength={120} defaultValue={draft?.name ?? ""} autoComplete="off" /></Field>
             {tapo ? <>
               <p class="hint">In the Tapo app, open the C260’s Device Settings → Advanced Settings → Camera Account. Create a local username and password and enter them here.</p>
-              <label>Camera IP address or hostname <input name="tapo-host" required maxLength={253} defaultValue={draft ? new URL(draft.endpoint).hostname : ""} autoComplete="off" spellcheck={false} aria-invalid={Boolean(fileError) || undefined} aria-describedby={fileError ? "tapo-host-error" : undefined} onInput={() => setFileError("")} /></label>
-              {fileError && <p id="tapo-host-error" class="field-error" role="alert">{fileError}</p>}
-              <label><span id="tapo-stream-label">Stream quality</span><select aria-labelledby="tapo-stream-label" name="tapo-stream">
+              <Field label="Camera IP address or hostname" mono error={fileError}>
+                <input name="tapo-host" required maxLength={253} defaultValue={draft ? new URL(draft.endpoint).hostname : ""} autoComplete="off" spellcheck={false} onInput={() => setFileError("")} />
+              </Field>
+              <Field label="Stream quality"><select name="tapo-stream">
                 <option value="stream1">High quality</option>
                 <option value="stream2" selected={draft?.endpoint.endsWith("/stream2")}>Standard quality</option>
-              </select></label>
+              </select></Field>
             </> : <>
-            <label>RTSP address <input name="endpoint" required maxLength={2048} placeholder="rtsp://localhost:18556/macbook" defaultValue={draft?.endpoint ?? ""} autoComplete="off" spellcheck={false} aria-invalid={badAddress || undefined}
-              aria-describedby={local ? "management-address-hint management-local-hint" : "management-address-hint"} onInput={(event) => setEndpoint(event.currentTarget.value)} onBlur={() => setTouched(true)} /></label>
-            <p id="management-address-hint" class={badAddress ? "hint field-error" : "hint"}>{badAddress ? "Use rtsp://host:port/path, without a username or password." : "An address the server can reach, without a username or password."}</p>
-            {local && <p id="management-local-hint" class="hint">{warnings.server_relative_localhost}</p>}
-            <label class="switch"><input type="checkbox" role="switch" checked={signIn} aria-describedby={signIn ? undefined : "management-sign-in-hint"} onChange={(event) => { clearSecrets(); setSignIn(event.currentTarget.checked); }} />Requires sign-in</label>
+            <Field label="RTSP address" mono error={badAddress && "Use rtsp://host:port/path, without a username or password."}
+              hint={[!badAddress && "An address the server can reach, without a username or password.", local && warnings.server_relative_localhost]}>
+              <input name="endpoint" required maxLength={2048} placeholder="rtsp://localhost:18556/macbook" defaultValue={draft?.endpoint ?? ""} autoComplete="off" spellcheck={false}
+                onInput={(event) => setEndpoint(event.currentTarget.value)} onBlur={() => setTouched(true)} />
+            </Field>
+            <Checkbox look="switch" label="Requires sign-in" checked={signIn} aria-describedby={signIn ? undefined : "management-sign-in-hint"} onChange={(event) => { clearSecrets(); setSignIn(event.currentTarget.checked); }} />
             {!signIn && <p id="management-sign-in-hint" class="hint">Leave this on for the Camstream Mac app, which always requires sign-in.</p>}
             </>}
           </>}
           {(tapo || signIn && (mode === "manual" || draft)) && <>
-            <label>{tapo ? "Camera Account username" : "Username"} <input name="username" autoComplete="off" maxLength={1024} required={!draft?.credentials_present} aria-describedby={keepHint} /></label>
-            <label>{tapo ? "Camera Account password" : "Password"} <input name="password" type="password" autoComplete="new-password" maxLength={4096} required={!draft?.credentials_present} aria-describedby={keepHint ?? "management-password-hint"} /></label>
+            <Field label={tapo ? "Camera Account username" : "Username"}><input name="username" autoComplete="off" maxLength={1024} required={!draft?.credentials_present} aria-describedby={keepHint} /></Field>
+            <Field label={tapo ? "Camera Account password" : "Password"}><input name="password" type="password" autoComplete="new-password" maxLength={4096} required={!draft?.credentials_present} aria-describedby={keepHint ?? "management-password-hint"} /></Field>
             {keepHint ? <p id={keepHint} class="hint">Leave both blank to keep the ones already entered.</p> : <p id="management-password-hint" class="hint">{tapo ? "Use the local Camera Account created in the Tapo app." : "For the Camstream Mac app, both are in its private .env file."}</p>}
           </>}
           </fieldset>
@@ -269,24 +274,24 @@ export function AddCameraDialog({ view, actions, mode: initialMode = "manual" }:
           draft to discard, and Close only once nothing is left. */}
       <div class="dialog-actions">
         {view.saved ? <>
-          <button class="primary-button" type="button" onClick={() => actions.watch(view.saved!.camera_id)}>Watch now</button>
-          {tapo && actions.openSettings && <button type="button" class="secondary-button" disabled={blocked} onClick={() => actions.openSettings?.(view.saved!.camera_id, true)}>Set up pan and tilt</button>}
-          {actions.reset && <button type="button" class="secondary-button" onClick={actions.reset}>Add another</button>}
-          <button type="button" class="secondary-button" onClick={close}>Close</button>
+          <Button kind="primary" onClick={() => actions.watch(view.saved!.camera_id)}>Watch now</Button>
+          {tapo && actions.openSettings && <Button disabled={blocked} onClick={() => actions.openSettings?.(view.saved!.camera_id, true)}>Set up pan and tilt</Button>}
+          {actions.reset && <Button onClick={actions.reset}>Add another</Button>}
+          <Button onClick={close}>Close</Button>
         </> : stuck ? <>
-          {view.storageReady && !view.busy && <button type="button" class="secondary-button" onClick={actions.recover}>Check again</button>}
-          {view.canRetrySave && <button type="button" class="secondary-button" disabled={view.busy} onClick={actions.retrySave}>Try saving again</button>}
-          {view.canAbandon && <button type="button" class="danger-button" onClick={actions.abandon}>Discard changes</button>}
-        </> : view.phase === "canceled" ? <button type="button" class="secondary-button" onClick={close}>Close</button> : <>
-          {step === 0 && <button class="primary-button" type="submit" form="management-form" disabled={blocked}>{editing ? "Update details" : "Continue"}</button>}
-          {step === 0 && editing && <button type="button" class="secondary-button" onClick={() => setEditing(false)}>Back</button>}
+          {view.storageReady && !view.busy && <Button onClick={actions.recover}>Check again</Button>}
+          {view.canRetrySave && <Button disabled={view.busy} onClick={actions.retrySave}>Try saving again</Button>}
+          {view.canAbandon && <Button kind="danger" onClick={actions.abandon}>Discard changes</Button>}
+        </> : view.phase === "canceled" ? <Button onClick={close}>Close</Button> : <>
+          {step === 0 && <Button kind="primary" type="submit" form="management-form" disabled={blocked}>{editing ? "Update details" : "Continue"}</Button>}
+          {step === 0 && editing && <Button onClick={() => setEditing(false)}>Back</Button>}
           {step === 1 && (activeTest ? <>
-            <button type="button" class="secondary-button" disabled={view.unresolved} onClick={actions.cancelTest}>Stop check</button>
-            {view.test?.source_media_observed && <button type="button" class="secondary-button" onClick={() => { void video.current?.play().catch(() => {}); }}>Play preview</button>}
-          </> : <button type="button" class="primary-button" disabled={blocked || draft?.state === "expired" || draft?.state === "canceled"} onClick={() => { if (video.current) actions.test(video.current); }}>{view.test ? "Check again" : "Check connection"}</button>)}
-          {step === 2 && <button type="button" class="primary-button" disabled={blocked || draft?.state !== "tested" || draft.test?.cleanup !== "confirmed"} onClick={actions.save}>Save camera</button>}
-          {step > 0 && <button type="button" class="secondary-button" disabled={blocked || activeTest || draft?.state === "saving"} onClick={() => setEditing(true)}>Edit details</button>}
-          {draft && <button type="button" class="ghost-button" disabled={blocked} onClick={() => { clearSecrets(); actions.cancel(); }}>Cancel</button>}
+            <Button disabled={view.unresolved} onClick={actions.cancelTest}>Stop check</Button>
+            {view.test?.source_media_observed && <Button onClick={() => { void video.current?.play().catch(() => {}); }}>Play preview</Button>}
+          </> : <Button kind="primary" disabled={blocked || draft?.state === "expired" || draft?.state === "canceled"} onClick={() => { if (video.current) actions.test(video.current); }}>{view.test ? "Check again" : "Check connection"}</Button>)}
+          {step === 2 && <Button kind="primary" disabled={blocked || draft?.state !== "tested" || draft.test?.cleanup !== "confirmed"} onClick={actions.save}>Save camera</Button>}
+          {step > 0 && <Button disabled={blocked || activeTest || draft?.state === "saving"} onClick={() => setEditing(true)}>Edit details</Button>}
+          {draft && <Button kind="ghost" disabled={blocked} onClick={() => { clearSecrets(); actions.cancel(); }}>Cancel</Button>}
         </>}
       </div>
     </div>

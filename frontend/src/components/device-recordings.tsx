@@ -3,6 +3,9 @@ import type { DeviceRecording, ManagementErrorCode } from "../services/contracts
 import { archiveDay, localInput, utcOffset, wallClockInstants } from "../services/archive-time";
 import { DeviceRecordingsClient } from "../services/device-recordings-api";
 import { managementCode, type ManagementClient } from "../services/management-api";
+import { Button } from "../ui/button";
+import { Callout } from "../ui/callout";
+import { Field } from "../ui/field";
 
 type Window = { from: string; to: string };
 const fields = ["from", "to"] as const;
@@ -126,12 +129,12 @@ export default function DeviceRecordings({ camera, transport }: { camera: string
       {fields.map(field => {
         const label = field === "from" ? "From" : "To";
         return <div key={field}>
-          <label>{label}<input type="datetime-local" required value={inputs[field]} onInput={event => {
+          <Field label={label}><input type="datetime-local" required value={inputs[field]} onInput={event => {
             const value = event.currentTarget.value;
             setInputs(current => ({ ...current, [field]: value }));
             setOccurrence(current => ({ ...current, [field]: undefined }));
-          }} /></label>
-          {options[field].length > 1 && <label>{label} occurrence
+          }} /></Field>
+          {options[field].length > 1 && <Field label={`${label} occurrence`}>
             <select value={selectedInstant(field)?.toString() ?? ""} onChange={event => {
               const value = event.currentTarget.value;
               setOccurrence(current => ({ ...current, [field]: value ? Number(value) : undefined }));
@@ -141,15 +144,15 @@ export default function DeviceRecordings({ camera, transport }: { camera: string
                 {index === 0 ? "Earlier" : "Later"} ({utcOffset(instant)})
               </option>)}
             </select>
-          </label>}
+          </Field>}
         </div>;
       })}
-      <button type="submit" class="secondary-button">Apply time range</button>
+      <Button type="submit">Apply time range</Button>
     </form>
     <p class="small">Times use your local time zone.</p>
-    {filterError && <p role="alert" class="management-error">{filterError}</p>}
+    {filterError && <Callout tone="danger" role="alert">{filterError}</Callout>}
     {busy && <p role="status">Loading camera recordings…</p>}
-    {listError && <p role="alert" class="management-error">{listError}</p>}
+    {listError && <Callout tone="danger" role="alert">{listError}</Callout>}
     {items?.length === 0 && <p>No recordings on the camera for this time range.</p>}
     {preparing && <p role="status">Preparing camera playback…</p>}
     {playing && <video key={playing.run} src={client.media(playing.item)} controls autoPlay muted playsInline
@@ -160,22 +163,22 @@ export default function DeviceRecordings({ camera, transport }: { camera: string
         setPreparing(false);
         setMediaError("This recording couldn’t play. Refresh the list if it expired or your access changed.");
       }} />}
-    {mediaError && <p role="alert" class="management-error">{mediaError}</p>}
+    {mediaError && <Callout tone="danger" role="alert">{mediaError}</Callout>}
     {!!items?.length && <ul class="viewpoint-list">
       {items.map(item => <li key={item.id}>
         <span><time dateTime={item.started_at}>{timestamp(item)}</time><br /><span class="small">{Math.ceil((Date.parse(item.ended_at) - Date.parse(item.started_at)) / 1000)} sec</span></span>
-        <button type="button" class="secondary-button" disabled={busy} aria-label={`Play camera recording from ${timestamp(item)}`}
+        <Button disabled={busy} aria-label={`Play camera recording from ${timestamp(item)}`}
           aria-current={playing?.item.id === item.id ? "true" : undefined} onClick={() => {
             setMediaError("");
             setPreparing(true);
             setPlaying({ item, run: ++playRun.current });
-          }}>{playing?.item.id === item.id ? "Replay" : "Play"}</button>
+          }}>{playing?.item.id === item.id ? "Replay" : "Play"}</Button>
       </li>)}
     </ul>}
     <div class="drawer-row">
-      <button type="button" class="secondary-button" disabled={busy} onClick={() => void load(applied)}>Refresh recordings</button>
-      {next !== undefined && <button type="button" class="secondary-button" disabled={busy || preparing}
-        onClick={() => void load(applied, next)}>Load more recordings</button>}
+      <Button disabled={busy} onClick={() => void load(applied)}>Refresh recordings</Button>
+      {next !== undefined && <Button disabled={busy || preparing}
+        onClick={() => void load(applied, next)}>Load more recordings</Button>}
     </div>
   </section>;
 }

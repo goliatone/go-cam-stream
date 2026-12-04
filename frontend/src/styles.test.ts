@@ -19,7 +19,7 @@ const css = [...imports.map((file) => sheets[file] ?? ""), layout].join("\n");
 // for text, and 3:1 for icons that identify a control and for focus rings. What
 // sits on the video is checked over a white frame, the worst case for its light
 // text and icons. A pill's mark takes its text colour on the page; on the video
-// and on a tile each mark is checked as a graphic.
+// and on a rail row's thumbnail each mark is checked as a graphic.
 // The tokens are in ui/tokens.css; the share and conversation pages keep their
 // own copies, audited with their own values.
 const TEXT = 4.5;
@@ -107,25 +107,29 @@ const get = (r: Rule | undefined, property: string) =>
 
 // The tokens are the first `:root` rule, in tokens.css. The dialog backdrop's token is set on
 // `::backdrop`, which inherits no custom properties in older browsers. When the
-// system prefers dark, a `:root` rule in this media query replaces page tokens.
+// system prefers dark, a `:root` rule in this media query replaces page tokens,
+// and where the pointer is coarse another one raises the control heights.
 const DARK = "@media (prefers-color-scheme: dark)";
+const COARSE = "@media (pointer: coarse)";
 const tokenRule = rule(":root");
 const backdropRule = rule("::backdrop");
 const darkRule = rule(":root", DARK);
-const TOKEN_RULES = [tokenRule, backdropRule, darkRule];
+const coarseRule = rule(":root", COARSE);
+const TOKEN_RULES = [tokenRule, backdropRule, darkRule, coarseRule];
 type Tokens = ReadonlyMap<string, string>;
 const light: Tokens = new Map(
   [tokenRule, backdropRule].flatMap((r) => r?.declarations ?? []),
 );
 const dark: Tokens = new Map([...light, ...(darkRule?.declarations ?? [])]);
+const coarse: Tokens = new Map([...light, ...(coarseRule?.declarations ?? [])]);
 const THEMES = [
   ["light", light],
   ["dark", dark],
 ] as const;
 const styled = rules.filter((r) => !TOKEN_RULES.includes(r));
-/** A value with each token replaced by its light definition. */
-const resolve = (value: string) =>
-  value.replace(/var\((--[\w-]+)\)/g, (_, name: string) => light.get(name) ?? "");
+/** A value with each token replaced by its definition, the light one by default. */
+const resolve = (value: string, tokens: Tokens = light) =>
+  value.replace(/var\((--[\w-]+)\)/g, (_, name: string) => tokens.get(name) ?? "");
 
 function parse(value: string): RGBA {
   const hex = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(value)?.[1];
@@ -167,7 +171,8 @@ function contrast(foreground: RGBA, background: RGBA) {
 }
 
 const WHITE_FRAME: RGBA = [255, 255, 255, 1];
-// Rails and side panels, cards and dialogs, raised controls, wells and fields.
+// Rails and side panels, cards and dialogs, raised controls, wells and fields,
+// and the fills of callouts.
 const PAGE = [
   "--bg",
   "--panel",
@@ -176,6 +181,8 @@ const PAGE = [
   "--sunken",
   "--field",
   "--accent-soft",
+  "--busy-soft",
+  "--danger-soft",
 ];
 type Pair = [what: string, colour: string, background: RGBA, needs: number];
 /** What is drawn, its colour, what it is drawn on and the ratio it needs. */
@@ -200,8 +207,9 @@ function pairs(theme: Tokens): Pair[] {
     ["Stale status on a phone", "--busy", token("--surface"), TEXT],
     ["Top bar icon on hover", "--text", token("--raised"), GRAPHIC],
     ["Chosen view in the top bar", "--accent", token("--accent-soft"), GRAPHIC],
-    // The camera icon on each tile, the collapsed rail's only content.
-    ...[0, 1, 2, 3, 4, 5, 6, 7].map((n): Pair => [`Camera tile ${n}`, "--on-tile", token(`--tile-${n}`), GRAPHIC]),
+    // A thumbnail without a frame, the collapsed rail's only content with its
+    // mark, shows the camera icon or the number key in muted text on raised.
+    ["Camera icon on a thumbnail", "--text-3", token("--raised"), GRAPHIC],
     ["Copied link notice", "--surface", token("--text"), TEXT],
     // Buttons and fields on the page
     ["Primary button", "--on-accent", token("--accent"), TEXT],
@@ -213,21 +221,39 @@ function pairs(theme: Tokens): Pair[] {
     ["Disabled field", "--text-3", token("--sunken"), TEXT],
     ["Add Camera", "--accent", token("--panel"), TEXT],
     ["Add Camera on hover", "--accent", token("--sunken"), TEXT],
-    ["Chosen segment, and Verified", "--accent", token("--accent-soft"), TEXT],
+    ["Verified", "--accent", token("--accent-soft"), TEXT],
+    // Fields: a hint, the edge on the field and around it, and an invalid edge.
+    // A step to come and a waiting check take the hint's colour and the edge's.
+    ["Field hint, a step to come and a check's detail", "--text-3", token("--surface"), TEXT],
+    ...(["--field", "--surface", "--bg"] as const).map(
+      (bg): Pair => [`Field edge on ${bg}`, "--field-line", token(bg), GRAPHIC],
+    ),
+    ["Invalid field edge", "--danger", token("--field"), GRAPHIC],
     // Status and setup pills; an idle pill is muted text on raised.
     ["Live", "--live", token("--live-soft"), TEXT],
     ["Reconnecting, and Needs a new check", "--busy", token("--busy-soft"), TEXT],
-    // A tile's status mark sits on a disc of the rail's colour.
+    // A rail row's status mark sits on a disc of the rail's colour.
     ...(["--live", "--busy", "--danger"] as const).map(
-      (mark): Pair => [`Status mark ${mark} on a tile`, mark, token("--panel"), GRAPHIC],
+      (mark): Pair => [`Status mark ${mark} on a rail row`, mark, token("--panel"), GRAPHIC],
     ),
-    // Adding a camera: the sign-in switch, the step bar and the checklist marks
+    // Adding a camera: the sign-in switch, the steps and the checks
     ["Switch track, off", "--text-2", token("--surface"), GRAPHIC],
     ["Switch track, on, and current step", "--accent", token("--surface"), GRAPHIC],
     ["Switch thumb, on", "--surface", token("--accent"), GRAPHIC],
+    ["Done step", "--on-accent", token("--accent"), GRAPHIC],
+    ["Running check", "--busy", token("--surface"), GRAPHIC],
     ["Passed check", "--accent", token("--accent-soft"), GRAPHIC],
     ["Failed check", "--danger", token("--danger-soft"), GRAPHIC],
-    ["Details and Where do I find these?", "--accent", token("--surface"), TEXT],
+    ["Details, Where do I find these? and the current step", "--accent", token("--surface"), TEXT],
+    // A callout's icon on its tone's fill, and a failed check's details on the
+    // danger fill.
+    ...([
+      ["--raised", "--text-2"],
+      ["--accent-soft", "--accent"],
+      ["--busy-soft", "--busy"],
+      ["--danger-soft", "--danger"],
+    ] as const).map(([fill, mark]): Pair => [`Callout icon on ${fill}`, mark, token(fill), GRAPHIC]),
+    ["Details on a failed check", "--accent", token("--danger-soft"), TEXT],
     ["Refresh icon on hover", "--busy", token("--raised"), GRAPHIC],
     // Buttons on the stage
     ["Primary button on the stage", "--stage", token("--on-stage"), TEXT],
@@ -237,15 +263,14 @@ function pairs(theme: Tokens): Pair[] {
     ["Stage text", "--on-stage", token("--stage"), TEXT],
     ["Muted stage text", "--on-stage-2", token("--stage"), TEXT],
     ["Message icon", "--on-stage-2", token("--stage-raised"), GRAPHIC],
-    ["Status pill on the video", "--on-stage", on(WHITE_FRAME, "--glass"), TEXT],
+    ["Status pill and callout on the video", "--on-stage", on(WHITE_FRAME, "--glass"), TEXT],
+    ["Countdown and callout icon on the video", "--on-stage-2", on(WHITE_FRAME, "--glass"), TEXT],
     ...(["--stage-live", "--stage-busy", "--stage-danger"] as const).map(
       (mark): Pair => [`Status mark ${mark} on the video`, mark, on(WHITE_FRAME, "--glass"), GRAPHIC],
     ),
     // A grid tile's frame may be any picture too.
-    ["Frame age on a tile", "--on-stage-soft", on(WHITE_FRAME, "--glass"), TEXT],
+    ["Frame age on a grid tile", "--on-stage-soft", on(WHITE_FRAME, "--glass"), TEXT],
     ["Cameras button", "--on-stage-strong", on(WHITE_FRAME, "--glass"), TEXT],
-    ["Reconnecting notice", "--on-stage", on(WHITE_FRAME, "--stage-scrim"), TEXT],
-    ["Countdown", "--on-stage-2", on(WHITE_FRAME, "--stage-scrim"), TEXT],
     // A message's scrim is weakest at its edge.
     ["Message title", "--on-stage", on(WHITE_FRAME, "--stage-scrim-edge"), TEXT],
     ["Message copy", "--on-stage-2", on(WHITE_FRAME, "--stage-scrim-edge"), TEXT],
@@ -288,17 +313,13 @@ const BACKINGS: [selector: string, property: string, value: string][] = [
   ],
   [".has-prompt .player-message", "background", "var(--stage-scrim)"],
   [".on-stage", "background", "var(--glass)"],
-  [".tile-age", "background", "var(--glass)"],
+  [".thumb-age", "background", "var(--glass)"],
   [".overlay-cameras", "background", "var(--glass)"],
-  [".player-notice", "background", "var(--stage-scrim)"],
-  [".video-stage .secondary-button", "background", "var(--glass-weak)"],
-  [
-    ".video-stage .secondary-button:hover:not(:disabled)",
-    "background",
-    "var(--stage-hover)",
-  ],
+  [".callout.on-stage", "background", "var(--glass)"],
+  [".stage-secondary", "background", "var(--glass-weak)"],
+  [".stage-secondary:hover", "background", "var(--stage-hover)"],
   [".player-hint", "background", "var(--stage-tip)"],
-  [".control-button::after", "background", "var(--stage-tip)"],
+  ["[data-tip]::after", "background", "var(--stage-tip)"],
   [
     ".player-toolbar",
     "background",
@@ -320,24 +341,17 @@ const SETTERS: [styles: RegExp, property: RegExp, selectors: string[]][] = [
     [".video-stage.has-message::before", ".video-stage.has-prompt::before"],
   ],
   [/\.player-message(?![\w-])/, BACKGROUND, [".has-prompt .player-message"]],
-  [/\.on-stage(?![\w-])/, BACKGROUND, [".on-stage"]],
-  [/\.tile-age(?![\w-])/, BACKGROUND, [".tile-age"]],
+  [/\.on-stage(?![\w-])/, BACKGROUND, [".on-stage", ".callout.on-stage"]],
+  [/\.thumb-age(?![\w-])/, BACKGROUND, [".thumb-age"]],
   [/\.overlay-cameras(?![\w-])/, BACKGROUND, [".overlay-cameras"]],
-  [/\.player-notice(?![\w-])/, BACKGROUND, [".player-notice"]],
-  // The page's rules come first; on the stage, `.video-stage` outranks each.
+  // A disabled stage button is opaque, so its pair needs no frame.
   [
-    /\.secondary-button(?![\w-])/,
+    /\.stage-secondary(?![\w-])/,
     BACKGROUND,
-    [
-      ".secondary-button",
-      ":is(.secondary-button, .ghost-button):hover:not(:disabled)",
-      ":is(.primary-button, .secondary-button, .danger-button):disabled",
-      ".video-stage .secondary-button",
-      ".video-stage .secondary-button:hover:not(:disabled)",
-    ],
+    [".stage-secondary", ".stage-secondary:hover", ":is(.stage-primary, .stage-secondary):disabled"],
   ],
   [/\.player-hint(?![\w-])/, BACKGROUND, [".player-hint"]],
-  [/\.control-button(?![\w-]).*::after$/, BACKGROUND, [".control-button::after"]],
+  [/\[data-tip\].*::after$/, BACKGROUND, ["[data-tip]::after"]],
   [/\.player-toolbar(?![\w-])/, BACKGROUND, [".player-toolbar"]],
   [
     /:focus/,
@@ -368,6 +382,59 @@ function specificity(selector: string): number[] {
 const outranks = (a: number[], b: number[]) =>
   (a[0]! - b[0]! || a[1]! - b[1]! || a[2]! - b[2]!) >= 0;
 
+/** The parts of a compound selector, such as `.a`, `[b]`, `:hover` and `:not(…)`. */
+const PART = /:(?:is|not)\((?:[^()]|\([^()]*\))*\)|::?[\w-]+|\.[\w-]+|\[[^\]]*\]|\*|[a-z][\w-]*/gi;
+type Part = string | { is: boolean; of: Part[][] };
+const compounds = new Map<string, Part[]>();
+/** A compound selector's parts, with the arguments of `:is()` and `:not()` read too. */
+function read(compound: string): Part[] {
+  let parts = compounds.get(compound);
+  if (!parts) {
+    const found = compound.match(PART) ?? [];
+    if (found.join("") !== compound) throw new Error(`Cannot read ${compound}`);
+    parts = found.map((part) => {
+      const inner = /^:(is|not)\((.*)\)$/.exec(part);
+      return inner ? { is: inner[1] === "is", of: splitTop(inner[2]!, /,/).map(read) } : part;
+    });
+    compounds.set(compound, parts);
+  }
+  return parts;
+}
+/** Whether a compound selector matches an element, given as the simple
+    selectors it matches, such as `button`, `.btn` and `:hover`. */
+const matches = (parts: Part[], element: ReadonlySet<string>): boolean =>
+  parts.every((part) =>
+    typeof part === "string"
+      ? part === "*" || element.has(part)
+      : part.of.some((one) => matches(one, element)) === part.is,
+  );
+type Setter = { rule: Rule; selector: string; subject: Part[]; weight: number[] };
+/** Each selector of the rules that set `property`, in source order. */
+const setters = (property: RegExp): Setter[] =>
+  rules.flatMap((r) =>
+    r.declarations.some(([name]) => property.test(name))
+      ? splitTop(r.selector, /,/).map((selector) => ({
+          rule: r,
+          selector,
+          subject: read(splitTop(selector, /[\s>+~]/).at(-1)!),
+          weight: specificity(selector),
+        }))
+      : [],
+  );
+/** The setter that wins on an element, wherever it sits: any ancestor is taken
+    to match. `at` picks the at-rules that apply. */
+const cascade = (list: Setter[], element: ReadonlySet<string>, at: (at: string) => boolean) =>
+  list.reduce<Setter | undefined>(
+    (won, one) =>
+      at(one.rule.at) && matches(one.subject, element) && (!won || outranks(one.weight, won.weight))
+        ? one
+        : won,
+    undefined,
+  );
+/** Every combination of some of `states`, the empty one first. */
+const combinations = <T,>(states: readonly T[]): T[][] =>
+  states.reduce<T[][]>((all, state) => [...all, ...all.map((some) => [...some, state])], [[]]);
+
 /** Properties whose values can paint a colour. */
 const PAINTS =
   /color|background|border|outline|shadow|fill|stroke|caret|accent|column-rule|text-decoration|filter/;
@@ -394,18 +461,28 @@ const offending = (test: (property: string, value: string) => boolean) =>
       .map(([property, value]) => `${selector} { ${property}: ${value} }`),
   );
 
-// A control is 44 px square with a 20 px icon at its centre (player.tsx).
+// A control is a square as high as `--control-h`, with a 20 px icon at its
+// centre (player.tsx).
 const ICON = 20;
 // On a phone in landscape the safe-area padding grows to the home indicator's
 // inset, 21 px on an iPhone.
 const INSET = 21;
-const length = (value: string) => {
-  const max = /^max\(([\d.]+)px, env\([\w-]+\)\)$/.exec(value);
-  return max ? Math.max(Number(max[1]), INSET) : parseFloat(value);
+/** A length in px: a number, `max(Npx, env(…))` at the inset, or a sum in `calc()`. */
+const length = (value: string, tokens: Tokens) => {
+  const plain = resolve(value, tokens);
+  const max = /^max\(([\d.]+)px, env\([\w-]+\)\)$/.exec(plain);
+  if (max) return Math.max(Number(max[1]), INSET);
+  const sum = /^calc\((.*)\)$/.exec(plain);
+  if (!sum) return parseFloat(plain);
+  const [first, ...terms] = sum[1]!.split(" ");
+  let total = parseFloat(first!);
+  for (let i = 0; i < terms.length; i += 2)
+    total += (terms[i] === "-" ? -1 : 1) * parseFloat(terms[i + 1]!);
+  return total;
 };
 const SIDES = ["top", "right", "bottom", "left"];
 /** The padding of `selector` at each at-rule that changes it, top first. */
-function paddings(selector: string) {
+function paddings(selector: string, tokens: Tokens = light) {
   const boxes = new Map<string, number[]>();
   for (const r of rules)
     if (subjects(r.selector).includes(selector))
@@ -413,14 +490,14 @@ function paddings(selector: string) {
         if (!property.startsWith("padding")) continue;
         const box = [...(boxes.get(r.at) ?? boxes.get("") ?? [])];
         if (property === "padding") {
-          const [top, right = top, bottom = top, left = right] = value
-            .split(" ")
-            .map(length);
+          const [top, right = top, bottom = top, left = right] = splitTop(value, /\s/).map(
+            (part) => length(part, tokens),
+          );
           box.splice(0, 4, top!, right!, bottom!, left!);
         } else {
           const side = SIDES.indexOf(property.slice("padding-".length));
           if (side < 0) throw new Error(`${r.selector} sets ${property}`);
-          box[side] = length(value);
+          box[side] = length(value, tokens);
         }
         boxes.set(r.at, box);
       }
@@ -481,10 +558,13 @@ describe("viewer styles", () => {
         .map(([name]) => name)
         .filter((name) => !name.startsWith("--")),
     ).toEqual([]);
-    // The dark theme only replaces tokens, so both themes have each one. It
-    // comes after them, or they would win, and no other rule redefines a token.
-    expect(darkRule?.declarations.filter(([name]) => !light.has(name))).toEqual([]);
-    expect(rules.indexOf(darkRule!)).toBeGreaterThan(rules.indexOf(tokenRule!));
+    // The dark theme and a coarse pointer only replace tokens, so each has every
+    // one. They come after them, or they would lose, and no other rule
+    // redefines a token.
+    for (const replacing of [darkRule, coarseRule]) {
+      expect(replacing?.declarations.filter(([name]) => !light.has(name))).toEqual([]);
+      expect(rules.indexOf(replacing!)).toBeGreaterThan(rules.indexOf(tokenRule!));
+    }
     expect(
       styled.flatMap((r) =>
         r.declarations
@@ -593,37 +673,74 @@ describe("viewer styles", () => {
     }
   });
 
-  // The page's button rules apply on the stage too, so the stage's rules must
-  // win the cascade there, in each state, for every colour they set.
-  it("give primary and secondary buttons on the stage its colours in every state", () => {
-    for (const role of [".primary-button", ".secondary-button"])
-      for (const hover of [false, true])
-        for (const disabled of [false, true])
-          for (const property of ["background", "color", "border-color"]) {
-            let winner: { selector: string; weight: number[] } | undefined;
-            for (const r of rules) {
-              if (r.at) continue;
-              const sets = r.declarations.some(
-                ([name]) =>
-                  name === property || (property === "border-color" && name === "border"),
-              );
-              if (!sets) continue;
-              for (const selector of splitTop(r.selector, /,/)) {
-                const parts = splitTop(selector, /[\s>+~]/);
-                const subject = parts.at(-1)!;
-                const above = parts.slice(0, -1).join(" ");
-                if (!subject.includes(role) || (above && above !== ".video-stage")) continue;
-                const enabledOnly = subject.includes(":not(:disabled)");
-                if (subject.includes(":hover") && !hover) continue;
-                if (enabledOnly && disabled) continue;
-                if (!enabledOnly && subject.includes(":disabled") && !disabled) continue;
-                const weight = specificity(selector);
-                if (!winner || outranks(weight, winner.weight)) winner = { selector, weight };
+  it("give a callout its tone's fill and icon, and on the video glass and stage colours", () => {
+    const value = (selector: string, property: string) => get(rule(selector), property);
+    const glass = ".callout.on-stage";
+    expect(value(glass, "background")).toBe("var(--glass)");
+    // Tone, fill, icon on the page and icon on the video, which shows no success.
+    const TONES = [
+      ["info", "--raised", "--text-2", "--on-stage-2"],
+      ["success", "--accent-soft", "--accent", ""],
+      ["warning", "--busy-soft", "--busy", "--stage-busy"],
+      ["danger", "--danger-soft", "--danger", "--stage-danger"],
+    ] as const;
+    for (const [tone, fill, mark, stage] of TONES) {
+      const page = tone === "info" ? ".callout" : `.callout[data-tone="${tone}"]`;
+      expect(value(page, "background"), tone).toBe(`var(${fill})`);
+      expect(value(`${page} > svg`, "color"), tone).toBe(`var(${mark})`);
+      // Glass replaces each fill, and a stage colour each icon: they come
+      // later and weigh at least as much.
+      const replaced: [string, string][] = [[glass, page]];
+      if (stage) {
+        const icon = tone === "info" ? `${glass} > svg` : `.on-stage[data-tone="${tone}"] > svg`;
+        expect(value(icon, "color"), tone).toBe(`var(${stage})`);
+        replaced.push([icon, `${page} > svg`]);
+        if (tone !== "info") replaced.push([icon, `${glass} > svg`]);
+      }
+      for (const [later, earlier] of replaced) {
+        expect(rules.indexOf(rule(later)!), `${later} after ${earlier}`).toBeGreaterThan(rules.indexOf(rule(earlier)!));
+        expect(outranks(specificity(later), specificity(earlier)), `${later} over ${earlier}`).toBe(true);
+      }
+    }
+  });
+
+  // A button on the video takes its look from a class no page rule shares. In
+  // each state, wherever it sits, the rule that wins each colour uses the
+  // stage's tokens alone, and its text colour comes from one of them rather
+  // than from the page around it.
+  it("give buttons on the stage only the stage's colours, in every state", () => {
+    const STAGE = /^--(?:stage|on-stage|glass)/;
+    const COLOURS = ([
+      ["background", BACKGROUND],
+      ["color", /^color$/],
+      ["border-color", /^border(?:-color)?$/],
+    ] as const).map(([property, sets]) => [property, sets, setters(sets)] as const);
+    // The attributes the stage's buttons carry (player.tsx, viewpoint-picker.tsx).
+    const carried = ["[data-tip]", "[aria-expanded]", '[aria-expanded="true"]', "[aria-haspopup]"];
+    const states = [":hover", ":focus", ":focus-visible", ":disabled", '[aria-disabled="true"]'];
+    const wrong = new Set<string>();
+    for (const kind of ["primary", "secondary", "ghost"])
+      for (const tag of ["button", "a"])
+        for (const square of [[], [".btn-icon"]])
+          for (const state of combinations(states)) {
+            const element = new Set([tag, ".btn", `.stage-${kind}`, ...square, ...carried, ...state]);
+            for (const [property, sets, all] of COLOURS) {
+              const styling = all.filter((one) => matches(one.subject, element));
+              // Each at-rule that applies is checked on its own, over the rules outside any.
+              for (const context of new Set(["", ...styling.map((one) => one.rule.at)])) {
+                const winner = cascade(styling, element, (at) => !at || at === context);
+                const value =
+                  winner?.rule.declarations.filter(([name]) => sets.test(name)).at(-1)?.[1] ?? "";
+                const tokens = [...value.matchAll(/var\((--[\w-]+)\)/g)].map(([, name]) => name!);
+                if ((property === "color" && !tokens.length) || tokens.some((name) => !STAGE.test(name)))
+                  wrong.add(
+                    `${tag}.btn.stage-${kind}${square.join("")}${state.join("")} ${property}: ` +
+                      `${winner?.selector ?? "inherited"} { ${value} }`,
+                  );
               }
             }
-            const state = `${role}${hover ? ":hover" : ""}${disabled ? ":disabled" : ""}`;
-            expect(winner?.selector, `${state} ${property}`).toMatch(/^\.video-stage /);
           }
+    expect([...wrong]).toEqual([]);
   });
 
   it("keep toolbar icons on the solid shade, and focus halos clear of edges and tooltips", () => {
@@ -633,21 +750,26 @@ describe("viewer styles", () => {
           get(rule(".player-toolbar"), "background") ?? "",
         )?.[1],
       ) / 100;
-    const button = parseFloat(get(rule(".control-button"), "height") ?? "");
     const halo = Number(
       /^0 0 0 ([\d.]+)px /.exec(
         get(rule(".video-stage :focus-visible"), "box-shadow") ?? "",
       )?.[1],
     );
-    const toolbars = paddings(".player-toolbar");
-    expect(toolbars.size).toBeGreaterThanOrEqual(3);
-    for (const [at, [top, right, bottom, left]] of toolbars) {
-      const where = at || "the toolbar";
-      const iconTop = bottom! + (button + ICON) / 2;
-      expect(iconTop, where).toBeLessThanOrEqual(
-        solid * (top! + button + bottom!),
-      );
-      expect(Math.min(right!, bottom!, left!), where).toBeGreaterThanOrEqual(halo);
+    // A coarse pointer raises the controls, and any toolbar padding may meet
+    // either height.
+    const heights = [light, coarse].map((tokens) => parseFloat(resolve("var(--control-h)", tokens)));
+    expect(heights).toEqual([36, 44]);
+    for (const [n, tokens] of [light, coarse].entries()) {
+      const button = heights[n]!;
+      const toolbars = paddings(".player-toolbar", tokens);
+      expect(toolbars.size).toBeGreaterThanOrEqual(3);
+      for (const [at, [top, right, bottom, left]] of toolbars) {
+        const where = `${at || "the toolbar"} at ${button} px`;
+        expect(bottom! + (button + ICON) / 2, where).toBeLessThanOrEqual(
+          solid * (top! + button + bottom!),
+        );
+        expect(Math.min(right!, bottom!, left!), where).toBeGreaterThanOrEqual(halo);
+      }
     }
     for (const [at, [top, right, , left]] of paddings(".stage-top"))
       expect(Math.min(top!, right!, left!), at || "the stage top").toBeGreaterThanOrEqual(
@@ -655,7 +777,7 @@ describe("viewer styles", () => {
       );
     const tooltipGap = Number(
       /^calc\(100% \+ ([\d.]+)px\)$/.exec(
-        get(rule(".control-button::after"), "bottom") ?? "",
+        get(rule("[data-tip]::after"), "bottom") ?? "",
       )?.[1],
     );
     expect(tooltipGap).toBeGreaterThan(halo);
@@ -685,16 +807,37 @@ describe("viewer styles", () => {
     expect(failing).toEqual([]);
   });
 
-  it("keep the stream select's text at 16 px, so iOS Safari does not zoom in", () => {
-    const sizing = rules.filter(
-      (r) =>
-        subjects(r.selector).some((s) => /^select(?![\w-])/.test(s)) &&
-        r.declarations.some(([name]) => /^font(?:-size)?$/.test(name)),
-    );
-    // Plain `select` selectors, so the last in source order wins.
-    expect(sizing.map((r) => r.selector)).toEqual(["button, select", "select"]);
+  // Pointer target sizes: 36 px controls and 40 px text fields, and 44 px for a finger.
+  it("size buttons, choices and fields from the control heights, which a coarse pointer raises", () => {
     expect(
-      parseFloat(resolve(get(rule("select"), "font-size") ?? "")),
-    ).toBeGreaterThanOrEqual(16);
+      ["--control-h", "--field-h"].map((name) => [name, light.get(name), coarse.get(name)]),
+    ).toEqual([
+      ["--control-h", "36px", "44px"],
+      ["--field-h", "40px", "44px"],
+    ]);
+    expect(get(rule(".btn"), "min-height")).toBe("var(--control-h)");
+    expect(get(rule(".btn-icon"), "width")).toBe("var(--control-h)");
+    expect(get(rule(".check, .switch"), "min-height")).toBe("var(--control-h)");
+    // A segment fills the track inside its padding.
+    expect(get(rule(".segmented"), "padding")).toBe("var(--space-1)");
+    expect(get(rule(".segment"), "min-height")).toBe("calc(var(--control-h) - 2 * var(--space-1))");
+    expect(get(rule("select"), "min-height")).toBe("var(--control-h)");
+    expect(get(rule(".input"), "min-height")).toBe("var(--field-h)");
+  });
+
+  // iOS Safari zooms the page into a form control whose text is under 16 px.
+  it("raise text fields and selects to 16 px where the pointer is coarse", () => {
+    const size = (r: Rule) =>
+      /var\(--fs-[\w-]+\)/.exec(
+        r.declarations.filter(([name]) => /^font(?:-size)?$/.test(name)).at(-1)?.[1] ?? "",
+      )?.[0] ?? "";
+    const fonts = setters(/^font(?:-size)?$/);
+    for (const element of [["select"], ["input", ".input"], ["input", ".input", ".mono"]]) {
+      const where = element.join("");
+      const fine = cascade(fonts, new Set(element), (at) => !at);
+      const touch = cascade(fonts, new Set(element), (at) => !at || at === COARSE);
+      expect(parseFloat(resolve(size(fine!.rule))), where).toBeLessThan(16);
+      expect(parseFloat(resolve(size(touch!.rule))), where).toBeGreaterThanOrEqual(16);
+    }
   });
 });

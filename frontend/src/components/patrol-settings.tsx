@@ -6,6 +6,10 @@ import { managementMessage } from "../services/management-copy";
 import { operationKey } from "../services/management-storage";
 import { maxPatrolDwell, maxPatrolSteps, maxPatrolTotal, PatrolClient, patrolCanRun, patrolReasons, patrolTime } from "../services/patrol-api";
 import { viewpointsFor } from "../services/viewpoint-api";
+import { Button } from "../ui/button";
+import { Callout } from "../ui/callout";
+import { Checkbox } from "../ui/choice";
+import { Field } from "../ui/field";
 
 export interface PatrolSettingsProps {
   camera: string;
@@ -168,7 +172,7 @@ export default function PatrolSettings({ camera, client: transport, revision, ca
   return <section class="drawer-section" aria-labelledby="settings-patrol">
     <h3 id="settings-patrol">Patrol</h3>
     {!status && !error && <p role="status">Loading patrol…</p>}
-    {error && <p class="management-error" role="alert">{managementMessage(error)}</p>}
+    {error && <Callout tone="danger" role="alert">{managementMessage(error)}</Callout>}
     {status && <div role="status">
       {saved && <p>{status.active ? status.step ? `Patrol running · Step ${status.step} of ${saved.steps.length}` : "Patrol starting…" :
         saved.enabled ? "Daily schedule enabled" : "Daily schedule disabled"}</p>}
@@ -176,23 +180,23 @@ export default function PatrolSettings({ camera, client: transport, revision, ca
       {status.reason && <p>{patrolReasons[status.reason]}</p>}
     </div>}
     {(busy || message) && <p role="status">{busy ? "Updating patrol…" : message}</p>}
-    {failure && <p class="management-error" role="alert">{failure}</p>}
+    {failure && <Callout tone="danger" role="alert">{failure}</Callout>}
     {status && <>
       <div class="drawer-row">
         {saved && canMove && (status.active
-          ? <button type="button" class="secondary-button" disabled={locked} onClick={() => void act("stop")}>Stop patrol</button>
-          : <button type="button" class="secondary-button" disabled={locked || !patrolCanRun(status.reason)} onClick={() => void act("run")}>Run patrol</button>)}
-        {status.can_manage && !draft && <button type="button" class="secondary-button" disabled={!canEdit}
-          onClick={edit}>{saved ? "Edit patrol schedule" : "Set up patrol"}</button>}
+          ? <Button disabled={locked} onClick={() => void act("stop")}>Stop patrol</Button>
+          : <Button disabled={locked || !patrolCanRun(status.reason)} onClick={() => void act("run")}>Run patrol</Button>)}
+        {status.can_manage && !draft && <Button disabled={!canEdit}
+          onClick={edit}>{saved ? "Edit patrol schedule" : "Set up patrol"}</Button>}
       </div>
       {!saved && !loading && list && viewpoints.length < 2 && <p class="hint">Save at least two viewpoints to set up patrol.</p>}
       {(draft || !saved && inventoryError) && <>
-        {inventoryError && <p class="management-error" role="alert">{managementMessage(inventoryError)}</p>}
-        {(inventoryError || draft && !canVerify && !loading) && <button type="button" class="secondary-button" disabled={loading || !!busy} onClick={() => void refresh(true)}>Refresh viewpoints</button>}
+        {inventoryError && <Callout tone="danger" role="alert">{managementMessage(inventoryError)}</Callout>}
+        {(inventoryError || draft && !canVerify && !loading) && <Button disabled={loading || !!busy} onClick={() => void refresh(true)}>Refresh viewpoints</Button>}
       </>}
       {draft && (stale ? <>
-        <p class="management-error" role="alert">The saved route changed. Load it again before saving.</p>
-        <button type="button" class="secondary-button" disabled={!canEdit} onClick={edit}>Load saved route</button>
+        <Callout tone="danger" role="alert">The saved route changed. Load it again before saving.</Callout>
+        <Button disabled={!canEdit} onClick={edit}>Load saved route</Button>
       </> : <PatrolEditor schedule={draft.schedule} viewpoints={viewpoints} disabled={!canEdit} canVerify={canVerify} saved={saved}
         onChange={schedule => setDraft({ ...draft, schedule })} onSave={schedule => void act("save", schedule)}
         onCancel={() => setDraft(undefined)} />)}
@@ -232,45 +236,47 @@ function PatrolEditor({ schedule, viewpoints, saved, disabled, canVerify, onChan
   }}>
     <fieldset disabled={disabled}>
       <legend>Patrol schedule</legend>
-      <label class="switch"><input type="checkbox" checked={schedule.enabled}
-        onChange={event => onChange({ ...schedule, enabled: event.currentTarget.checked })} /> Run daily</label>
-      <label>Start time <input type="time" required value={schedule.start_at}
-        onInput={event => onChange({ ...schedule, start_at: event.currentTarget.value })} /></label>
-      <label>Time zone <input required maxLength={128} value={schedule.time_zone} spellcheck={false}
-        aria-describedby="patrol-time-zone-hint" onInput={event => onChange({ ...schedule, time_zone: event.currentTarget.value })} /></label>
-      <p class="hint" id="patrol-time-zone-hint">Enter an IANA time zone such as America/Los_Angeles or UTC.</p>
+      <Checkbox look="switch" label="Run daily" checked={schedule.enabled}
+        onChange={event => onChange({ ...schedule, enabled: event.currentTarget.checked })} />
+      <Field label="Start time"><input type="time" required value={schedule.start_at}
+        onInput={event => onChange({ ...schedule, start_at: event.currentTarget.value })} /></Field>
+      <Field label="Time zone" hint="Enter an IANA time zone such as America/Los_Angeles or UTC.">
+        <input required maxLength={128} value={schedule.time_zone} spellcheck={false}
+          onInput={event => onChange({ ...schedule, time_zone: event.currentTarget.value })} />
+      </Field>
       <p class="hint">Use at least two different viewpoints. Set each dwell to 1–300 seconds, with up to 900 seconds total.</p>
       <ol aria-label="Patrol route" class="drawer-facts">
         {steps.map((step, i) => <li key={i} class="drawer-section">
           <fieldset>
-            <label for={`patrol-viewpoint-${i}`}>Viewpoint {i + 1}</label>
-            <select id={`patrol-viewpoint-${i}`} value={step.viewpoint_id} required
-              onChange={event => updateStep(i, { viewpoint_id: event.currentTarget.value })}>
-              <option value="">Select a viewpoint</option>
-              {step.viewpoint_id && !viewpoints.some(item => item.id === step.viewpoint_id) &&
-                <option value={step.viewpoint_id}>{canVerify ? "Missing viewpoint" : "Saved viewpoint (unverified)"}</option>}
-              {viewpoints.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-            </select>
-            <label>Dwell {i + 1} (seconds)
+            <Field label={`Viewpoint ${i + 1}`}>
+              <select id={`patrol-viewpoint-${i}`} value={step.viewpoint_id} required
+                onChange={event => updateStep(i, { viewpoint_id: event.currentTarget.value })}>
+                <option value="">Select a viewpoint</option>
+                {step.viewpoint_id && !viewpoints.some(item => item.id === step.viewpoint_id) &&
+                  <option value={step.viewpoint_id}>{canVerify ? "Missing viewpoint" : "Saved viewpoint (unverified)"}</option>}
+                {viewpoints.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
+            </Field>
+            <Field label={`Dwell ${i + 1} (seconds)`}>
               <input type="number" required min={1} max={maxPatrolDwell} value={Number.isNaN(step.dwell_seconds) ? "" : step.dwell_seconds}
                 onInput={event => updateStep(i, { dwell_seconds: event.currentTarget.valueAsNumber })} />
-            </label>
+            </Field>
             <div class="drawer-row">
-              <button type="button" class="secondary-button" aria-label={`Move step ${i + 1} up`} disabled={!i}
-                onClick={event => moveStep(i, -1, event.currentTarget.closest("ol"))}>Up</button>
-              <button type="button" class="secondary-button" aria-label={`Move step ${i + 1} down`} disabled={i === steps.length - 1}
-                onClick={event => moveStep(i, 1, event.currentTarget.closest("ol"))}>Down</button>
-              <button type="button" class="secondary-button" aria-label={`Remove step ${i + 1}`} disabled={steps.length <= 2}
-                onClick={() => onChange({ ...schedule, steps: steps.filter((_, index) => i !== index) })}>Remove</button>
+              <Button aria-label={`Move step ${i + 1} up`} disabled={!i}
+                onClick={event => moveStep(i, -1, event.currentTarget.closest("ol"))}>Up</Button>
+              <Button aria-label={`Move step ${i + 1} down`} disabled={i === steps.length - 1}
+                onClick={event => moveStep(i, 1, event.currentTarget.closest("ol"))}>Down</Button>
+              <Button aria-label={`Remove step ${i + 1}`} disabled={steps.length <= 2}
+                onClick={() => onChange({ ...schedule, steps: steps.filter((_, index) => i !== index) })}>Remove</Button>
             </div>
           </fieldset>
         </li>)}
       </ol>
       <div class="drawer-row">
-        <button type="button" class="secondary-button" disabled={steps.length >= maxPatrolSteps}
-          onClick={() => onChange({ ...schedule, steps: [...steps, newStep()] })}>Add step</button>
-        <button type="submit" class="primary-button" disabled={!valid}>Save patrol schedule</button>
-        <button type="button" class="secondary-button" onClick={onCancel}>Cancel edit</button>
+        <Button disabled={steps.length >= maxPatrolSteps}
+          onClick={() => onChange({ ...schedule, steps: [...steps, newStep()] })}>Add step</Button>
+        <Button kind="primary" type="submit" disabled={!valid}>Save patrol schedule</Button>
+        <Button onClick={onCancel}>Cancel edit</Button>
       </div>
     </fieldset>
   </form>;

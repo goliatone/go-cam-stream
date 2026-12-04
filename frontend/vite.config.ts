@@ -46,5 +46,27 @@ export default defineConfig({
   preview: { host: "127.0.0.1" },
   // Native dynamic imports fetch optional dialogs only when requested. Small
   // shared styles load with the viewer. The manifest supports payload accounting.
-  build: { target: "es2022", modulePreload: false, manifest: true },
+  build: {
+    target: "es2022",
+    modulePreload: false,
+    manifest: true,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          // Field, Checkbox and Segmented load as one chunk, which the add
+          // dialog, the settings and the recordings views share; as two
+          // chunks they cost the management payload about 150 bytes more.
+          // Their dependencies stay where they are: Preact is in the viewer's
+          // chunk, which does not import them.
+          groups: [
+            {
+              name: "form-controls",
+              test: /src[\\/]ui[\\/](field|choice)\.tsx$/,
+              includeDependenciesRecursively: false,
+            },
+          ],
+        },
+      },
+    },
+  },
 });

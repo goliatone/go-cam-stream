@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import type { CameraSummary, StreamSummary } from "../services/contracts";
 import { ClipClient } from "../services/clip-api";
 import { useClipCapture } from "../hooks/use-clip-capture";
+import { Button } from "../ui/button";
+import { Callout } from "../ui/callout";
 import { lazyDialog } from "./lazy-management";
 
 interface Props {
@@ -39,17 +41,17 @@ export default function ClipTools({ camera, stream, epoch, live }: Props) {
   return <>
     <div class="drawer-row" style={{ marginTop: 8, alignItems: "center" }}>
       {stream.can_capture_clips && <>
-        <button type="button" class={active ? "danger-button" : "secondary-button"}
+        <Button kind={active ? "danger" : "secondary"}
           disabled={active ? !!view.busy : !canStart}
           title={!active && !live ? "Wait for live video before starting a clip" : undefined}
           onClick={() => void view.act(active ? "stop" : "start")}>
           {active ? "Stop recording" : check ? "Retry recording request" : "Record clip"}
-        </button>
+        </Button>
         {text && <span class="small" role="status">{text}</span>}
       </>}
-      {canReplay && <button type="button" class="secondary-button" aria-haspopup="dialog" onClick={() => setOpen(true)}>Recordings</button>}
+      {canReplay && <Button aria-haspopup="dialog" onClick={() => setOpen(true)}>Recordings</Button>}
     </div>
-    {stream.can_capture_clips && view.error && <p class="management-error" role="alert">{view.error}</p>}
+    {stream.can_capture_clips && view.error && <Callout tone="danger" role="alert">{view.error}</Callout>}
     {canReplay && open && <Recordings camera={camera} client={client} saved={view.current?.clip_id} close={() => setOpen(false)} />}
   </>;
 }

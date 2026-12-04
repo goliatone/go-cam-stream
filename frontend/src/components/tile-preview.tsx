@@ -1,9 +1,9 @@
-import { CameraIcon } from "./icon";
+import type { ComponentChildren } from "preact";
 import { duration, useTick } from "./status";
 
 /**
- * What a camera's tile shows. Live video or a server snapshot would be new
- * kinds, drawn here, with no change to the tile or the grid.
+ * What a camera's thumbnail shows. Live video or a server snapshot would be new
+ * kinds, drawn here, with no change to the thumbnail, the rail or the grid.
  */
 export type PreviewSource =
   | { kind: "none" }
@@ -11,24 +11,30 @@ export type PreviewSource =
   | { kind: "frame"; url: string; at: number };
 
 /**
- * A tile's picture: the camera's last frame and how long ago it was seen, or
- * its colour tile. A kind this page does not know shows the colour tile.
+ * A thumbnail's picture: the camera's last frame, with how long ago it was seen
+ * when `age` is set, or `placeholder` when there is no picture. A kind this page
+ * does not know shows the placeholder.
  */
-export function TilePreview({ source, tile }: { source: PreviewSource; tile: number }) {
+export function TilePreview({
+  source,
+  age,
+  placeholder,
+}: {
+  source: PreviewSource;
+  age: boolean;
+  placeholder: ComponentChildren;
+}) {
+  if (source.kind !== "frame") return <>{placeholder}</>;
   return (
-    <span class={`tile-preview tile-${tile}`}>
-      {source.kind === "frame" ? <Frame {...source} /> : <CameraIcon />}
-    </span>
+    <>
+      <img src={source.url} alt="" />
+      {age && <Age at={source.at} />}
+    </>
   );
 }
 
-function Frame({ url, at }: { url: string; at: number }) {
+function Age({ at }: { at: number }) {
   useTick(true);
-  const age = performance.now() - at;
-  return (
-    <>
-      <img src={url} alt="" />
-      <span class="tile-age">Seen {age < 3000 ? "just now" : `${duration(age)} ago`}</span>
-    </>
-  );
+  const ago = performance.now() - at;
+  return <span class="thumb-age">Seen {ago < 3000 ? "just now" : `${duration(ago)} ago`}</span>;
 }

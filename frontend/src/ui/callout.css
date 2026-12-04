@@ -1,0 +1,62 @@
+/* A note with a tone. A tinted fill and the tone's icon carry it, and the words
+   stay at full contrast on the fill. */
+.callout {
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--raised);
+  font: var(--fs-body) / var(--lh-body) var(--font);
+}
+/* The icon's box is one line high, so the icon centres on the first line. */
+.callout > svg {
+  flex: none;
+  height: var(--lh-body);
+  color: var(--text-2);
+}
+.callout > div {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  min-width: 0;
+}
+.callout-title {
+  font-weight: 600;
+}
+.callout-action {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.callout[data-tone="success"] {
+  background: var(--accent-soft);
+}
+.callout[data-tone="success"] > svg {
+  color: var(--accent);
+}
+.callout[data-tone="warning"] {
+  background: var(--busy-soft);
+}
+.callout[data-tone="warning"] > svg {
+  color: var(--busy);
+}
+.callout[data-tone="danger"] {
+  background: var(--danger-soft);
+}
+.callout[data-tone="danger"] > svg {
+  color: var(--danger);
+}
+/* On the video it takes the pills' glass, edge and text (status-pill.css), and
+   its icon a stage colour. These follow the tones, so they outrank them. */
+.callout.on-stage {
+  background: var(--glass);
+}
+.callout.on-stage > svg {
+  color: var(--on-stage-2);
+}
+.on-stage[data-tone="warning"] > svg {
+  color: var(--stage-busy);
+}
+.on-stage[data-tone="danger"] > svg {
+  color: var(--stage-danger);
+}

@@ -1,0 +1,55 @@
+/* The steps of a flow, joined by short lines: a filled check for each done
+   step, an accent ring around the current one's number, and a plain ring around
+   the numbers still to come. */
+.stepper {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  color: var(--text-3);
+  font: 500 var(--fs-small) / var(--lh-small) var(--font);
+}
+.stepper li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  counter-increment: step;
+}
+.stepper li + li::before {
+  content: "";
+  width: 16px;
+  height: 1px;
+  background: var(--line-strong);
+}
+.step-mark {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--field-line);
+  border-radius: 50%;
+  font-size: var(--fs-caption);
+}
+/* A step not done yet shows its number. */
+.step-mark:empty::before {
+  content: counter(step);
+}
+.stepper :is([data-state="done"], [aria-current]) {
+  color: var(--text);
+}
+.stepper [aria-current] {
+  font-weight: 600;
+}
+.stepper [aria-current] .step-mark {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.stepper [data-state="done"] .step-mark {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}

@@ -272,9 +272,9 @@ const observed: readonly Scenario[] = [
   "reconnecting",
 ];
 
-// Grid tiles: drawn stand-ins for frames this page kept, seen seconds and
-// minutes before the preview opened. Front porch's source is a kind this page
-// does not know, which shows its colour tile.
+// Thumbnails in the rail and the grid: drawn stand-ins for frames this page
+// kept, seen seconds and minutes before the preview opened. Front porch's source
+// is a kind this page does not know, which shows the placeholder.
 const drawn = (from: string, to: string) =>
   `data:image/svg+xml,${encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 9"><linearGradient id="g" x2="1" y2="1"><stop stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient><rect width="16" height="9" fill="url(#g)"/></svg>`,

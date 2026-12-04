@@ -28,6 +28,8 @@ import {
   StopIcon,
   VolumeIcon,
 } from "./icon";
+import { Button, buttonClass } from "../ui/button";
+import { Callout } from "../ui/callout";
 import { StatusPill } from "../ui/status-pill";
 import {
   Countdown,
@@ -521,10 +523,12 @@ export function Player({
         </div>
         <div class="stage-center">
           {recovering && (
-            <p class="player-notice">
-              Reconnecting…
-              {recoverBy !== undefined && <Countdown until={recoverBy} />}
-            </p>
+            <Callout tone="warning" surface="stage" class="player-notice">
+              <p>
+                Reconnecting…
+                {recoverBy !== undefined && <>{" "}<Countdown until={recoverBy} /></>}
+              </p>
+            </Callout>
           )}
           {message && (
             <div class="player-message" role="status" aria-live="polite">
@@ -542,27 +546,27 @@ export function Player({
               )}
               <div class="message-actions">
                 {prompt && (
-                  <button
-                    type="button"
-                    class="primary-button"
+                  <Button
+                    kind="primary"
+                    surface="stage"
+                    icon={PlayIcon}
                     disabled={Boolean(pending)}
                     onClick={() => {
                       if (toggle) void run("Play", toggle);
                     }}
                   >
-                    <PlayIcon />
                     Play video
-                  </button>
+                  </Button>
                 )}
                 {reloadRequired && (
-                  <a class="primary-button" href={reloadHref}>
+                  <a class={buttonClass("primary", true)} href={reloadHref}>
                     Reload page
                   </a>
                 )}
                 {mayRetry && (
-                  <button
-                    type="button"
-                    class="primary-button"
+                  <Button
+                    kind="primary"
+                    surface="stage"
                     disabled={!retryEnabled}
                     {...(!actions.onRetry
                       ? { "aria-describedby": "retry-help" }
@@ -570,17 +574,17 @@ export function Player({
                     onClick={commands.retry}
                   >
                     {pending === "Retry" ? "Trying again…" : "Try again"}
-                  </button>
+                  </Button>
                 )}
                 {switchHelps && onChooseCamera && (
-                  <button
-                    type="button"
-                    class={mayRetry ? "secondary-button" : "primary-button"}
+                  <Button
+                    kind={mayRetry ? "secondary" : "primary"}
+                    surface="stage"
                     aria-haspopup="dialog"
                     onClick={onChooseCamera}
                   >
                     Choose another camera
-                  </button>
+                  </Button>
                 )}
               </div>
               {mayRetry && !actions.onRetry && (
@@ -710,7 +714,7 @@ function Control({
     <>
       <button
         type="button"
-        class="control-button"
+        class={buttonClass("ghost", true, true)}
         aria-label={label}
         aria-keyshortcuts={keys}
         {...(reason

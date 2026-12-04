@@ -2,6 +2,8 @@ import type { Ref } from "preact";
 import type { ErrorCode, TestResult } from "../services/contracts";
 import { managementTestMessage } from "../services/management-copy";
 import { ErrorDetails } from "./status";
+import { Callout } from "../ui/callout";
+import { CheckList } from "../ui/check-list";
 
 const ROWS = ["Reaching the camera", "Receiving video", "Playing in this browser"];
 // Failures that stop the check before the camera is reached, and those in the
@@ -11,9 +13,9 @@ const PLAY: readonly string[] = ["media_connection_failed", "playback_evidence_u
 
 /**
  * A connection check: a mark for each stage above the muted preview, and what
- * to fix when one fails. A row is done only once the server reports camera
- * video, or the check passed; the row a failure points at is failed, and the
- * rest stay waiting.
+ * to fix when one fails. A row passes only once the server reports camera
+ * video, or the check passed; the row a failure points at is failed, with the
+ * failure's code, and the rest stay waiting.
  */
 export function ConnectionCheck({ test, active, video, hidden }: {
   test: TestResult | undefined;
@@ -26,15 +28,16 @@ export function ConnectionCheck({ test, active, video, hidden }: {
   const code = test?.error?.code ?? "";
   const media = test?.source_media_observed;
   const failed = !code ? -1 : media || PLAY.includes(code) ? 2 : REACH.includes(code) ? 0 : 1;
-  const marks = ROWS.map((_, i) => test?.stage === "passed" || media && i < 2 ? "done" : i === failed ? "failed"
-    : failed < 0 && active && i === (media ? 2 : 0) ? "checking" : "waiting");
+  const checks = ROWS.map((label, i) => ({ label, code,
+    state: test?.stage === "passed" || media && i < 2 ? "passed" as const : i === failed ? "failed" as const
+      : failed < 0 && active && i === (media ? 2 : 0) ? "checking" as const : "waiting" as const }));
   return <section class="management-preview" aria-label="Connection check" hidden={hidden}>
-    <ol class="checklist">{ROWS.map((row, i) => <li key={row} data-mark={marks[i]}>{row}<span class="sr-only">: {marks[i]}</span></li>)}</ol>
+    <CheckList checks={checks} />
     <video ref={video} muted playsInline aria-label="Camera preview" />
-    {test?.error && <div class="management-error">
+    {test?.error && <Callout tone="danger">
       <p role="alert">{managementTestMessage(test)}</p>
       <details class="disclosure"><summary>Details</summary><ErrorDetails code={test.error.code as ErrorCode} where={[ROWS[failed] ?? ""]} /></details>
-    </div>}
+    </Callout>}
     {test?.stage === "canceled" && !test.error && <p>The check stopped before it finished.</p>}
   </section>;
 }

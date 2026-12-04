@@ -4,6 +4,9 @@ import type { Clip } from "../services/contracts";
 import { managementCode } from "../services/management-api";
 import { captureMessage } from "../hooks/use-clip-capture";
 import { closeDialog, openDialog } from "../services/shortcuts";
+import { Button } from "../ui/button";
+import { Callout } from "../ui/callout";
+import { Segmented } from "../ui/choice";
 import { CloseIcon } from "./icon";
 import { useOptional } from "./lazy-management";
 
@@ -32,13 +35,12 @@ export default function Recordings({ camera, client, saved, close }: RecordingsP
     <div class="dialog-inner">
       <div class="dialog-head">
         <h2 id="recordings-title">Recordings</h2>
-        <button type="button" class="icon-button" aria-label="Close recordings" onClick={close}><CloseIcon /></button>
+        <Button kind="ghost" icon={CloseIcon} aria-label="Close recordings" onClick={close} />
       </div>
       <p class="small">{camera.name}</p>
-      {canClip && canArchive && <div class="drawer-row recording-sources" role="group" aria-label="Recording source">
-        <button type="button" class="secondary-button" aria-pressed={!archive} onClick={() => setSource("clips")}>Camstream clips</button>
-        <button type="button" class="secondary-button" aria-pressed={archive} onClick={() => setSource("archive")}>On camera</button>
-      </div>}
+      {canClip && canArchive && <Segmented label="Recording source" name="recording-source" options={[
+        ["clips", "Camstream clips"], ["archive", "On camera"],
+      ] as const} value={archive ? "archive" : "clips"} onChange={value => setSource(value)} />}
       {archive ? Content ? <Content key={camera.id} camera={camera.id} transport={client.transport} /> :
         <p role="status">{failed ? "On-camera recordings couldn’t load. Close Recordings and try again." : "Loading the camera archive…"}</p> :
         canClip && <CamstreamClips key={camera.id} camera={camera} client={client} saved={saved} />}
@@ -110,22 +112,22 @@ function CamstreamClips({ camera, client, saved }: Omit<RecordingsProps, "close"
   return <section class="drawer-section" aria-labelledby="camstream-clips-title">
         <h3 id="camstream-clips-title">Camstream clips</h3>
         {listing && <p role="status">Loading clips…</p>}
-        {error && <p class="management-error" role="alert">{error}</p>}
+        {error && <Callout tone="danger" role="alert">{error}</Callout>}
         {visible?.length === 0 && <p>No Camstream clips for this camera.</p>}
         {playing && <video key={playing.clip.id} src={playing.url} controls autoPlay muted playsInline
           aria-label={`Saved clip from ${timestamp(playing.clip)}`} style={{ width: "100%", background: "var(--stage)" }}
           onError={() => { setSelected(undefined); setMediaError("Playback stopped. The clip may have expired or your access may have changed."); }} />}
-        {mediaError && <p class="management-error" role="alert">{mediaError}</p>}
+        {mediaError && <Callout tone="danger" role="alert">{mediaError}</Callout>}
         {!!visible?.length && <ul class="viewpoint-list">
           {visible.map(clip => <li key={clip.id}>
             <span><time dateTime={clip.started_at}>{timestamp(clip)}</time><br /><span class="small">{stream(clip)}</span></span>
-            <button type="button" class="secondary-button" aria-label={`Play clip from ${timestamp(clip)}, ${stream(clip)}`}
+            <Button aria-label={`Play clip from ${timestamp(clip)}, ${stream(clip)}`}
               aria-current={playing?.clip.id === clip.id ? "true" : undefined} disabled={busy === clip.id} onClick={() => void play(clip)}>
               {busy === clip.id ? "Loading…" : playing?.clip.id === clip.id ? "Replay" : "Play"}
-            </button>
+            </Button>
           </li>)}
         </ul>}
-        <div class="drawer-row"><button type="button" class="secondary-button" disabled={listing}
-          onClick={() => setRefresh(count => count + 1)}>Refresh clips</button></div>
+        <div class="drawer-row"><Button disabled={listing}
+          onClick={() => setRefresh(count => count + 1)}>Refresh clips</Button></div>
   </section>;
 }

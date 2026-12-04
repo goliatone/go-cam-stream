@@ -33,6 +33,8 @@ import {
   type ViewState,
 } from "./components/status";
 import { errorCopy, stateLabels } from "./services/copy";
+import { Button } from "./ui/button";
+import { Callout } from "./ui/callout";
 import { StatusPill } from "./ui/status-pill";
 import { linkFor, resolveSelection } from "./services/links";
 import { pageTitle, showPageState } from "./services/page-meta";
@@ -70,7 +72,7 @@ export interface AppProps {
   refreshCatalog?: (() => Promise<unknown>) | undefined;
   /** The camera to play: the selection in Focus view, none in Grid view. */
   onSelect?: (selection: StreamRef | undefined) => void;
-  /** What each camera's grid tile shows. */
+  /** What each camera's thumbnail shows, in the rail and the grid. */
   previewFor?: ((cameraID: string) => PreviewSource) | undefined;
 }
 /** Status updates that stop for this long, while the page asks, warn. */
@@ -274,16 +276,14 @@ export function App({
   const actions = () => (
     <div class="info-actions">
       {reconnect && (
-        <button type="button" class="secondary-button" onClick={() => { hideCameras(); onReconnect(reconnect); }}>
-          <RefreshIcon />
+        <Button icon={RefreshIcon} onClick={() => { hideCameras(); onReconnect(reconnect); }}>
           Reconnect
-        </button>
+        </Button>
       )}
       {settings && (
-        <button type="button" class="secondary-button" onClick={() => { hideCameras(); settings(); }}>
-          <SettingsIcon />
+        <Button icon={SettingsIcon} onClick={() => { hideCameras(); settings(); }}>
           Settings
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -317,9 +317,10 @@ export function App({
       </a>
       <header class={cameras.length > 1 ? "topbar has-views" : "topbar"}>
         {!noRail && (
-          <button
-            type="button"
-            class="icon-button rail-toggle"
+          <Button
+            kind="ghost"
+            icon={SidebarIcon}
+            class="rail-toggle"
             aria-label="Camera list"
             aria-controls="camera-rail"
             aria-expanded={railOpen}
@@ -330,9 +331,7 @@ export function App({
                 localStorage.setItem(RAIL_KEY, railOpen ? "collapsed" : "open");
               } catch {}
             }}
-          >
-            <SidebarIcon />
-          </button>
+          />
         )}
         <a class="brand" href="#viewer" aria-label="Camstream viewer">
           <img class="brand-mark" src={appIcon} alt="" width={32} height={32} />
@@ -353,41 +352,36 @@ export function App({
         </h1>
         {cameras.length > 1 && (
           <div class="view-switch" role="group" aria-label="View">
-            <button
-              type="button"
-              class="icon-button"
+            <Button
+              kind="ghost"
+              icon={FocusIcon}
               aria-label="One camera"
               aria-pressed={!grid}
               aria-keyshortcuts="g"
               title="One camera (G)"
               onClick={() => showGrid(false)}
-            >
-              <FocusIcon />
-            </button>
-            <button
-              type="button"
-              class="icon-button"
+            />
+            <Button
+              kind="ghost"
+              icon={GridIcon}
               aria-label="All cameras"
               aria-pressed={grid}
               aria-keyshortcuts="g"
               title="All cameras (G)"
               onClick={() => showGrid(true)}
-            >
-              <GridIcon />
-            </button>
+            />
           </div>
         )}
-        <button
-          type="button"
-          class="icon-button shortcuts-button"
+        <Button
+          kind="ghost"
+          icon={KeyboardIcon}
+          class="shortcuts-button"
           aria-label="Keyboard shortcuts"
           aria-keyshortcuts="?"
           aria-haspopup="dialog"
           title="Keyboard shortcuts (?)"
           onClick={() => setHelpOpen(true)}
-        >
-          <KeyboardIcon />
-        </button>
+        />
       </header>
       <main id="viewer" ref={viewerRoot} tabIndex={-1} data-player-root="">
         {error ? (
@@ -396,9 +390,9 @@ export function App({
             <h2>{errorCopy[error.code].title}</h2>
             <p>{errorCopy[error.code].detail}</p>
             {error.retryable && onReload && (
-              <button class="primary-button" type="button" onClick={onReload}>
+              <Button kind="primary" onClick={onReload}>
                 Try again
-              </button>
+              </Button>
             )}
             <ErrorDetails code={error.code} where={[]} />
           </div>
@@ -416,7 +410,7 @@ export function App({
             {onAddCamera ? (
               <>
                 <h2>Add your first camera</h2>
-                <button type="button" class="primary-button" onClick={() => onAddCamera()}>Add Camera</button>
+                <Button kind="primary" onClick={() => onAddCamera()}>Add Camera</Button>
               </>
             ) : (
               <>
@@ -499,6 +493,7 @@ export function App({
               onSelect={choose}
               titles={!railOpen}
               actions={menu}
+              previewFor={previewFor}
             />
           )}
           {onAddCamera && (
@@ -531,14 +526,12 @@ export function App({
         <div class="dialog-inner">
           <div class="dialog-head">
             <h2 id="sheet-title">Cameras</h2>
-            <button
-              type="button"
-              class="icon-button"
+            <Button
+              kind="ghost"
+              icon={CloseIcon}
               aria-label="Close"
               onClick={hideCameras}
-            >
-              <CloseIcon />
-            </button>
+            />
           </div>
           {/* Where the page shows only the player, the stream choice and
               its details live here too. */}
@@ -566,6 +559,7 @@ export function App({
               view={view}
               onSelect={choose}
               actions={menu}
+              previewFor={previewFor}
             />
           )}
         </div>
@@ -587,26 +581,29 @@ function StaleNotice({
 }) {
   const [busy, setBusy] = useState(false);
   return (
-    <div class="rail-notice">
+    <Callout
+      tone="warning"
+      class="rail-notice"
+      action={
+        refresh && (
+          <Button
+            icon={RefreshIcon}
+            title={titled ? "Camera list may be out of date. Refresh" : undefined}
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              void refresh()
+                .catch(() => {})
+                .finally(() => setBusy(false));
+            }}
+          >
+            <span>{busy ? "Refreshing…" : "Refresh"}</span>
+          </Button>
+        )
+      }
+    >
       <p role="status">Camera list may be out of date.</p>
-      {refresh && (
-        <button
-          type="button"
-          class="secondary-button"
-          title={titled ? "Camera list may be out of date. Refresh" : undefined}
-          disabled={busy}
-          onClick={() => {
-            setBusy(true);
-            void refresh()
-              .catch(() => {})
-              .finally(() => setBusy(false));
-          }}
-        >
-          <RefreshIcon />
-          <span>{busy ? "Refreshing…" : "Refresh"}</span>
-        </button>
-      )}
-    </div>
+    </Callout>
   );
 }
 

@@ -5,6 +5,8 @@ import { managementCode, type ManagementClient } from "../services/management-ap
 import { managementMessage } from "../services/management-copy";
 import { operationKey } from "../services/management-storage";
 import { viewpointsFor } from "../services/viewpoint-api";
+import { Button } from "../ui/button";
+import { Field } from "../ui/field";
 
 export interface ViewpointPickerProps {
   camera: string;
@@ -88,29 +90,28 @@ export default function ViewpointPicker({ camera, client: transport, revision, b
   return <div class="viewpoint-picker" onKeyDown={event => {
     if (event.key === "Escape" && open) { event.preventDefault(); event.stopPropagation(); close(); }
   }}>
-    <button ref={trigger} class="control-button viewpoint-trigger" type="button" aria-expanded={open}
+    <Button ref={trigger} kind="ghost" surface="stage" aria-expanded={open}
       aria-controls={open ? "player-viewpoints" : undefined} onClick={() => {
         if (open) return close();
         setOpen(true);
         onOpen(true);
         setFailure("");
         void refresh();
-      }}>Viewpoints</button>
-    {open && <div class="callout viewpoint-options" id="player-viewpoints">
+      }}>Viewpoints</Button>
+    {open && <div class="viewpoint-options" id="player-viewpoints">
       {loading && <p role="status">Loading viewpoints…</p>}
       {(failure || error) && <>
         <p role="alert">{failure || (error && managementMessage(error))}</p>
-        <button type="button" class="secondary-button" disabled={loading}
-          onClick={() => { setFailure(""); void refresh(); }}>Check viewpoints</button>
+        <Button disabled={loading} onClick={() => { setFailure(""); void refresh(); }}>Check viewpoints</Button>
       </>}
       {!failure && list && (list.viewpoints.length ? <form onSubmit={event => { event.preventDefault(); recall(); }}>
-        <label>Saved viewpoint
+        <Field label="Saved viewpoint">
           <select ref={select} value={choice?.id ?? ""} onChange={event => setSelected(event.currentTarget.value)}>
             <option value="" disabled>Choose a viewpoint</option>
             {list.viewpoints.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
-        </label>
-        <button type="submit" class="primary-button" disabled={!choice || busy || loading}>Recall viewpoint</button>
+        </Field>
+        <Button kind="primary" type="submit" disabled={!choice || busy || loading}>Recall viewpoint</Button>
       </form> : !loading && <p>No saved viewpoints.</p>)}
     </div>}
   </div>;

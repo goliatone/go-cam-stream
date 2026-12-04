@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "preact/hooks";
+import { Button } from "../ui/button";
 import { CloseIcon } from "./icon";
 import { openDialog, closeDialog } from "../services/shortcuts";
 const SHORTCUTS: [keys: string[], action: string][] = [
@@ -29,14 +30,12 @@ export default function ViewerShortcuts({onClose}:{onClose():void}) {
         <div class="dialog-inner">
           <div class="dialog-head">
             <h2 id="shortcuts-title">Keyboard shortcuts</h2>
-            <button
-              type="button"
-              class="icon-button"
+            <Button
+              kind="ghost"
+              icon={CloseIcon}
               aria-label="Close"
               onClick={() => closeDialog(shortcuts.current)}
-            >
-              <CloseIcon />
-            </button>
+            />
           </div>
           <dl class="key-list">
             {SHORTCUTS.map(([keys, action]) => (

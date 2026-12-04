@@ -19,7 +19,11 @@ const tested = {...draft,state:"tested" as const,test:{...running,stage:"passed"
 const saved = {camera_id:"new",catalog_revision:{runtime_epoch:"epoch",generation:2}};
 const footer = () => [...document.querySelectorAll(".management-dialog .dialog-inner > .dialog-actions button")].map(b => b.textContent);
 const steps = () => [...document.querySelectorAll(".stepper li")].map(li => `${li.textContent}${li.hasAttribute("aria-current") ? " (current)" : ""}`);
-const checklist = () => [...document.querySelectorAll(".checklist li")].map(li => li.textContent);
+// Each check's name and state as screen readers hear them, then the code a failed one shows.
+const checklist = () => [...document.querySelectorAll(".check-list li")].map(li => {
+ const code = li.querySelector(".check-detail")?.textContent;
+ return code ? `${li.textContent!.slice(0, -code.length)} (${code})` : li.textContent;
+});
 const zone = () => screen.getByText(/Drop the exported/).parentElement!;
 const picker = () => zone().querySelector<HTMLInputElement>("input[type=file]")!;
 
@@ -134,21 +138,22 @@ it("shows the check's progress, with Stop check, and Play preview once video arr
  rerender(<CameraManagementDialog view={{...view,phase:"review",draft,test:{...running,stage:"canceled",cleanup:"confirmed"}}} actions={a}/>);
  expect(screen.getByText("The check stopped before it finished.")).toBeTruthy();expect(footer()[0]).toBe("Check again");
 });
-it("names the failed stage, offers Check again and Edit details, and keeps the code under Details", async () => {
+it("names the failed stage with its code, offers Check again and Edit details, and keeps the code under Details", async () => {
  const user=userEvent.setup();const a=actions();const anonymous={...draft,authentication:"anonymous" as const,credentials_present:false};
  const {rerender}=render(<CameraManagementDialog view={{...view,phase:"review",draft:anonymous,test:failedTest("source_unavailable")}} actions={a}/>);
- expect(checklist()).toEqual(["Reaching the camera: waiting","Receiving video: failed","Playing in this browser: waiting"]);
+ expect(checklist()).toEqual(["Reaching the camera: waiting","Receiving video: failed (source_unavailable)","Playing in this browser: waiting"]);
  expect(screen.getByRole("alert").textContent).toMatch(/username and password are right/);expect(screen.getByRole("alert").textContent).not.toMatch(/rejected/);
  expect(screen.queryByText(/untrusted backend detail/)).toBeNull();
- expect(screen.getByText("source_unavailable").closest("details")?.querySelector("summary")?.textContent).toBe("Details");
+ expect(screen.getAllByText("source_unavailable").map(code => code.closest("details, li")?.tagName)).toEqual(["LI","DETAILS"]);
+ expect(document.querySelector(".management-preview details summary")?.textContent).toBe("Details");
  expect(screen.queryByText("Not required")).toBeNull();expect(screen.getByText("Not provided (anonymous access)")).toBeTruthy();
  expect(screen.getByText(/The Camstream Mac app always requires it/)).toBeTruthy();
  expect(footer()).toEqual(["Check again","Edit details","Cancel"]);
  fireEvent.click(screen.getByRole("button",{name:"Check again"}));expect(a.test).toHaveBeenCalledWith(screen.getByLabelText("Camera preview"));
  rerender(<CameraManagementDialog view={{...view,phase:"review",draft,test:failedTest("authentication_failed")}} actions={a}/>);
- expect(checklist()[0]).toBe("Reaching the camera: failed");expect(screen.getByRole("alert").textContent).toMatch(/rejected the username or password/);
+ expect(checklist()[0]).toBe("Reaching the camera: failed (authentication_failed)");expect(screen.getByRole("alert").textContent).toMatch(/rejected the username or password/);
  rerender(<CameraManagementDialog view={{...view,phase:"review",draft,test:failedTest("media_connection_failed",{source_media_observed:true})}} actions={a}/>);
- expect(checklist()).toEqual(["Reaching the camera: done","Receiving video: done","Playing in this browser: failed"]);
+ expect(checklist()).toEqual(["Reaching the camera: done","Receiving video: done","Playing in this browser: failed (media_connection_failed)"]);
  expect(screen.getByRole("alert").textContent).toContain("WebRTC media address and ports");
  await user.click(screen.getByRole("button",{name:"Edit details"}));
  expect(steps()[0]).toBe("Connect (current)");expect((screen.getByLabelText("RTSP address") as HTMLInputElement).value).toBe(draft.endpoint);
@@ -297,10 +302,12 @@ it("shows the drawer's check, a refused change, an unknown outcome and the saved
  expect(screen.getByRole("status").textContent).toBe("The camera now uses the new settings.");
  fireEvent.click(screen.getByRole("button",{name:"Watch now"}));expect(a.watch).toHaveBeenCalledWith("room1");
 });
-// Each button takes a role class from styles.css, so none falls back to the
-// browser's own look.
-const ROLE = /(?:^|\s)(?:(?:primary|secondary|ghost|danger|icon|control)-button|add-camera|overlay-cameras|menu-item)(?:\s|$)/;
-const unstyled = () => [...document.querySelectorAll("button")].filter(b => !ROLE.test(b.className)).map(b => b.textContent || b.getAttribute("aria-label"));
+// Each button takes a kind from ui/button.css, or a role class from styles.css,
+// so none falls back to the browser's own look.
+const KIND = /^(?:btn|stage)-(?:primary|secondary|ghost|danger)$/;
+const ROLE = ["add-camera","overlay-cameras","menu-item"];
+const styled = (b: Element) => (b.classList.contains("btn") && [...b.classList].some(c => KIND.test(c))) || ROLE.some(c => b.classList.contains(c));
+const unstyled = () => [...document.querySelectorAll("button")].filter(b => !styled(b)).map(b => b.textContent || b.getAttribute("aria-label"));
 it("draws every management, recovery, rail and menu button in a role", async () => {
  const user=userEvent.setup();
  const views:ManagementView[]=[view,{...view,phase:"review",draft},{...view,phase:"testing",draft:{...draft,state:"testing"},test:{...running,source_media_observed:true}},

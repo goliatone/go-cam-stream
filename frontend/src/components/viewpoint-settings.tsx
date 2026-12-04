@@ -5,6 +5,9 @@ import { managementCode, type ManagementClient } from "../services/management-ap
 import { managementMessage } from "../services/management-copy";
 import { operationKey } from "../services/management-storage";
 import { viewpointOperation, viewpointsFor } from "../services/viewpoint-api";
+import { Button } from "../ui/button";
+import { Callout } from "../ui/callout";
+import { Field } from "../ui/field";
 
 export interface ViewpointSettingsProps {
   camera: string;
@@ -122,42 +125,41 @@ export default function ViewpointSettings({ camera, client: transport, revision,
   return <section ref={section} tabIndex={-1} class="drawer-section" aria-labelledby="settings-viewpoints">
     <h3 id="settings-viewpoints">Viewpoints</h3>
     <p role="status">{busy || message || (loading ? "Loading viewpoints…" : "")}</p>
-    {failure && <p class="management-error" role="alert">{failure}</p>}
-    {error && <p class="management-error" role="alert">{managementMessage(error)}</p>}
-    {pending && <div class="callout" data-tone="warning">
+    {/* Keys keep each note's own element, and the focus in it, as others come and go. */}
+    {failure && <Callout key="failure" tone="danger" role="alert">{failure}</Callout>}
+    {error && <Callout key="error" tone="danger" role="alert">{managementMessage(error)}</Callout>}
+    {pending && <Callout key="pending" tone="warning" action={<Button disabled={locked} onClick={() => {
+      void run(pending, "Checking the last change…", () => client.resolveViewpoint(camera, pending), true);
+    }}>Check again</Button>}>
       <p>Check the last viewpoint change before saving or removing a position.</p>
-      <button type="button" class="secondary-button" disabled={locked} onClick={() => {
-        void run(pending, "Checking the last change…", () => client.resolveViewpoint(camera, pending), true);
-      }}>Check again</button>
-    </div>}
-    {error && !pending && <button type="button" class="secondary-button" disabled={locked}
-      onClick={() => { setFailure(""); void refresh(true); }}>Try again</button>}
+    </Callout>}
+    {error && !pending && <Button disabled={locked}
+      onClick={() => { setFailure(""); void refresh(true); }}>Try again</Button>}
     {list && <>
       <p class="hint">{list.viewpoints.length} of {list.capacity} positions used</p>
       {list.viewpoints.length ? <ul class="viewpoint-list">
         {list.viewpoints.map(item => <li key={item.id}>
           <span>{item.name}</span>
-          {item.managed ? <button type="button" class="secondary-button" disabled={!writable || !!candidate}
+          {item.managed ? <Button disabled={!writable || !!candidate}
             aria-label={`Remove ${item.name}`} onClick={event => {
               removeButton.current = event.currentTarget;
               setConfirm(item.id);
-            }}>Remove…</button> : <span class="small">On camera</span>}
+            }}>Remove…</Button> : <span class="small">On camera</span>}
         </li>)}
       </ul> : <p>No saved viewpoints.</p>}
-      {candidate && <div class="callout" data-tone="warning" role="group" aria-labelledby="viewpoint-remove-confirmation">
+      {candidate && <Callout tone="warning" role="group" aria-labelledby="viewpoint-remove-confirmation" action={<>
+        <Button kind="danger" disabled={!writable} onClick={() => {
+          const request = { operation_key: operationKey(), runtime_epoch: list.catalog_revision.runtime_epoch,
+            catalog_revision: list.catalog_revision, expected_revision: list.revision };
+          void run(request, "Removing viewpoint…", () => client.removeViewpoint(camera, candidate.id, request));
+        }}>Remove viewpoint</Button>
+        <Button ref={cancel} disabled={!!busy} onClick={() => {
+          setConfirm("");
+          requestAnimationFrame(() => removeButton.current?.focus());
+        }}>Cancel</Button>
+      </>}>
         <p id="viewpoint-remove-confirmation">Remove {candidate.name} from this camera?</p>
-        <div class="drawer-row">
-          <button type="button" class="danger-button" disabled={!writable} onClick={() => {
-            const request = { operation_key: operationKey(), runtime_epoch: list.catalog_revision.runtime_epoch,
-              catalog_revision: list.catalog_revision, expected_revision: list.revision };
-            void run(request, "Removing viewpoint…", () => client.removeViewpoint(camera, candidate.id, request));
-          }}>Remove viewpoint</button>
-          <button ref={cancel} type="button" class="secondary-button" disabled={!!busy} onClick={() => {
-            setConfirm("");
-            requestAnimationFrame(() => removeButton.current?.focus());
-          }}>Cancel</button>
-        </div>
-      </div>}
+      </Callout>}
       <form onSubmit={event => {
         event.preventDefault();
         if (!writable || !validName || atCapacity || candidate) return;
@@ -166,12 +168,11 @@ export default function ViewpointSettings({ camera, client: transport, revision,
         void run(request, "Saving viewpoint…", () => client.saveViewpoint(camera, request));
       }}>
         <fieldset>
-          <label>Viewpoint name
+          <Field label="Viewpoint name" error={trimmed && !validName && "Enter a shorter name without control characters."}>
             <input value={name} onInput={event => setName(event.currentTarget.value)} autoComplete="off"
               disabled={!writable || atCapacity || !!candidate} required maxLength={80} />
-          </label>
-          {trimmed && !validName && <p class="hint">Enter a shorter name without control characters.</p>}
-          <button type="submit" class="primary-button" disabled={!writable || !validName || atCapacity || !!candidate}>Save current view</button>
+          </Field>
+          <Button kind="primary" type="submit" disabled={!writable || !validName || atCapacity || !!candidate}>Save current view</Button>
         </fieldset>
       </form>
       {atCapacity && <p class="hint">Remove a saved position to make room.</p>}

@@ -148,22 +148,6 @@ main:focus,
 .shortcuts-button {
   margin-left: auto;
 }
-.icon-button {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-2);
-}
-.icon-button:hover {
-  color: inherit;
-  background: var(--raised);
-}
 /* The view switch: one camera, or all of them. It ends the bar, before the
    shortcuts button. */
 .view-switch {
@@ -280,23 +264,29 @@ main:-webkit-full-screen {
   border-radius: 8px;
   background: var(--glass);
   transition: opacity 0.2s;
+}
+.camera-movement .btn {
   font-size: var(--fs-title);
   line-height: 1;
 }
-.camera-movement .control-button::after { display: none; }
 .viewpoint-picker { position: relative; }
-.viewpoint-picker .viewpoint-trigger {
-  width: auto;
-  padding-inline: 10px;
-  font-size: var(--fs-small);
-}
-.callout.viewpoint-options {
+/* The saved viewpoints open in a popover below the button, in the page's colours
+   like the camera menu. */
+.viewpoint-options {
   position: absolute;
   inset-block-start: 100%;
   inset-inline-end: 0;
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
   width: min(16rem, 90vw);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
   background: var(--surface);
+  box-shadow: var(--shadow);
   color: var(--text);
+  font-size: var(--fs-body);
 }
 .viewpoint-options select { width: 100%; }
 /* The state, and once media is connected, its transport and media on request
@@ -394,113 +384,11 @@ main:-webkit-full-screen {
 .error-details time {
   white-space: nowrap;
 }
-/* Reconnecting: a compact badge that leaves the last frame in view. */
-.player-notice {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 14px;
-  border-radius: 999px;
-  background: var(--stage-scrim);
-  font-size: var(--fs-small);
-  font-weight: 500;
-}
-/* The busy ring of the status pill, breathing while it waits. */
-.player-notice::before {
-  content: "";
-  width: 5px;
-  height: 5px;
-  border: 2px solid var(--stage-busy);
-  border-radius: 50%;
-  animation: breathe 1.8s ease-in-out infinite;
-}
 .countdown {
   font-variant-numeric: tabular-nums;
 }
 .player-notice .countdown {
   color: var(--on-stage-2);
-}
-/* Buttons. A class names the role and every button takes one. Each role is
-   drawn for the page; on the stage, primary and secondary take stage colours,
-   in rules that outrank the page ones in every state. */
-.primary-button,
-.secondary-button,
-.ghost-button,
-.danger-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 9px 17px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  font-size: var(--fs-small);
-  font-weight: 600;
-  text-decoration: none;
-}
-.primary-button {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
-}
-.primary-button:hover:not(:disabled) {
-  border-color: var(--accent-hover);
-  background: var(--accent-hover);
-}
-.secondary-button {
-  border-color: var(--line-strong);
-  background: var(--surface);
-  color: var(--text);
-}
-.ghost-button {
-  background: transparent;
-  color: var(--text);
-}
-:is(.secondary-button, .ghost-button):hover:not(:disabled) {
-  background: var(--raised);
-}
-.danger-button {
-  border-color: var(--danger);
-  background: var(--surface);
-  color: var(--danger);
-}
-.danger-button:hover:not(:disabled) {
-  background: var(--danger-soft);
-}
-:is(.primary-button, .secondary-button, .danger-button):disabled {
-  border-color: var(--line);
-  background: var(--raised);
-  color: var(--text-3);
-}
-.ghost-button:disabled {
-  color: var(--text-3);
-}
-.primary-button svg,
-.secondary-button svg {
-  flex: none;
-}
-.video-stage .primary-button {
-  border-color: var(--on-stage);
-  background: var(--on-stage);
-  color: var(--stage);
-}
-.video-stage .primary-button:hover:not(:disabled) {
-  border-color: var(--on-stage-strong);
-  background: var(--on-stage-strong);
-}
-.video-stage .primary-button:disabled {
-  border-color: var(--stage-line);
-  background: var(--stage-hover);
-  color: var(--on-stage-2);
-}
-.video-stage .secondary-button {
-  border-color: var(--stage-line-strong);
-  background: var(--glass-weak);
-  color: var(--on-stage);
-}
-.video-stage .secondary-button:hover:not(:disabled) {
-  background: var(--stage-hover);
 }
 .player-hint {
   position: absolute;
@@ -544,30 +432,12 @@ main:-webkit-full-screen {
 .toolbar-gap {
   flex: 1;
 }
-.control-button {
+/* A control's name, or why it is unavailable, shows on hover and on keyboard
+   focus. */
+[data-tip] {
   position: relative;
-  display: inline-grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--on-stage-strong);
 }
-.control-button:hover {
-  background: var(--on-stage-hover);
-}
-.control-button[aria-disabled="true"] {
-  color: var(--on-stage-disabled);
-  cursor: default;
-}
-.control-button[aria-disabled="true"]:hover {
-  background: transparent;
-}
-/* Names and unavailable reasons appear on hover and on keyboard focus. */
-.control-button::after {
+[data-tip]::after {
   content: attr(data-tip);
   position: absolute;
   bottom: calc(100% + 10px);
@@ -582,17 +452,17 @@ main:-webkit-full-screen {
   pointer-events: none;
   transition: opacity 0.12s;
 }
-.toolbar-gap ~ .control-button::after {
+.toolbar-gap ~ [data-tip]::after {
   right: 0;
   left: auto;
 }
 @media (hover: hover) {
-  .control-button:hover::after {
+  [data-tip]:hover::after {
     opacity: 1;
     transition-delay: 0.35s;
   }
 }
-.control-button:focus-visible::after {
+[data-tip]:focus-visible::after {
   opacity: 1;
 }
 .player[data-fullscreen] {
@@ -632,9 +502,9 @@ main:-webkit-full-screen {
     padding: 8px;
   }
   /* 7 px keeps a focused control's halo inside the stage, and the toolbar keeps
-     its 64 px height. */
+     its 64 px height at either control height. */
   .player-toolbar {
-    padding: 13px 7px 7px;
+    padding: calc(64px - 7px - var(--control-h)) 7px 7px;
   }
   .player-hint {
     bottom: 56px;
@@ -693,14 +563,19 @@ main:-webkit-full-screen {
 }
 select {
   max-width: 220px;
-  min-height: 44px;
-  padding: 8px 28px 8px 10px;
-  border: 1px solid var(--line-strong);
+  min-height: var(--control-h);
+  padding: 0 28px 0 10px;
+  border: 1px solid var(--field-line);
   border-radius: 6px;
   background: var(--field);
   color: var(--text);
-  /* iOS Safari zooms the page into form controls smaller than 16 px. */
-  font-size: var(--fs-touch);
+  font-size: var(--fs-body);
+}
+/* iOS Safari zooms the page into form controls smaller than 16 px. */
+@media (pointer: coarse) {
+  select {
+    font-size: var(--fs-touch);
+  }
 }
 /* Status updates stopped while the page asked for them. */
 .stale {
@@ -778,24 +653,10 @@ a.camera-choice:hover {
 .camera-choice.dim {
   color: var(--text-2);
 }
-/* Each camera's tile keeps its colour and carries its status mark, the only
-   status the collapsed rail shows besides the tooltip. */
-.camera-tile {
-  position: relative;
-  display: grid;
-  flex-shrink: 0;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 8px;
-  color: var(--on-tile);
-}
-.camera-tile svg {
-  width: 20px;
-  height: 20px;
-}
-/* The status mark sits on a disc of the rail's colour, clear of the tile. */
-.camera-tile > span {
+/* A row's status mark sits on a disc of the rail's colour, clear of the
+   thumbnail; with the thumbnail it is all the collapsed rail shows besides
+   the tooltip. */
+.camera-thumb > .thumb-mark {
   position: absolute;
   right: -4px;
   bottom: -4px;
@@ -805,30 +666,6 @@ a.camera-choice:hover {
   height: 14px;
   border-radius: 50%;
   background: var(--panel);
-}
-.tile-0 {
-  background: var(--tile-0);
-}
-.tile-1 {
-  background: var(--tile-1);
-}
-.tile-2 {
-  background: var(--tile-2);
-}
-.tile-3 {
-  background: var(--tile-3);
-}
-.tile-4 {
-  background: var(--tile-4);
-}
-.tile-5 {
-  background: var(--tile-5);
-}
-.tile-6 {
-  background: var(--tile-6);
-}
-.tile-7 {
-  background: var(--tile-7);
 }
 /* The 1–9 shortcut shows beside a row under the pointer or keyboard focus. */
 .camera-key {
@@ -846,9 +683,10 @@ a.camera-choice:hover {
 .has-menu .camera-choice {
   padding-right: 52px;
 }
+/* Centred on the first line of the row, at either button height */
 .camera-more {
   position: absolute;
-  top: 6px;
+  top: calc(28px - var(--control-h) / 2);
   right: 4px;
 }
 @media (hover: hover) {
@@ -919,22 +757,10 @@ a.camera-choice:hover {
   border: 1px dashed var(--line-strong);
   border-radius: 8px;
 }
-/* The last list stays in view while refreshes fail. */
+/* The last list stays in view while refreshes fail, under a warning. */
 .rail-notice {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
   margin-bottom: 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--raised);
-  font-size: var(--fs-small);
   text-align: left;
-}
-.rail-notice p {
-  flex-basis: 100%;
 }
 .rail-notice svg {
   color: var(--busy);
@@ -961,11 +787,13 @@ a.camera-choice:hover {
   /* Only the refresh icon shows, with the list's state in its tooltip. */
   [data-rail="collapsed"] .rail .rail-notice {
     padding: 0;
-    border: 0;
     background: none;
   }
+  [data-rail="collapsed"] .rail .rail-notice > svg {
+    display: none;
+  }
   [data-rail="collapsed"] .rail .rail-notice button {
-    width: 44px;
+    width: var(--control-h);
     padding: 0;
   }
 }
@@ -1182,40 +1010,10 @@ kbd {
   padding: 0;
   border: 0;
 }
-.management-dialog fieldset > label:not(.switch) {
-  display: grid;
-  gap: 6px;
-  font-size: var(--fs-body);
-  font-weight: 600;
-}
-.management-dialog form input:is(:not([type]), [type="password"], [type="datetime-local"]) {
-  width: 100%;
-  min-width: 0;
-  min-height: 44px;
-  padding: 9px 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 6px;
-  background: var(--field);
-  color: var(--text);
-  /* 16 px, so iOS Safari does not zoom into the field. */
-  font: inherit;
-  font-size: var(--fs-touch);
-  font-weight: 400;
-}
-.management-dialog form input:is(:not([type]), [type="password"]):disabled {
-  background: var(--sunken);
-  color: var(--text-3);
-}
-/* A hint sits under its field, closer to it than to the next one. */
-.hint {
-  margin-top: -10px;
-  font-size: var(--fs-small);
-  color: var(--text-2);
-}
-.field-error {
-  font-size: var(--fs-small);
-  font-weight: 600;
-  color: var(--danger);
+/* A hint of its own sits under the field before it, as close as the field's
+   own hints. */
+fieldset > .hint {
+  margin-top: -8px;
 }
 .management-dialog :is(.dialog-inner, fieldset, section) > button {
   justify-self: start;
@@ -1223,30 +1021,6 @@ kbd {
 .management-intro {
   margin-top: -12px;
   color: var(--text-2);
-}
-.management-error {
-  padding-left: 12px;
-  border-left: 3px solid var(--busy);
-}
-/* A note with a tone: information, a warning that blocks the next step, or
-   success. Its text stays at full contrast on the soft background. */
-.callout {
-  display: grid;
-  gap: 10px;
-  justify-items: start;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-left-width: 3px;
-  border-radius: 6px;
-  background: var(--raised);
-  font-size: var(--fs-body);
-}
-.callout[data-tone="warning"] {
-  border-left-color: var(--busy);
-}
-.callout[data-tone="success"] {
-  border-left-color: var(--accent);
-  background: var(--accent-soft);
 }
 /* Settings slide in from the right over the page's empty side, under a light
    backdrop, so the video stays in view. Below 768 px they fill the screen. */
@@ -1293,12 +1067,18 @@ kbd {
   flex-wrap: wrap;
   gap: 8px;
 }
+/* A labelled field and its button line up along their bottom edges. */
+.field-row {
+  align-items: end;
+}
 .drawer-row input {
   flex: 1 1 12em;
 }
+/* A time and, when the local time repeats, which of its occurrences. The
+   times line up at the top, and the button with the field beside it. */
 .archive-filter { align-items: end; }
-.archive-filter > div { flex: 1 1 12em; min-width: 0; }
-.recording-sources button[aria-pressed="true"] { border-color: var(--text); }
+.archive-filter > div { display: grid; flex: 1 1 12em; align-self: start; gap: var(--space-3); min-width: 0; }
+.archive-filter select { width: 100%; min-width: 0; }
 .viewpoint-list { margin: 0; padding: 0; list-style: none; }
 .viewpoint-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .viewpoint-list li span { overflow-wrap: anywhere; }
@@ -1374,129 +1154,10 @@ kbd {
   border-radius: 8px;
   background: var(--stage);
 }
-/* Connect, Check and Save: a bar over each label, filled up to the current
-   step. */
-.stepper,
-.checklist,
 .file-list {
   margin: 0;
   padding: 0;
   list-style: none;
-}
-.stepper {
-  display: flex;
-  gap: 8px;
-  counter-reset: step;
-  color: var(--text-2);
-  font-size: var(--fs-small);
-}
-.stepper li {
-  flex: 1;
-  padding-top: 6px;
-  border-top: 3px solid var(--line-strong);
-  counter-increment: step;
-}
-.stepper li::before {
-  content: counter(step) ". ";
-}
-.stepper .done::before {
-  content: "✓ ";
-}
-.stepper :is(.done, [aria-current]) {
-  border-color: var(--accent);
-}
-.stepper [aria-current] {
-  color: var(--text);
-  font-weight: 600;
-}
-.checklist {
-  display: grid;
-  gap: 10px;
-  color: var(--text-2);
-  font-size: var(--fs-body);
-}
-.checklist li {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.checklist li::before {
-  content: "";
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border: 2px solid var(--line-strong);
-  border-radius: 50%;
-  font-size: var(--fs-body);
-  font-weight: 700;
-}
-.checklist li:not([data-mark="waiting"]) {
-  color: var(--text);
-}
-.checklist [data-mark="checking"]::before {
-  border-color: var(--accent);
-  border-right-color: transparent;
-  animation: spin 0.8s linear infinite;
-}
-.checklist [data-mark="done"]::before {
-  content: "✓";
-  border-color: var(--accent-soft);
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-.checklist [data-mark="failed"]::before {
-  content: "×";
-  border-color: var(--danger-soft);
-  background: var(--danger-soft);
-  color: var(--danger);
-}
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-/* An on/off control drawn by the checkbox itself, which keeps the focus ring. */
-.switch {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 44px;
-  font-size: var(--fs-body);
-  font-weight: 600;
-  cursor: pointer;
-}
-.switch input {
-  position: relative;
-  flex: none;
-  width: 40px;
-  height: 24px;
-  margin: 0;
-  border-radius: 12px;
-  background: var(--text-2);
-  appearance: none;
-  cursor: inherit;
-}
-.switch input::before {
-  content: "";
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--surface);
-  transition: transform 0.15s;
-}
-.switch input:checked {
-  background: var(--accent);
-}
-.switch input:checked::before {
-  transform: translateX(16px);
-}
-.switch input:disabled {
-  cursor: not-allowed;
 }
 .drop-zone {
   display: grid;
@@ -1533,55 +1194,6 @@ kbd {
 .disclosure p {
   color: var(--text-2);
   font-size: var(--fs-small);
-}
-/* Choices drawn as one control. Each radio covers its segment, so the
-   selection and the focus ring fill it. */
-.segmented {
-  display: flex;
-  gap: 4px;
-  padding: 4px;
-  border-radius: 8px;
-  background: var(--raised);
-}
-.segment {
-  position: relative;
-  display: grid;
-  flex: 1;
-  place-items: center;
-  min-height: 44px;
-  padding: 0 12px;
-  color: var(--text-2);
-  font-size: var(--fs-small);
-  font-weight: 600;
-  text-align: center;
-  cursor: pointer;
-}
-.segment input {
-  position: absolute;
-  inset: 0;
-  margin: 0;
-  border-radius: 6px;
-  appearance: none;
-  cursor: inherit;
-}
-.segment input:checked {
-  background: var(--accent-soft);
-}
-.segment span {
-  position: relative;
-  pointer-events: none;
-}
-.segment:hover {
-  color: var(--text);
-}
-.segment input:checked + span {
-  color: var(--accent);
-}
-.segment input:disabled {
-  cursor: not-allowed;
-}
-.segment input:disabled:not(:checked) + span {
-  color: var(--text-3);
 }
 .skip-link {
   position: fixed;
@@ -1649,37 +1261,9 @@ a.grid-tile:hover {
   padding: 0 4px;
 }
 /* The picture follows the name in the link, which the name then starts, and
-   is drawn above it. A frame covers its colour tile. */
-.tile-preview {
-  position: relative;
-  display: grid;
+   is drawn above it. */
+.grid-tile .camera-thumb {
   order: -1;
-  place-items: center;
-  overflow: hidden;
-  aspect-ratio: 16 / 9;
-  border-radius: 8px;
-  color: var(--on-tile);
-}
-.tile-preview svg {
-  width: 40px;
-  height: 40px;
-}
-.tile-preview img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.tile-age {
-  position: absolute;
-  bottom: 8px;
-  left: 8px;
-  padding: 2px 8px;
-  border-radius: 6px;
-  background: var(--glass);
-  color: var(--on-stage-soft);
-  font-size: var(--fs-caption);
 }
 @media (prefers-reduced-motion: reduce) {
   *,

@@ -46,7 +46,7 @@ it("loads the archive only after selection and uses native same-origin ranges wi
   fireEvent.click(screen.getByRole("button", { name: "Recordings" }));
   await screen.findByText("No Camstream clips for this camera.");
   expect(fetcher.mock.calls.map(([url]) => url)).toEqual([`${path}/clips`]);
-  fireEvent.click(screen.getByRole("button", { name: "On camera" }));
+  fireEvent.click(screen.getByRole("radio", { name: "On camera" }));
   fireEvent.click(await screen.findByRole("button", { name: /Play camera recording from/ }, { timeout: 5000 }));
   const video = await screen.findByLabelText(/Camera recording from/);
   expect(video.getAttribute("src")).toBe(`${archive}/${recordingID}/media`);
@@ -54,7 +54,7 @@ it("loads the archive only after selection and uses native same-origin ranges wi
   expect(screen.getByLabelText("Live video")).toBe(live);
   page.rerender(tools(false, true));
   expect(screen.queryByLabelText(/Camera recording from/)).toBeNull();
-  expect(screen.queryByRole("button", { name: "On camera" })).toBeNull();
+  expect(screen.queryByRole("radio", { name: "On camera" })).toBeNull();
   await screen.findByText("No Camstream clips for this camera.");
 });
 
@@ -68,7 +68,7 @@ it("filters and paginates an archive-only camera without replacing prior results
   render(tools());
   fireEvent.click(screen.getByRole("button", { name: "Recordings" }));
   await screen.findByText("No recordings on the camera for this time range.");
-  expect(screen.queryByRole("button", { name: "Camstream clips" })).toBeNull();
+  expect(screen.queryByRole("radio", { name: "Camstream clips" })).toBeNull();
   fireEvent.input(screen.getByLabelText("From"), { target: { value: "2020-02-03T10:00" } });
   fireEvent.input(screen.getByLabelText("To"), { target: { value: "2020-02-05T11:00" } });
   fireEvent.submit(screen.getByRole("button", { name: "Apply time range" }).closest("form")!);

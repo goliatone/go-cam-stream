@@ -45,9 +45,10 @@ failed camera is dimmed but stays a link. An idle camera shows no status, becaus
 idle does not establish that it can play. A status pill's mark tells its tone
 by shape as well as colour: a dot for Live, a ring while it works and a triangle
 for a problem; an idle state such as **Paused** shows its words alone. Each
-camera's tile takes a colour from its place in the list and carries the mark of
-its status, which is all the collapsed rail shows; there each camera's tooltip
-adds the status to its name.
+row's thumbnail shows the last frame this page played of the camera, or a
+placeholder that looks the same for every camera and shows its number key, and
+carries the mark of its status. The collapsed rail shows only the thumbnails
+and their marks, and there each camera's tooltip adds the status to its name.
 Keys 1–9 open the first nine cameras, and a row under the pointer or keyboard
 focus shows its key. Each row's ⋯ menu offers **Copy link** and, where they
 apply, **Settings** and **Reconnect**; the arrow keys, Home and End move through
@@ -57,8 +58,9 @@ With two or more cameras, the top bar switches between **One camera**, the playe
 above, and **All cameras**, a grid of tiles; <kbd>G</kbd> switches too. The page
 starts with one camera and keeps the choice until it reloads. Each tile shows the
 camera's name and status as its rail row does, over the last frame this page
-played of it and how long ago that was ("Seen 2 min ago"), or over its colour
-tile. A frame is captured two seconds after a camera starts playing, every 15
+played of it and how long ago that was ("Seen 2 min ago"), or over the
+placeholder with the camera icon and its number key. A frame is captured two
+seconds after a camera starts playing, every 15
 seconds while it plays and when playback leaves it, at most 480 px wide. Frames
 stay in the page's memory: they are never stored or sent, a reload starts without
 them, and a camera that leaves the list loses its frame. Opening the grid keeps
