@@ -1,6 +1,7 @@
 package viewer
 
 import (
+	"cmp"
 	"context"
 	"io"
 	"slices"
@@ -21,11 +22,12 @@ const (
 )
 
 // DeviceRecordingAdapter represents an independently verified device archive.
-// List returns newest first, honoring the start-time window, offset and limit.
+// List returns entries in descending (start, end, token) order, honoring the
+// start-time window, exclusive continuation, offset and limit.
 // Open returns a bounded MP4 from the supplied device token. Both methods must
 // honor cancellation, leaving no camera session or worker behind.
 type DeviceRecordingAdapter interface {
-	List(context.Context, api.DeviceRecordingQuery, int) ([]DeviceRecordingEntry, error)
+	List(context.Context, DeviceRecordingSearch, int) ([]DeviceRecordingEntry, error)
 	Open(context.Context, string) (io.ReadSeekCloser, error)
 }
 
@@ -33,6 +35,17 @@ type DeviceRecordingEntry struct {
 	Token     string
 	StartedAt time.Time
 	EndedAt   time.Time
+}
+
+type DeviceRecordingSearch struct {
+	From, To time.Time
+	AsOf     time.Time // Fixed when the browse session begins.
+	Before   *DeviceRecordingEntry
+	Offset   int // Legacy offset, used only without a continuation.
+}
+
+func (e DeviceRecordingEntry) Compare(other DeviceRecordingEntry) int {
+	return cmp.Or(e.StartedAt.Compare(other.StartedAt), e.EndedAt.Compare(other.EndedAt), cmp.Compare(e.Token, other.Token))
 }
 
 // DeviceRecordingBinding pins a verified archive and its independent replay
@@ -50,6 +63,12 @@ type deviceRecordingRef struct {
 	metadata api.DeviceRecording
 	token    string
 	expires  time.Time
+	cursor   *deviceRecordingCursor
+}
+
+type deviceRecordingCursor struct {
+	from, to, asOf time.Time
+	login          string
 }
 
 type DeviceRecordingService struct {
@@ -103,39 +122,61 @@ func (s *DeviceRecordingService) List(ctx context.Context, camera cs.CameraID, q
 	if err := query.Validate(); err != nil {
 		return out, err
 	}
+	if query.Cursor != "" && !clipIDPattern.MatchString(query.Cursor) {
+		return out, invalid()
+	}
 	binding := s.bindings[camera]
 	err := s.run(ctx, binding, func(ctx context.Context, _ func() bool) error {
-		entries, err := binding.Adapter.List(ctx, query, deviceRecordingPageSize+1)
+		login := principal(ctx)
+		search := DeviceRecordingSearch{From: query.From, To: query.To, AsOf: time.Now(), Offset: query.Offset}
+		if query.Cursor != "" {
+			s.mu.Lock()
+			ref := s.refs[query.Cursor]
+			s.mu.Unlock()
+			if ref.cursor == nil || ref.metadata.CameraID != camera || ref.cursor.login != login ||
+				!ref.cursor.from.Equal(query.From) || !ref.cursor.to.Equal(query.To) || !search.AsOf.Before(ref.expires) {
+				return invalid()
+			}
+			search.AsOf = ref.cursor.asOf
+			search.Before = &DeviceRecordingEntry{Token: ref.token, StartedAt: ref.metadata.StartedAt, EndedAt: ref.metadata.EndedAt}
+		}
+		entries, err := binding.Adapter.List(ctx, search, deviceRecordingPageSize+1)
 		if err != nil {
 			return err
 		}
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if !validDeviceRecordingPage(entries, query) {
+		if !validDeviceRecordingPage(entries, search) {
 			return cs.NewError(cs.CodeSourceUnavailable, nil)
 		}
+		var cursor *deviceRecordingCursor
 		if len(entries) > deviceRecordingPageSize {
 			entries = entries[:deviceRecordingPageSize]
+			cursor = &deviceRecordingCursor{from: search.From, to: search.To, asOf: search.AsOf, login: login}
 			next := query.Offset + deviceRecordingPageSize
-			if next <= 5000 {
+			if query.Cursor == "" && next <= 5000 {
 				out.NextOffset = &next
 			}
 		}
-		out.Recordings, err = s.issueReferences(camera, entries)
+		out.Recordings, err = s.issueReferences(camera, entries, cursor)
+		if err == nil && cursor != nil {
+			out.NextCursor = out.Recordings[len(out.Recordings)-1].ID
+		}
 		return err
 	})
 	return out, err
 }
 
-func validDeviceRecordingPage(entries []DeviceRecordingEntry, query api.DeviceRecordingQuery) bool {
+func validDeviceRecordingPage(entries []DeviceRecordingEntry, search DeviceRecordingSearch) bool {
 	if len(entries) > deviceRecordingPageSize+1 {
 		return false
 	}
 	seen := make(map[string]bool, len(entries))
 	for i, item := range entries {
-		if item.Token == "" || len(item.Token) > 512 || seen[item.Token] || item.StartedAt.Before(query.From) || !item.StartedAt.Before(query.To) ||
-			!item.EndedAt.After(item.StartedAt) || i > 0 && item.StartedAt.After(entries[i-1].StartedAt) {
+		if item.Token == "" || len(item.Token) > 512 || seen[item.Token] ||
+			item.StartedAt.Before(search.From) || !item.StartedAt.Before(search.To) || !item.EndedAt.After(item.StartedAt) ||
+			i > 0 && item.Compare(entries[i-1]) >= 0 || search.Before != nil && item.Compare(*search.Before) >= 0 {
 			return false
 		}
 		seen[item.Token] = true
@@ -143,7 +184,7 @@ func validDeviceRecordingPage(entries []DeviceRecordingEntry, query api.DeviceRe
 	return true
 }
 
-func (s *DeviceRecordingService) issueReferences(camera cs.CameraID, entries []DeviceRecordingEntry) ([]api.DeviceRecording, error) {
+func (s *DeviceRecordingService) issueReferences(camera cs.CameraID, entries []DeviceRecordingEntry, cursor *deviceRecordingCursor) ([]api.DeviceRecording, error) {
 	out := make([]api.DeviceRecording, 0, len(entries))
 	for _, entry := range entries {
 		id := randomManagementID()
@@ -159,7 +200,11 @@ func (s *DeviceRecordingService) issueReferences(camera cs.CameraID, entries []D
 		delete(s.refs, s.order[s.next])
 		s.order[s.next] = item.ID
 		s.next = (s.next + 1) % len(s.order)
-		s.refs[item.ID] = deviceRecordingRef{metadata: item, token: entries[i].Token, expires: expires}
+		ref := deviceRecordingRef{metadata: item, token: entries[i].Token, expires: expires}
+		if i == len(out)-1 {
+			ref.cursor = cursor
+		}
+		s.refs[item.ID] = ref
 	}
 	return out, nil
 }

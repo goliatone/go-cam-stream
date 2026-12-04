@@ -1297,7 +1297,7 @@ kbd {
   flex: 1 1 12em;
 }
 .archive-filter { align-items: end; }
-.archive-filter label { flex: 1 1 12em; min-width: 0; }
+.archive-filter > div { flex: 1 1 12em; min-width: 0; }
 .recording-sources button[aria-pressed="true"] { border-color: var(--text); }
 .viewpoint-list { margin: 0; padding: 0; list-style: none; }
 .viewpoint-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

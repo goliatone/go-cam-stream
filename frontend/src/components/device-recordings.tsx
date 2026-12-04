@@ -1,14 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { DeviceRecording, ManagementErrorCode } from "../services/contracts";
-import { archiveDay, DeviceRecordingsClient } from "../services/device-recordings-api";
+import { archiveDay, localInput, utcOffset, wallClockInstants } from "../services/archive-time";
+import { DeviceRecordingsClient } from "../services/device-recordings-api";
 import { managementCode, type ManagementClient } from "../services/management-api";
 
 type Window = { from: string; to: string };
-
-function localInput(time: number) {
-  const offset = new Date(time).getTimezoneOffset() * 60000;
-  return new Date(time - offset).toISOString().slice(0, 16);
-}
+const fields = ["from", "to"] as const;
 
 function initialWindow() {
   const end = (Math.floor(Date.now() / 60000) + 1) * 60000;
@@ -30,16 +27,20 @@ function listMessage(code: ManagementErrorCode) {
   }
 }
 
-const timestamp = (recording: DeviceRecording) => new Date(recording.started_at)
-  .toLocaleString([], { dateStyle: "medium", timeStyle: "medium" });
+function timestamp(recording: DeviceRecording) {
+  const date = new Date(recording.started_at);
+  const local = date.toLocaleString([], { dateStyle: "medium", timeStyle: "medium" });
+  return `${local} (${utcOffset(date.getTime())})`;
+}
 
 export default function DeviceRecordings({ camera, transport }: { camera: string; transport: ManagementClient }) {
   const client = useMemo(() => new DeviceRecordingsClient(transport), [transport]);
   const [initial] = useState(initialWindow);
   const [inputs, setInputs] = useState(initial.inputs);
   const [applied, setApplied] = useState(initial.window);
+  const [occurrence, setOccurrence] = useState<Partial<Record<keyof Window, number>>>({});
   const [items, setItems] = useState<DeviceRecording[]>();
-  const [next, setNext] = useState<number>();
+  const [next, setNext] = useState<string>();
   const [busy, setBusy] = useState(true);
   const [filterError, setFilterError] = useState("");
   const [listError, setListError] = useState("");
@@ -48,14 +49,21 @@ export default function DeviceRecordings({ camera, transport }: { camera: string
   const [playing, setPlaying] = useState<{ item: DeviceRecording; run: number }>();
   const playRun = useRef(0);
   const request = useRef<AbortController | undefined>(undefined);
+  const options = { from: wallClockInstants(inputs.from), to: wallClockInstants(inputs.to) };
 
-  async function load(window: Window, offset = 0) {
+  function selectedInstant(field: keyof Window) {
+    if (options[field].length === 1) return options[field][0];
+    const preferred = occurrence[field] ?? Date.parse(applied[field]);
+    return options[field].includes(preferred) ? preferred : undefined;
+  }
+
+  async function load(window: Window, cursor?: string) {
     request.current?.abort();
     const abort = new AbortController();
     request.current = abort;
     setBusy(true);
     setListError("");
-    if (!offset) {
+    if (!cursor) {
       setApplied(window);
       setItems(undefined);
       setNext(undefined);
@@ -64,10 +72,10 @@ export default function DeviceRecordings({ camera, transport }: { camera: string
       setMediaError("");
     }
     try {
-      const result = await client.list(camera, window, offset, abort.signal);
+      const result = await client.list(camera, window, cursor, abort.signal);
       if (abort.signal.aborted) return;
-      setItems(previous => offset ? [...(previous ?? []), ...result.recordings] : [...result.recordings]);
-      setNext(result.next_offset);
+      setItems(previous => cursor ? [...(previous ?? []), ...result.recordings] : [...result.recordings]);
+      setNext(result.next_cursor);
     } catch (error) {
       if (abort.signal.aborted) return;
       const code = managementCode(error);
@@ -77,7 +85,12 @@ export default function DeviceRecordings({ camera, transport }: { camera: string
         setPlaying(undefined);
         setPreparing(false);
       }
-      setListError(listMessage(code));
+      if (cursor && code === "invalid_argument") {
+        setNext(undefined);
+        setListError("This recording list expired. Refresh recordings to continue.");
+      } else {
+        setListError(listMessage(code));
+      }
     } finally {
       if (!abort.signal.aborted) setBusy(false);
     }
@@ -90,23 +103,47 @@ export default function DeviceRecordings({ camera, transport }: { camera: string
 
   function applyFilter(event: SubmitEvent) {
     event.preventDefault();
-    const from = new Date(inputs.from), to = new Date(inputs.to);
-    const span = to.getTime() - from.getTime();
-    if (!inputs.from || !inputs.to || !Number.isFinite(span) || span <= 0 || span > archiveDay) {
+    if (fields.some(field => !options[field].length)) {
+      setFilterError("Enter times that exist in your local time zone.");
+      return;
+    }
+    const from = selectedInstant("from"), to = selectedInstant("to");
+    if (from === undefined || to === undefined) {
+      setFilterError("Choose which occurrence to use for each repeated time.");
+      return;
+    }
+    if (to <= from || to - from > archiveDay) {
       setFilterError("Choose an end time after the start, up to 24 hours apart.");
       return;
     }
     setFilterError("");
-    void load({ from: from.toISOString(), to: to.toISOString() });
+    void load({ from: new Date(from).toISOString(), to: new Date(to).toISOString() });
   }
 
   return <section class="drawer-section" aria-labelledby="device-recordings-title">
     <h3 id="device-recordings-title">On camera</h3>
     <form class="drawer-row archive-filter" onSubmit={applyFilter}>
-      <label>From<input type="datetime-local" required value={inputs.from}
-        onInput={event => setInputs({ ...inputs, from: event.currentTarget.value })} /></label>
-      <label>To<input type="datetime-local" required value={inputs.to}
-        onInput={event => setInputs({ ...inputs, to: event.currentTarget.value })} /></label>
+      {fields.map(field => {
+        const label = field === "from" ? "From" : "To";
+        return <div key={field}>
+          <label>{label}<input type="datetime-local" required value={inputs[field]} onInput={event => {
+            const value = event.currentTarget.value;
+            setInputs(current => ({ ...current, [field]: value }));
+            setOccurrence(current => ({ ...current, [field]: undefined }));
+          }} /></label>
+          {options[field].length > 1 && <label>{label} occurrence
+            <select value={selectedInstant(field)?.toString() ?? ""} onChange={event => {
+              const value = event.currentTarget.value;
+              setOccurrence(current => ({ ...current, [field]: value ? Number(value) : undefined }));
+            }}>
+              <option value="" disabled>Choose an occurrence</option>
+              {options[field].map((instant, index) => <option key={instant} value={instant}>
+                {index === 0 ? "Earlier" : "Later"} ({utcOffset(instant)})
+              </option>)}
+            </select>
+          </label>}
+        </div>;
+      })}
       <button type="submit" class="secondary-button">Apply time range</button>
     </form>
     <p class="small">Times use your local time zone.</p>

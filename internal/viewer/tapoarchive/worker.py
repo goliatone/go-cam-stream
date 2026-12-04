@@ -14,6 +14,7 @@ import time
 
 MAX_ENTRIES = 2048
 MAX_REPLAY_SECONDS = 60
+FINALIZATION_DELAY_SECONDS = 60
 QUERY_PADDING_SECONDS = 180
 READ_METHODS = {
     'getDeviceInfo', 'get_device_info', 'getSdCardStatus', 'getUserID',
@@ -68,15 +69,17 @@ def list_recordings(camera, request):
     if len(rows) >= MAX_ENTRIES:
         raise ArchiveError('capacity_exceeded')
     windows = set()
-    finalized_before = int(time.time()) - 60
+    finalized_before = request['as_of'] - FINALIZATION_DELAY_SECONDS
+    before = tuple(request['before']) if 'before' in request else None
     for row in rows:
         for entry in row.values():
             start, stop = int(entry['startTime']), int(entry['endTime'])
-            if start >= stop or stop - start > 86400 or stop > finalized_before:
+            if start >= stop or stop - start > 86400:
                 continue
-            for cut in range(start, min(stop, end), MAX_REPLAY_SECONDS):
-                if cut >= first:
-                    windows.add((cut, min(cut + MAX_REPLAY_SECONDS, stop)))
+            for cut in range(start, min(stop, end, finalized_before), MAX_REPLAY_SECONDS):
+                segment = (cut, min(cut + MAX_REPLAY_SECONDS, stop))
+                if cut >= first and segment[1] <= finalized_before and (before is None or segment < before):
+                    windows.add(segment)
     page = sorted(windows, reverse=True)[request['offset']:request['offset'] + request['limit']]
     return {'recordings': [{'start': start, 'end': stop} for start, stop in page]}
 
@@ -151,4 +154,5 @@ def main():
     print(json.dumps(result, separators=(',', ':')))
 
 
-main()
+if __name__ == '__main__':
+    main()

@@ -26,19 +26,25 @@ import (
 type deviceArchiveFixture struct {
 	start  time.Time
 	closed atomic.Int32
+	shift  atomic.Bool
 }
 
-func (f *deviceArchiveFixture) List(_ context.Context, query api.DeviceRecordingQuery, limit int) ([]viewer.DeviceRecordingEntry, error) {
+func (f *deviceArchiveFixture) List(_ context.Context, query viewer.DeviceRecordingSearch, limit int) ([]viewer.DeviceRecordingEntry, error) {
 	if query.From.Day() == 2 {
 		return nil, api.ManagementFailure(api.CodeStorageUnavailable)
 	}
 	var entries []viewer.DeviceRecordingEntry
-	for i := 0; i < 51; i++ {
+	firstEntry := 0
+	if f.shift.Load() {
+		firstEntry = -1
+	}
+	for i := firstEntry; i < 51; i++ {
 		start := f.start.Add(-time.Duration(i) * time.Minute)
-		if !start.Before(query.From) && start.Before(query.To) {
-			entries = append(entries, viewer.DeviceRecordingEntry{
-				Token: fmt.Sprintf("rtsp://private-url/device-token-%d", i), StartedAt: start, EndedAt: start.Add(time.Minute),
-			})
+		entry := viewer.DeviceRecordingEntry{
+			Token: fmt.Sprintf("rtsp://private-url/device-token-%d", i), StartedAt: start, EndedAt: start.Add(time.Minute),
+		}
+		if !start.Before(query.From) && start.Before(query.To) && (query.Before == nil || entry.Compare(*query.Before) < 0) {
+			entries = append(entries, entry)
 		}
 	}
 	first := min(query.Offset, len(entries))
@@ -134,12 +140,21 @@ func TestDeviceRecordingsHTTPListAndRevokedRange(t *testing.T) {
 		return page
 	}
 	page := readPage(recordings + query)
-	if len(page.Recordings) != 50 || page.NextOffset == nil || *page.NextOffset != 50 || page.Recordings[0].Origin != "camera" {
+	if len(page.Recordings) != 50 || page.NextOffset == nil || *page.NextOffset != 50 || page.NextCursor == "" || page.Recordings[0].Origin != "camera" {
 		t.Fatal("unexpected archive page", page)
 	}
 	if second := readPage(recordings + query + "&offset=50"); len(second.Recordings) != 1 || second.NextOffset != nil {
 		t.Fatal("unexpected second archive page", second)
 	}
+	cursor := "&cursor=" + url.QueryEscape(page.NextCursor)
+	fixture.shift.Store(true)
+	if second := readPage(recordings + query + cursor); len(second.Recordings) != 1 || second.NextCursor != "" ||
+		!second.Recordings[0].StartedAt.Equal(fixture.start.Add(-50*time.Minute)) {
+		t.Fatal("cursor skipped or repeated footage after a new item appeared", second)
+	}
+	expect(get(recordings+query+cursor, "bob"), http.StatusForbidden)
+	expect(get(recordings+query+cursor+"&offset=0", "alice"), http.StatusBadRequest)
+	expect(get(recordings+strings.Replace(query, "12%3A", "13%3A", 1)+cursor, "alice"), http.StatusBadRequest)
 	if empty := readPage(recordings + "?from=2025-01-01T12%3A00%3A00Z&to=2025-01-01T13%3A00%3A00Z"); len(empty.Recordings) != 0 {
 		t.Fatal("recordings escaped the requested time window", empty)
 	}

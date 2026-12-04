@@ -212,7 +212,7 @@ export interface ClipList { clips: readonly Clip[] }
 export interface DeviceRecording {
   id: string; origin: "camera"; camera_id: CameraID; started_at: string; ended_at: string;
 }
-export interface DeviceRecordingList { recordings: readonly DeviceRecording[]; next_offset?: number }
+export interface DeviceRecordingList { recordings: readonly DeviceRecording[]; next_offset?: number; next_cursor?: string }
 export interface ClipCapture {
   id: string; camera_id: CameraID; stream_id: StreamID;
   state: "recording" | "stopping" | "saved" | "failed";

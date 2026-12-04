@@ -60,7 +60,7 @@ func parseDeviceRecordingQuery(raw string) (api.DeviceRecordingQuery, error) {
 		return query, bad
 	}
 	for name, entries := range values {
-		if len(entries) != 1 || name != "from" && name != "to" && name != "offset" {
+		if len(entries) != 1 || name != "from" && name != "to" && name != "offset" && name != "cursor" {
 			return query, bad
 		}
 	}
@@ -75,6 +75,12 @@ func parseDeviceRecordingQuery(raw string) (api.DeviceRecordingQuery, error) {
 	if values.Has("offset") {
 		query.Offset, err = strconv.Atoi(values.Get("offset"))
 		if err != nil {
+			return query, bad
+		}
+	}
+	if values.Has("cursor") {
+		query.Cursor = values.Get("cursor")
+		if query.Cursor == "" || values.Has("offset") {
 			return query, bad
 		}
 	}

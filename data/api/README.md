@@ -68,13 +68,17 @@ view access to its bound stream.
 
 | Method and path under `/api/cameras/:camera_id` | Result |
 | --- | --- |
-| GET `/device-recordings?from=…&to=…&offset=…` | `DeviceRecordingList` with up to 50 entries, newest first |
+| GET `/device-recordings?from=…&to=…&cursor=…` | `DeviceRecordingList` with up to 50 entries, newest first |
 | GET or HEAD `/device-recordings/:recording_id/media` | Authenticated `video/mp4`, with single byte ranges |
 
 `from` and `to` are RFC3339 timestamps. The interval includes its start, ends
 before `to` and is limited to 24 hours. The list filters by recording start
-time. Omit `offset` on the first page and preserve the interval when following
-`next_offset`. Each entry has `origin: "camera"`, an opaque `id`, `camera_id`,
+time. Omit `cursor` on the first page and preserve the interval when passing
+`next_cursor` to continue after the last returned segment. The cursor is
+scoped to the viewer, camera and interval. An expired cursor returns
+`invalid_argument`. Request the first page again to refresh. The legacy
+`offset` and `next_offset` fields remain available for existing clients.
+Each entry has `origin: "camera"`, an opaque `id`, `camera_id`,
 `started_at` and `ended_at`. IDs have a ten-minute lifetime and can expire
 earlier under catalog traffic. Relist to refresh an expired ID. Missing device
 storage can return `storage_unavailable`. Media and list responses are private

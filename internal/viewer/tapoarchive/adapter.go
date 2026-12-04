@@ -52,15 +52,17 @@ func Bindings(cfg config.DeviceRecordings, resolver viewer.SecretResolver) ([]vi
 }
 
 type request struct {
-	Operation string `json:"operation"`
-	Address   string `json:"address"`
-	Identity  string `json:"identity"`
-	Password  []byte `json:"password"`
-	Directory string `json:"directory,omitempty"`
-	From      int64  `json:"from"`
-	To        int64  `json:"to"`
-	Offset    int    `json:"offset"`
-	Limit     int    `json:"limit"`
+	Operation string    `json:"operation"`
+	Address   string    `json:"address"`
+	Identity  string    `json:"identity"`
+	Password  []byte    `json:"password"`
+	Directory string    `json:"directory,omitempty"`
+	From      int64     `json:"from"`
+	To        int64     `json:"to"`
+	Offset    int       `json:"offset"`
+	Limit     int       `json:"limit"`
+	AsOf      int64     `json:"as_of,omitempty"`
+	Before    *[2]int64 `json:"before,omitempty"`
 }
 
 type response struct {
@@ -80,11 +82,17 @@ func ceilSecond(t time.Time) int64 {
 	return seconds
 }
 
-func (a *adapter) List(ctx context.Context, query api.DeviceRecordingQuery, limit int) ([]viewer.DeviceRecordingEntry, error) {
-	if query.Validate() != nil || limit < 1 || limit > 51 {
+func (a *adapter) List(ctx context.Context, search viewer.DeviceRecordingSearch, limit int) ([]viewer.DeviceRecordingEntry, error) {
+	window := api.DeviceRecordingQuery{From: search.From, To: search.To, Offset: search.Offset}
+	if window.Validate() != nil || search.AsOf.IsZero() || limit < 1 || limit > 51 {
 		return nil, cs.NewError(cs.CodeInvalidArgument, nil)
 	}
-	result, err := a.run(ctx, request{Operation: "list", From: ceilSecond(query.From), To: ceilSecond(query.To), Offset: query.Offset, Limit: limit})
+	query := request{Operation: "list", From: ceilSecond(search.From), To: ceilSecond(search.To),
+		AsOf: search.AsOf.Unix(), Offset: search.Offset, Limit: limit}
+	if search.Before != nil {
+		query.Before = &[2]int64{search.Before.StartedAt.Unix(), search.Before.EndedAt.Unix()}
+	}
+	result, err := a.run(ctx, query)
 	if err != nil {
 		return nil, err
 	}
