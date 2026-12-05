@@ -16,6 +16,7 @@ import { Button } from "../ui/button";
 import { Callout } from "../ui/callout";
 import { Field } from "../ui/field";
 import { Checkbox } from "../ui/choice";
+import { columnsStyle, panelStyle } from "../ui/page-layout";
 
 /** What the page knows about the camera its sections change. */
 export interface CameraSettingsContext {
@@ -198,7 +199,7 @@ export function CameraSectionsView({ tab, statusLabel, view, actions, settings =
         {camera?.can_configure_speaker && controls &&
           <SpeakerSettings key={`${camera.id}:${tries}`} camera={camera.id} client={controls.client} onSaved={controls.onSaved} disabled={blocked} onClose={again} />}
       </Overview>
-      {removing && <section class="drawer-section" aria-labelledby="settings-remove">
+      {removing && <section class="drawer-section" style={panelStyle} aria-labelledby="settings-remove">
         <h2 id="settings-remove">Remove camera</h2>
         {ask === "remove" ? <Callout ref={prompt} tone="warning" role="group" aria-labelledby="settings-remove-ask" action={<>
           <Button kind="danger" disabled={blocked || !saved} onClick={() => { setLast("remove"); setAsk(undefined); actions.remove?.(Boolean(count)); }}>{count ? "Stop playback and remove" : "Remove camera"}</Button>
@@ -226,7 +227,8 @@ export function CameraSectionsView({ tab, statusLabel, view, actions, settings =
         </form>
         {note("name", view.change ? "Name saved." : "")}
       </section>}
-      <section class="drawer-section" aria-labelledby="settings-connection">
+      <div class="camera-body" style={columnsStyle}>
+      <section class="drawer-section" style={panelStyle} aria-labelledby="settings-connection">
         <h2 id="settings-connection">Connection</h2>
         {view.saved ? <>
           <Callout tone="success" role="status">{`The camera now uses the new ${draft?.endpoint ? "address" : draft ? "sign-in" : "settings"}.`}</Callout>
@@ -276,21 +278,27 @@ export function CameraSectionsView({ tab, statusLabel, view, actions, settings =
         </>}
         {!view.saved && <ConnectionCheck test={view.test} active={testing} video={video} hidden={!testing && !view.test} />}
       </section>
+      {saved && <aside class="camera-body" style={panelStyle}>
+        <h2>Before saving</h2>
+        <p>Camstream checks the new address and sign-in, receives video, and confirms playback in this browser before saving.</p>
+        <dl class="drawer-facts"><div><dt>Current address</dt><dd>{saved.endpoint}</dd></div></dl>
+      </aside>}
+      </div>
     </div>}
     <div class="camera-tab" hidden={tab !== "camera_pan_tilt"}>
-      <div class="pan-tilt-columns">
       {camera && controls && (camera.can_configure_movement || saved && editable) &&
-        <section class="drawer-section" aria-labelledby="settings-movement">
+        <section class="drawer-section" style={panelStyle} aria-labelledby="settings-movement">
           <h2 id="settings-movement">Pan and tilt</h2>
           {(tab === "camera_pan_tilt" || movementSeen) && <MovementSettings key={camera.id} camera={camera.id} client={controls.client} disabled={blocked} live={false}
             inline startOpen={Boolean(view.credentialTarget?.movement)} onSaved={controls.onSaved} onClose={again} />}
         </section>}
-      {tab === "camera_pan_tilt" && camera && controls && MovementPreview &&
-        <MovementPreview camera={camera} client={controls.client} revision={settings.catalogRevision} />}
+      <div class="camera-body" style={columnsStyle}>
+        {tab === "camera_pan_tilt" && camera && controls && MovementPreview &&
+          <MovementPreview camera={camera} client={controls.client} revision={settings.catalogRevision} />}
+        {camera?.can_move && editable && controls &&
+          <ViewpointSettings key={`${camera.id}:${settings.viewpointScope ?? ""}:${tries}`} camera={camera.id}
+            client={controls.client} revision={settings.catalogRevision} scope={settings.viewpointScope} disabled={blocked} onClose={again} />}
       </div>
-      {camera?.can_move && editable && controls &&
-        <ViewpointSettings key={`${camera.id}:${settings.viewpointScope ?? ""}:${tries}`} camera={camera.id}
-          client={controls.client} revision={settings.catalogRevision} scope={settings.viewpointScope} disabled={blocked} onClose={again} />}
     </div>
     {Patrol && camera && controls && <div class="camera-tab" hidden={tab !== "camera_patrol"}>
       <Patrol camera={camera.id} client={controls.client} revision={settings.catalogRevision}

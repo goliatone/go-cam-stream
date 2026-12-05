@@ -13,6 +13,7 @@ import { Button } from "../../ui/button";
 import { Callout } from "../../ui/callout";
 import { Checkbox } from "../../ui/choice";
 import { Field } from "../../ui/field";
+import { columnsStyle, panelStyle } from "../../ui/page-layout";
 
 export interface PatrolSettingsProps {
   camera: string;
@@ -119,7 +120,8 @@ export default function PatrolSettings({ camera, client: transport, revision, ca
         {status.can_manage && !draft && <Button disabled={!canEdit}
           onClick={edit}>{saved ? "Edit patrol schedule" : "Set up patrol"}</Button>}
       </div>
-      {!draft && saved && <ol class="patrol-steps" aria-label="Patrol steps">
+      {!draft && saved && <div class="camera-body" style={columnsStyle}>
+      <ol class="patrol-steps" style={panelStyle} aria-label="Patrol steps">
         {saved.steps.map((step, index) => {
           const viewpoint = viewpoints.find(item => item.id === step.viewpoint_id);
           const current = status.active && status.step === index + 1;
@@ -132,7 +134,16 @@ export default function PatrolSettings({ camera, client: transport, revision, ca
             {status.active && status.step === index + 1 && <PatrolCountdown deadline={status.step_ends_at} />}
           </li>;
         })}
-      </ol>}
+      </ol>
+      <aside class="camera-body" style={panelStyle}>
+        <h3>Schedule</h3>
+        <dl class="drawer-facts">
+          <div><dt>Run daily</dt><dd>{saved.enabled ? "On" : "Off"}</dd></div>
+          <div><dt>Starts at</dt><dd>{saved.start_at}</dd></div>
+          <div><dt>Time zone</dt><dd>{saved.time_zone}</dd></div>
+        </dl>
+      </aside>
+      </div>}
       <p class="hint">The server runs the daily schedule even if nobody is watching. Moving the camera or recalling a viewpoint ends a run. Privacy, missing viewpoints or a failed move pause it until fixed.</p>
       {!saved && !loading && list && viewpoints.length < 2 && <p class="hint">Save at least two viewpoints to set up patrol.</p>}
       {(draft || !saved && inventoryError) && <>

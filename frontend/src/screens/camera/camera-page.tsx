@@ -11,6 +11,7 @@ import { useSummaries } from "../../stores/summaries";
 import { statusFor } from "../../stores/status";
 import { Button, buttonClass } from "../../ui/button";
 import { Callout } from "../../ui/callout";
+import { CameraThumb } from "../../ui/camera-thumb";
 import { StatusPill } from "../../ui/status-pill";
 import { Tabs } from "../../ui/tabs";
 import { NotAvailable } from "./not-available";
@@ -73,7 +74,9 @@ export default function CameraPage({ notice }: CameraScreenProps) {
   const retry = location.pathname + location.search;
   return (
     <main id="viewer" class="camera-page" tabIndex={-1}>
+      <div class="small"><a href={href("cameras")}>Cameras</a> / {camera.name}</div>
       <div class="page-head">
+        <CameraThumb source={stores.playback.previewFor(camera.id)} size="row" />
         <h1 class="view-title">{camera.name}</h1>
         {shown && <StatusPill view={badge} />}
         {number > 0 && number <= 9 && <kbd aria-label={`Camera key ${number}`}>{number}</kbd>}

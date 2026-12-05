@@ -23,6 +23,9 @@ const sampleViewpoints = [
   { id: "gate", name: "Gate", managed: true },
   { id: "driveway", name: "Driveway", managed: true },
   { id: "garden", name: "Garden", managed: false },
+  { id: "porch", name: "Porch", managed: true },
+  { id: "street", name: "Street", managed: true },
+  { id: "side-gate", name: "Side gate", managed: false },
 ];
 
 function sampleControls(verified: boolean, patrol?: PatrolStatus) {
@@ -241,7 +244,7 @@ export function sampleCheck(context: SampleContext, stage: "source_media" | "pas
     cleanup: stage === "source_media" ? "pending" as const : "confirmed" as const,
     ...(stage === "failed" ? { error: { code: "authentication_failed" as const, message: "", retryable: true } } : {}),
   };
-  return sampleAdd(context, false, "tapo-c260", {
+  return sampleAdd(context, true, "tapo-c260", {
     phase: stage === "source_media" ? "testing" : "review",
     storageReady: true,
     test,
@@ -255,29 +258,33 @@ export function sampleCheck(context: SampleContext, stage: "source_media" | "pas
 }
 
 export function sampleDone(context: SampleContext): FixtureProps {
-  return sampleAdd(context, false, "tapo-c260", {
+  const props = sampleAdd(context, false, "tapo-c260", {
     phase: "saved",
     storageReady: true,
     saved: { camera_id: "front-door", catalog_revision: { runtime_epoch: "sample", generation: 1 } },
   });
+  return { ...props, catalog: { cameras: props.catalog.cameras.slice(0, 1) } };
 }
 
-export function sampleCameras(context: SampleContext): FixtureProps {
+export function sampleCameras(context: SampleContext, proposal = false): FixtureProps {
   const sample = installation(context, "playing");
   const summary = samples.camera_summaries.value as CameraSummaryList;
   return {
     ...sample,
     cameraSummaries: {
       ...summary,
-      cameras: summary.cameras.map(row => row.camera_id === "mac" ? {
-        ...row, camera_id: "macbook-camera", attention: ["source_unavailable"],
-      } : row),
+      cameras: summary.cameras.map(row => {
+        if (row.camera_id === "mac") return { ...row, camera_id: "macbook-camera", attention: ["source_unavailable"] };
+        if (proposal && row.camera_id === "front-door") return { ...row, movement: "verified", attention: [] };
+        if (proposal && row.camera_id === "driveway") return { ...row, attention: [], patrol: { enabled: true, active: false } };
+        return row;
+      }),
     },
   };
 }
 
 export function sampleCameraPage(context: SampleContext, state: "playing" | "failed"): FixtureProps {
-  const base = sampleCameras(context);
+  const base = sampleCameras(context, true);
   const camera = { ...base.catalog.cameras[0]!, availability: state };
   const action = () => context.report("Camera settings action; preview only");
   const { actions } = sampleAdd(context).addCamera!;

@@ -2,6 +2,8 @@ import { useEffect, useRef } from "preact/hooks";
 import type { ManagementActions, ManagementMode, ManagementView } from "../../services/management-view";
 import { ConnectionCheck } from "../../components/connection-check";
 import { Button } from "../../ui/button";
+import { columnsStyle, panelStyle } from "../../ui/page-layout";
+import { stores } from "../../stores/store";
 import { sourceNames } from "./source";
 import { checkFix } from "./fixes";
 
@@ -27,15 +29,17 @@ export function Check({ view, actions, mode, username, onEdit, autoStart }: {
     return () => latest.current.cancelTest();
   }, []);
 
-  return <div class="camera-body">
+  const frame = view.draft && stores?.playback.previewFor(view.draft.candidate_id);
+  return <div class="camera-body" style={columnsStyle}>
+    <ConnectionCheck test={view.test} active={active} video={video} poster={frame?.kind === "frame" ? frame.url : undefined} />
+    <div class="camera-body" style={panelStyle}>
     <p role="status" aria-live="polite">
       {view.phase === "saving" ? "Saving camera…"
         : active ? "Checking the connection…"
         : passed ? "Connection works. Ready to save." : ""}
     </p>
-    <ConnectionCheck test={view.test} active={active} video={video} />
     {fix && <p>{fix}</p>}
-    {passed && view.draft && <section class="management-review" aria-label="Camera summary">
+    {view.draft && <section class="management-review" aria-label="Camera summary">
       <h2>{view.draft.name}</h2>
       <dl>
         <dt>Source</dt><dd>{sourceNames[mode]}</dd>
@@ -53,6 +57,7 @@ export function Check({ view, actions, mode, username, onEdit, autoStart }: {
         {passed ? <Button kind="primary" disabled={blocked} onClick={actions.save}>Save camera</Button>
           : <Button kind="primary" disabled={blocked} onClick={check}>{view.test ? "Check again" : "Check connection"}</Button>}
       </>}
+    </div>
     </div>
   </div>;
 }

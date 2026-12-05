@@ -7,6 +7,7 @@ import { patrolCanRun, patrolReasons } from "../../services/patrol-copy";
 import { stores } from "../../stores/store";
 import { Button, buttonClass } from "../../ui/button";
 import { SetupPill } from "../../ui/setup-pill";
+import { columnsStyle, panelStyle } from "../../ui/page-layout";
 
 export function Overview({ camera, label, settings, summary, viewers, onReconnect, onStop, children }: {
   camera?: CameraSummary | undefined;
@@ -22,8 +23,8 @@ export function Overview({ camera, label, settings, summary, viewers, onReconnec
   const [notice, setNotice] = useState("");
   const count = viewers ?? summary?.viewers;
   const patrol = summary?.patrol;
-  return <>
-    <CameraStatus label={label} address={settings?.dial_address}>
+  return <div class="camera-body" style={columnsStyle}>
+    <CameraStatus health label={label} address={settings?.dial_address}>
       <div class="drawer-row">
         <Button disabled={checking} onClick={async () => {
           setChecking(true);
@@ -32,10 +33,12 @@ export function Overview({ camera, label, settings, summary, viewers, onReconnec
           finally { setChecking(false); }
         }}>Check again</Button>
         {onReconnect && <Button onClick={onReconnect}>Reconnect</Button>}
+        {(camera?.availability === "offline" || camera?.availability === "failed") && camera.can_update_credentials &&
+          <a class={buttonClass()} href={href("camera_connection", camera.id)}>Check connection</a>}
       </div>
       <p role="status">{checking ? "Checking the camera…" : notice}</p>
     </CameraStatus>
-    {settings && <section class="drawer-section" aria-labelledby="connection-summary">
+    {settings && <section class="drawer-section" style={panelStyle} aria-labelledby="connection-summary">
       <h2 id="connection-summary">Connection</h2>
       {settings.configured_in_yaml ? <p>Change the connection in the server configuration file.</p> : <dl class="drawer-facts">
         <div><dt>Address</dt><dd>{settings.endpoint}</dd></div>
@@ -43,13 +46,13 @@ export function Overview({ camera, label, settings, summary, viewers, onReconnec
         {settings.username && <div><dt>Username</dt><dd>{settings.username}</dd></div>}
       </dl>}
     </section>}
-    {camera && <CameraAbout camera={camera} />}
-    {count !== undefined && <section class="drawer-section" aria-labelledby="viewing-summary">
+    {camera && <CameraAbout camera={camera} panel />}
+    {count !== undefined && <section class="drawer-section" style={panelStyle} aria-labelledby="viewing-summary">
       <h2 id="viewing-summary">Who is watching</h2>
       <p>{count === 1 ? "1 person is" : `${count} people are`} watching.</p>
       {count > 0 && onStop && <Button onClick={onStop}>Stop playback for everyone</Button>}
     </section>}
-    {camera && summary?.movement && <section class="drawer-section" aria-labelledby="movement-summary">
+    {camera && summary?.movement && <section class="drawer-section" style={panelStyle} aria-labelledby="movement-summary">
       <h2 id="movement-summary">Pan &amp; tilt</h2>
       <div class="drawer-row">
         <SetupPill state={summary.movement} />
@@ -58,7 +61,7 @@ export function Overview({ camera, label, settings, summary, viewers, onReconnec
         {(camera.can_move || camera.can_configure_movement) && <a class={buttonClass()} href={href("camera_pan_tilt", camera.id)}>Open Pan &amp; tilt</a>}
       </div>
     </section>}
-    {camera && patrol && <section class="drawer-section" aria-labelledby="patrol-summary">
+    {camera && patrol && <section class="drawer-section" style={panelStyle} aria-labelledby="patrol-summary">
       <h2 id="patrol-summary">Patrol</h2>
       <div class="drawer-row">
         {patrol.active ? <SetupPill state="patrol_running" /> : !patrolCanRun(patrol.reason)
@@ -69,5 +72,5 @@ export function Overview({ camera, label, settings, summary, viewers, onReconnec
       {patrol.reason && <p>{patrolReasons[patrol.reason]}</p>}
     </section>}
     {children}
-  </>;
+  </div>;
 }

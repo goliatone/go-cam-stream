@@ -5,6 +5,7 @@ import { draftWarnings } from "../../services/management-copy";
 import { Button } from "../../ui/button";
 import { Checkbox } from "../../ui/choice";
 import { Field } from "../../ui/field";
+import { columnsStyle, panelStyle } from "../../ui/page-layout";
 import { sourceNames } from "./source";
 
 const localAddress = /^rtsps?:\/\/(localhost|127\.0\.0\.1|\[::1\])([:/]|$)/i;
@@ -84,7 +85,7 @@ export function Details({ mode, draft, disabled, onCheck, onImport, onBack }: {
     <details class="disclosure"><summary>Where do I find these?</summary><p>In the Mac app, choose Connection Details → Export Connection Files → Show Files in Finder. Keep the camera running for the check.</p></details>
   </> : null;
 
-  return <form onSubmit={event => {
+  return <div class="camera-body" style={columnsStyle}><form class="camera-body" style={panelStyle} onSubmit={event => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     if (importing) {
@@ -126,7 +127,6 @@ export function Details({ mode, draft, disabled, onCheck, onImport, onBack }: {
               <option value="stream2" selected={draft?.endpoint.endsWith("/stream2")}>Standard quality</option>
             </select>
           </Field>
-          <p class="hint">In the Tapo app, open Device Settings → Advanced Settings → Camera Account. Use that local account for this camera.</p>
         </> : <Field label="RTSP address" mono hint={localAddress.test(endpoint) ? draftWarnings.server_relative_localhost : "Enter an address the Camstream server can reach."}>
           <input name="endpoint" required maxLength={2048} value={endpoint} autoComplete="off" spellcheck={false} onInput={event => address(event.currentTarget.value)} />
         </Field>}
@@ -142,9 +142,11 @@ export function Details({ mode, draft, disabled, onCheck, onImport, onBack }: {
         </div>}
       </>}
       {error && <p class="hint error" role="alert">{error}</p>}
-      <h3>What the check tests</h3>
-      <ul><li>Reaching the camera</li><li>Receiving video</li><li>Playing in this browser</li></ul>
       <Button kind="primary" type="submit">{importing ? "Read connection files" : "Check connection"}</Button>
     </fieldset>
-  </form>;
+  </form><aside class="camera-body" style={panelStyle}>
+      <h3>What the check tests</h3>
+      <ul><li>Reaching the camera</li><li>Receiving video</li><li>Playing in this browser</li></ul>
+      {tapo && <p>In the Tapo app, open Device Settings → Advanced Settings → Camera Account. Use that local account for this camera.</p>}
+  </aside></div>;
 }

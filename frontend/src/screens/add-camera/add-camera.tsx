@@ -8,6 +8,7 @@ import { managementMessage } from "../../services/management-copy";
 import { Callout } from "../../ui/callout";
 import { Button } from "../../ui/button";
 import { Stepper } from "../../ui/stepper";
+import appMark from "../../components/app-icon.svg?no-inline";
 import { Check } from "./check";
 import { Details } from "./details";
 import { Done } from "./done";
@@ -64,6 +65,7 @@ export default function AddCamera() {
   const done = Boolean(doneCamera || doneID && (doneID === saved || loading));
   const step = canAdd && done ? 3 : addStep(at.name, view, selectedSource);
   const target = routes[step]!;
+  const firstRun = canAdd && (catalog.cameras.length === 0 || step === 3 && catalog.cameras.length === 1 && Boolean(doneCamera));
 
   useEffect(() => {
     showPageState(pageTitle(step === 3 ? "Camera saved" : `Add camera · ${labels[step]}`), null);
@@ -121,7 +123,8 @@ export default function AddCamera() {
     navigate(href("add"), true);
   }
 
-  return <main id="viewer" class="camera-page camera-body add-camera" tabIndex={-1}>
+  return <main id="viewer" class="camera-page camera-body add-camera" tabIndex={-1} data-first-run={firstRun || undefined}>
+    {firstRun && <div class="page-head"><img src={appMark} width={32} height={32} alt="" /> <strong>Camstream</strong></div>}
     <div class="page-head">
       <h1 class="view-title" ref={heading} tabIndex={-1}>{step === 3 ? "Camera saved" : "Add camera"}</h1>
       {canAdd && step !== 3 && <Button kind="ghost" onClick={() => void cancel()} disabled={view.busy || view.unresolved}>Cancel</Button>}

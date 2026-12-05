@@ -17,13 +17,14 @@ const PLAY: readonly string[] = ["media_connection_failed", "playback_evidence_u
  * video, or the check passed; the row a failure points at is failed, with the
  * failure's code, and the rest stay waiting.
  */
-export function ConnectionCheck({ test, active, video, hidden }: {
+export function ConnectionCheck({ test, active, video, hidden, poster }: {
   test: TestResult | undefined;
   /** A check is running or still closing. */
   active: boolean;
   video: Ref<HTMLVideoElement>;
   /** Kept out of view, with its preview, until a check starts. */
   hidden?: boolean;
+  poster?: string | undefined;
 }) {
   const code = test?.error?.code ?? "";
   const media = test?.source_media_observed;
@@ -33,7 +34,7 @@ export function ConnectionCheck({ test, active, video, hidden }: {
       : failed < 0 && active && i === (media ? 2 : 0) ? "checking" as const : "waiting" as const }));
   return <section class="management-preview" aria-label="Connection check" hidden={hidden}>
     <CheckList checks={checks} />
-    <video ref={video} muted playsInline aria-label="Camera preview" />
+    <video ref={video} poster={poster} muted playsInline aria-label="Camera preview" />
     {test?.error && <Callout tone="danger">
       <p role="alert">{managementTestMessage(test)}</p>
       <details class="disclosure"><summary>Details</summary><ErrorDetails code={test.error.code as ErrorCode} where={[ROWS[failed] ?? ""]} /></details>

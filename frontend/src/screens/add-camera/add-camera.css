@@ -1,4 +1,6 @@
 .add-camera { max-width: 1088px; margin-inline: auto; }
+.shell:has(.add-camera[data-first-run]) { display: block; padding-bottom: 0; }
+.shell:has(.add-camera[data-first-run]) > .nav { display: none; }
 .add-choices { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
 .radio-card {
   display: flex;

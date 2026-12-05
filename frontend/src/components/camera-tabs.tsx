@@ -3,6 +3,7 @@ import type { CameraSummary } from "../services/contracts";
 import type { RouteName } from "../shell/router";
 import type { ManagementView } from "../services/management-view";
 import { mediaLabel } from "./status";
+import { panelStyle } from "../ui/page-layout";
 
 /** A camera page's tabs, named by the routes that show them. */
 export type CameraTab = Extract<RouteName, "camera" | "camera_connection" | "camera_pan_tilt" | "camera_patrol">;
@@ -31,10 +32,10 @@ export function cameraTabs(camera: CameraSummary, view?: ManagementView, configu
 }
 
 /** The camera's status, where it connects to and what fixes it. */
-export function CameraStatus({ label, address, children }: { label: string; address?: string | undefined; children?: ComponentChildren }) {
+export function CameraStatus({ label, address, health, children }: { label: string; address?: string | undefined; health?: boolean; children?: ComponentChildren }) {
   return (
-    <section class="drawer-section" aria-labelledby="camera-status">
-      <h2 id="camera-status">Status</h2>
+    <section class="drawer-section" style={health ? panelStyle : undefined} aria-labelledby="camera-status">
+      <h2 id="camera-status">{health ? "Health" : "Status"}</h2>
       <dl class="drawer-facts">
         <div>
           <dt>Status</dt>
@@ -53,9 +54,9 @@ export function CameraStatus({ label, address, children }: { label: string; addr
 }
 
 /** What the camera list says of a camera's streams. */
-export function CameraAbout({ camera: { streams } }: { camera: CameraSummary }) {
+export function CameraAbout({ camera: { streams }, panel }: { camera: CameraSummary; panel?: boolean }) {
   return (
-    <section class="drawer-section" aria-labelledby="camera-about">
+    <section class="drawer-section" style={panel ? panelStyle : undefined} aria-labelledby="camera-about">
       <h2 id="camera-about">About</h2>
       <dl class="drawer-facts">
         <div>

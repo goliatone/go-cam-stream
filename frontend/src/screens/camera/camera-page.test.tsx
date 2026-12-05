@@ -114,12 +114,12 @@ describe("camera page", () => {
     render(<App catalog={{ cameras }} route="/cameras/garden/connection" {...manage(garden)} />);
     await screen.findByRole("navigation", { name: "Camera" });
     expect(tabs()).toEqual(["Overview /cameras/garden (current)", "Pan & tilt /cameras/garden/pan-tilt"]);
-    expect(await screen.findByRole("region", { name: "Status" })).toBeTruthy();
+    expect(await screen.findByRole("region", { name: "Health" })).toBeTruthy();
     await waitFor(() => expect(document.title).toBe("Garden · Overview · camstream"));
     cleanup();
     // One tab needs no tab list.
     render(<App catalog={{ cameras }} route="/cameras/hall" {...manage(hall)} />);
-    await screen.findByRole("region", { name: "Status" });
+    await screen.findByRole("region", { name: "Health" });
     expect(screen.queryByRole("navigation", { name: "Camera" })).toBeNull();
   });
 
@@ -130,7 +130,7 @@ describe("camera page", () => {
       presentation: { state: "connecting", actions: {} },
     } as unknown as ViewerInput;
     render(<App catalog={{ cameras }} route="/cameras/garden" viewer={viewer} {...manage(garden)} />);
-    await screen.findByRole("region", { name: "Status" });
+    await screen.findByRole("region", { name: "Health" });
     const { label } = describeView({ state: "connecting" });
     expect(document.querySelector(".page-head")!.textContent).toContain(label);
     expect(facts()[0]).toBe(`Status${label}`);
