@@ -30,7 +30,7 @@ export default function Recordings({ camera, client, saved, close }: RecordingsP
   }, []);
   useEffect(() => { if (!canArchive) setSource("clips"); }, [canArchive]);
 
-  return <dialog ref={dialog} class="dialog management-dialog drawer" aria-labelledby="recordings-title"
+  return <dialog ref={dialog} class="dialog drawer" aria-labelledby="recordings-title"
     onCancel={event => { event.preventDefault(); close(); }} onDblClick={event => event.stopPropagation()}>
     <div class="dialog-inner">
       <div class="dialog-head">

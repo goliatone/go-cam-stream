@@ -105,8 +105,8 @@ const failures: Partial<Record<Scenario, ErrorBody>> = {
   capacity: { code: "capacity_exceeded", message: "", retryable: true },
 };
 
-// A manager's view: the entry points, each management dialog state and the
-// notices. No draft, test, save or refresh reaches a server.
+// Synthetic add-camera and camera settings states. These actions never
+// reach a server.
 const draft: DraftReview = {
   id: "draft",
   candidate_id: "office",

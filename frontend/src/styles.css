@@ -109,7 +109,7 @@ h1:focus,
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 16px;
+  gap: var(--space-2) var(--space-4);
   min-width: 0;
   min-height: var(--topbar);
   padding: 6px max(var(--gutter), env(safe-area-inset-right)) 6px
@@ -167,8 +167,8 @@ main:-webkit-full-screen {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin-top: 8px;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
 }
 .video-stage {
   container-type: inline-size;
@@ -240,8 +240,8 @@ main:-webkit-full-screen {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 12px;
+  gap: var(--space-2);
+  padding: var(--space-3);
   z-index: 3;
 }
 .camera-movement {
@@ -275,12 +275,12 @@ main:-webkit-full-screen {
   display: none;
 }
 .stage-status p {
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 .overlay-cameras {
   display: none;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-height: 44px;
   padding: 0 14px;
   border: 0;
@@ -307,7 +307,7 @@ main:-webkit-full-screen {
   align-items: center;
   gap: 10px;
   max-width: 460px;
-  padding: 8px 20px;
+  padding: var(--space-2) 20px;
   text-align: center;
 }
 .message-icon {
@@ -339,7 +339,7 @@ main:-webkit-full-screen {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .message-actions:empty {
   display: none;
@@ -368,7 +368,7 @@ main:-webkit-full-screen {
   bottom: 64px;
   left: 50%;
   max-width: calc(100% - 24px);
-  padding: 6px 12px;
+  padding: 6px var(--space-3);
   border-radius: 8px;
   background: var(--stage-tip);
   color: var(--on-stage-strong);
@@ -388,7 +388,7 @@ main:-webkit-full-screen {
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 28px 8px 8px;
+  padding: 28px var(--space-2) var(--space-2);
   background: linear-gradient(to top, var(--stage-shade) 62%, transparent);
   transition:
     opacity 0.2s,
@@ -471,7 +471,7 @@ main:-webkit-full-screen {
     font-size: var(--fs-caption);
   }
   .stage-top {
-    padding: 8px;
+    padding: var(--space-2);
   }
   /* 7 px keeps a focused control's halo inside the stage, and the toolbar keeps
      its 64 px height at either control height. */
@@ -489,7 +489,7 @@ main:-webkit-full-screen {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 16px;
+  gap: var(--space-1) var(--space-4);
   min-width: 0;
   color: var(--text-2);
   font-size: var(--fs-caption);
@@ -502,7 +502,7 @@ main:-webkit-full-screen {
 .info-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
   margin-left: auto;
 }
 .info-actions:empty {
@@ -547,15 +547,15 @@ select {
   flex-direction: column;
   min-height: 0;
   overflow-y: auto;
-  padding: 16px 8px;
+  padding: var(--space-4) var(--space-2);
   border-right: 1px solid var(--line);
   background: var(--panel);
 }
 .rail-heading {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 8px 8px;
+  gap: var(--space-2);
+  padding: 0 var(--space-2) var(--space-2);
 }
 .rail-heading h2 {
   font-size: var(--fs-small);
@@ -564,7 +564,7 @@ select {
 }
 .count {
   margin-left: auto;
-  padding: 1px 8px;
+  padding: 1px var(--space-2);
   border-radius: 5px;
   background: var(--raised);
   color: var(--text-2);
@@ -581,9 +581,9 @@ select {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   min-height: 56px;
-  padding: 8px;
+  padding: var(--space-2);
   border-radius: 8px;
   color: inherit;
   text-decoration: none;
@@ -648,7 +648,7 @@ a.camera-choice:hover {
   z-index: 30;
   display: grid;
   min-width: 180px;
-  padding: 4px;
+  padding: var(--space-1);
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--surface);
@@ -656,7 +656,7 @@ a.camera-choice:hover {
 }
 .menu-item {
   min-height: 40px;
-  padding: 0 12px;
+  padding: 0 var(--space-3);
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -678,7 +678,7 @@ a.camera-choice:hover {
 }
 /* The last list stays in view while refreshes fail, under a warning. */
 .rail-notice {
-  margin-bottom: 8px;
+  margin-bottom: var(--space-2);
   text-align: left;
 }
 .rail-notice svg {
@@ -701,7 +701,7 @@ a.camera-choice:hover {
     display: none;
   }
   [data-rail="collapsed"] .rail .camera-choice {
-    padding-right: 8px;
+    padding-right: var(--space-2);
   }
   /* Only the refresh icon shows, with the list's state in its tooltip. */
   [data-rail="collapsed"] .rail .rail-notice {
@@ -769,9 +769,9 @@ a.camera-choice:hover {
 .row-skeleton {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   min-height: 56px;
-  padding: 8px;
+  padding: var(--space-2);
 }
 .row-skeleton .skeleton:first-child {
   flex: none;
@@ -815,8 +815,8 @@ a.camera-choice:hover {
 }
 .dialog-inner {
   display: grid;
-  gap: 12px;
-  padding: 12px 20px 20px;
+  gap: var(--space-3);
+  padding: var(--space-3) 20px 20px;
 }
 .dialog-head {
   display: flex;
@@ -830,14 +830,14 @@ a.camera-choice:hover {
 }
 .key-list {
   display: grid;
-  gap: 8px;
+  gap: var(--space-2);
   font-size: var(--fs-body);
 }
 .key-list div {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-4);
 }
 .key-list dd {
   display: flex;
@@ -864,13 +864,13 @@ kbd {
 .sheet-stream {
   display: grid;
   gap: 10px;
-  padding-bottom: 12px;
+  padding-bottom: var(--space-3);
   border-bottom: 1px solid var(--line);
 }
 .dialog-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .dialog-actions:empty {
   display: none;
@@ -884,12 +884,12 @@ kbd {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 16px;
+  gap: var(--space-3) var(--space-4);
   width: fit-content;
   max-width: calc(100vw - 32px);
   height: fit-content;
   margin: auto;
-  padding: 16px 20px;
+  padding: var(--space-4) 20px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--surface);
@@ -903,7 +903,7 @@ kbd {
 }
 .camera-body fieldset {
   display: grid;
-  gap: 16px;
+  gap: var(--space-4);
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -925,7 +925,7 @@ fieldset > .hint {
   /* One column as wide as the page, whatever the tab on show holds. */
   justify-content: stretch;
   align-content: start;
-  gap: 16px;
+  gap: var(--space-4);
   max-width: 1120px;
   padding: var(--gutter);
 }
@@ -933,7 +933,7 @@ fieldset > .hint {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
+  gap: var(--space-2) var(--space-3);
 }
 .page-head > :is(a, button) {
   margin-left: auto;
@@ -941,12 +941,12 @@ fieldset > .hint {
 .camera-body,
 .camera-tab:not([hidden]) {
   display: grid;
-  gap: 16px;
+  gap: var(--space-4);
 }
 .drawer-section {
   display: grid;
-  gap: 12px;
-  padding-top: 16px;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
   border-top: 1px solid var(--line);
 }
 /* The tabs' line already sets off a tab's first section. */
@@ -963,7 +963,7 @@ fieldset > .hint {
 .drawer-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
 }
 /* A labelled field and its button line up along their bottom edges. */
 .field-row {
@@ -988,7 +988,7 @@ fieldset > .hint {
 .drawer-facts div {
   display: grid;
   grid-template-columns: 96px minmax(0, 1fr);
-  gap: 16px;
+  gap: var(--space-4);
 }
 .drawer-facts dt {
   color: var(--text-2);
@@ -1000,7 +1000,7 @@ fieldset > .hint {
   left: 50%;
   z-index: 50;
   max-width: calc(100vw - 32px);
-  padding: 10px 16px;
+  padding: 10px var(--space-4);
   border-radius: 8px;
   background: var(--text);
   color: var(--surface);
@@ -1013,7 +1013,7 @@ fieldset > .hint {
 .management-review,
 .management-preview {
   display: grid;
-  gap: 12px;
+  gap: var(--space-3);
 }
 /* A page keeps its check, and the preview it needs, until a check starts. */
 .management-preview[hidden] {
@@ -1022,7 +1022,7 @@ fieldset > .hint {
 .management-review dl {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
-  gap: 6px 16px;
+  gap: 6px var(--space-4);
   font-size: var(--fs-body);
 }
 .management-review dt {
@@ -1042,8 +1042,8 @@ fieldset > .hint {
 .drop-zone {
   display: grid;
   justify-items: center;
-  gap: 12px;
-  padding: 24px 16px;
+  gap: var(--space-3);
+  padding: 24px var(--space-4);
   border: 2px dashed var(--line-strong);
   border-radius: 8px;
   color: var(--text-2);
@@ -1057,7 +1057,7 @@ fieldset > .hint {
 /* 44 px tall, as every other control. */
 .disclosure summary {
   width: fit-content;
-  padding: 12px 0;
+  padding: var(--space-3) 0;
   color: var(--accent);
   font-size: var(--fs-small);
   font-weight: 600;
@@ -1073,7 +1073,7 @@ fieldset > .hint {
   top: 10px;
   left: 10px;
   z-index: 30;
-  padding: 8px;
+  padding: var(--space-2);
   background: var(--surface);
   /* Its focus ring lies on this margin, also where the link covers the video
      in landscape. */
@@ -1096,13 +1096,13 @@ fieldset > .hint {
 [data-view="grid"] main {
   flex-direction: column;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-4);
   padding-bottom: var(--gutter);
 }
 .camera-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
-  gap: 16px;
+  gap: var(--space-4);
   width: 100%;
   margin: 0;
   padding: 0;
@@ -1111,9 +1111,9 @@ fieldset > .hint {
 .grid-tile {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   height: 100%;
-  padding: 8px 8px 12px;
+  padding: var(--space-2) var(--space-2) var(--space-3);
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--surface);
@@ -1134,7 +1134,7 @@ a.grid-tile:hover {
   color: var(--text-2);
 }
 .grid-tile .camera-label {
-  padding: 0 4px;
+  padding: 0 var(--space-1);
 }
 /* The picture follows the name in the link, which the name then starts, and
    is drawn above it. */
@@ -1278,7 +1278,7 @@ a.grid-tile:hover {
   }
   .app[data-norail] main {
     position: static;
-    padding: 16px;
+    padding: var(--space-4);
     background: none;
   }
   .camera-sheet {
@@ -1291,7 +1291,7 @@ a.grid-tile:hover {
 }
 .attention-list {
   display: grid;
-  gap: 12px;
+  gap: var(--space-3);
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
 }
 .attention-card {

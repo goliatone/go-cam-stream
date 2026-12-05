@@ -77,7 +77,7 @@ export class ManagementController {
   }
   // One recovery record covers one change, so an open settings draft is
   // canceled before a rename, a removal or a draft for another address. The
-  // drawer stays on the same camera.
+  // page stays on the same camera.
   async #clear() {
     const d=this.view.draft,target=this.view.credentialTarget??(d?.credential_update?{id:d.candidate_id,name:d.name}:undefined);
     if(d&&!this.view.saved&&this.view.phase!=="canceled"&&!await this.cancel())return false;
@@ -87,11 +87,11 @@ export class ManagementController {
     if (this.view.busy || this.view.unresolved || this.#mutating || !await this.#clear()) return;
     this.#show({ phase: "editing", credentialTarget: target, settings: undefined, change: undefined, error: undefined, duplicateCamera: undefined });
   }
-  /** Reads a saved camera's name and address. Without them the drawer offers no edits. */
+  /** Reads the saved name and address before the page offers edits. */
   async loadSettings(cameraID:string) {
     try{
       const settings=await this.api.settings(cameraID),d=this.view.draft;
-      // A late reply for a camera the drawer no longer shows is dropped.
+      // Ignore late replies for a camera the page has left.
       if((this.view.credentialTarget?.id??(d?.credential_update?d.candidate_id:undefined))===cameraID)this.#show({settings});
     }catch{}
   }
@@ -229,7 +229,7 @@ export class ManagementController {
   async recover(fromMutation=false) {
     if(this.#mutating||this.view.busy)return;
     const r=this.#record;if(!r)return;
-    // A rename or removal names its camera and no draft; the drawer shows it.
+    // Recover rename and removal on the page for their saved camera.
     this.#show({phase:"recovering",setupPreset:r.setupPreset,busy:true,unresolved:true,canAbandon:false,canRetrySave:false,checkingSave:r.kind==="save",
       credentialTarget:this.view.credentialTarget??(r.candidate&&!r.draft?{id:r.candidate}:undefined)});
     try {

@@ -15,8 +15,7 @@ export const tabLabels: Record<CameraTab, string> = {
 };
 
 /**
- * The tabs a camera's page has, each holding at least one of the drawer's
- * sections under the drawer's conditions. Without the management view, only
+ * The tabs available for a camera's capabilities. Without the management view, only
  * Overview. Connection is for a camera the manager added; Pan & tilt for one
  * that moves or can set up movement, or one the manager added once its
  * settings are read.

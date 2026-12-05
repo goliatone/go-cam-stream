@@ -20,8 +20,8 @@ const loadSections = () => import("../../components/camera-sections").then((modu
 
 /**
  * A camera's page: its name and status above its tabs, each tab at its own
- * address. For those who can change the camera the tabs hold the Settings
- * drawer's sections, which load on the first visit; anyone else reads what
+ * address. The editable sections load on first visit for authorized users.
+ * Other viewers read what
  * the camera list already tells them. A camera outside that list shows the
  * not-available view, as it does once removed while its page is open.
  */

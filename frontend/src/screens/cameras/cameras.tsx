@@ -16,13 +16,13 @@ import { panelStyle } from "../../ui/page-layout";
 import { SetupPill } from "../../ui/setup-pill";
 import { StatusPill } from "../../ui/status-pill";
 
-export const sourceLabels: Record<CameraSourceKind, string> = {
+const sourceLabels: Record<CameraSourceKind, string> = {
   rtsp: "Network camera", tapo_c260: "Tapo C260", camstream_mac: "Camstream Mac app", configuration: "Configuration file",
 };
 export const ownerLabels: Record<CameraAddedBy, string> = {
   requester: "You", other: "Another manager", configuration: "Configuration file",
 };
-export const attentionCopy: Record<CameraAttention, [reason: string, action: string, route: "camera" | "camera_connection" | "camera_pan_tilt" | "camera_patrol"]> = {
+const attentionCopy: Record<CameraAttention, [reason: string, action: string, route: "camera" | "camera_connection" | "camera_pan_tilt" | "camera_patrol"]> = {
   authentication_failed: ["The camera rejected its sign-in.", "Fix connection", "camera_connection"],
   recovery_required: ["The stream needs to reconnect.", "Open camera", "camera"],
   source_unavailable: ["The camera is offline or could not be reached.", "Check connection", "camera_connection"],
