@@ -223,9 +223,8 @@ Each state is captured at three sizes, in light and in dark:
 
 The shortcuts dialog and the collapsed rail are captured too, the wall at the
 desktop and phone sizes, and the camera sheet at all three sizes. The proposal's
-screens that the app builds are states like any other; those listed under Later
-phases are skipped. That makes 170 views of each version. The preview's own bar
-is hidden, so the app fills each size.
+screens are captured alongside the other states. The preview's own bar is
+hidden, so the app fills each size.
 
 The project's Vite serves both versions with the working tree's dependencies; the
 script notes when the ref's lock file differs. A local Chrome or Chromium captures
@@ -454,6 +453,19 @@ disabled. `management-recovery-smoke.mjs` takes `SMOKE_ORIGIN_CONTAINER` and che
 restored grants, failed Watch, explicit reset, lost reset response and viewer
 denial. Stop the owned app container gracefully to finish the harness and verify
 `cleanup=true`. The fixture identity header and restart signal are test-only.
+
+`node frontend/scripts/journey-smoke.mjs` exercises first-run setup, connection
+repair and watching by keyboard on an isolated Go host. Set `PLAYWRIGHT_MODULE`
+to a local Playwright installation, `SMOKE_ORIGIN` to the host, and
+`SMOKE_WIDTH` to `1440` or `375`. Set `SMOKE_CHROME` if using a local Chrome
+binary. Start with an empty manager host and two controlled RTSP origins.
+Set `SMOKE_ENDPOINT` and `SMOKE_REPLACEMENT_ENDPOINT` to their stream addresses,
+`SMOKE_USERNAME` and `SMOKE_PASSWORD` for authenticated streams, and
+`SMOKE_SOURCE_FAULT` to an executable accepting `stop` and `restore` for the
+initial test origin only.
+After the manager run, restart the host with management disabled, retaining
+the saved camera and providing a second camera the same viewer can watch.
+Rerun with `SMOKE_VIEWER_ONLY=1`. Use fresh fixture state for each viewport.
 
 ## Shared camera guest page
 
