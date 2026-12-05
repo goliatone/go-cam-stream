@@ -2,7 +2,8 @@ import table from "../../../data/api/web_routes.json";
 import { createStore } from "../stores/store";
 
 /** The names in data/api/web_routes.json; routes.ts gives each a screen. */
-export type RouteName = "live" | "wall" | "cameras" | "camera" | "camera_connection" | "camera_pan_tilt";
+export type RouteName = "live" | "wall" | "cameras" | "camera" | "camera_connection" | "camera_pan_tilt" | "camera_patrol"
+  | "add" | "add_details" | "add_check" | "add_done";
 /** Where the page is: its route, the camera the path names and the query. */
 export interface Place {
   name: RouteName;
@@ -48,7 +49,10 @@ export const place = createStore(read());
  */
 export function navigate(to: string, replace = false) {
   try {
-    history[replace ? "replaceState" : "pushState"](null, "", to);
+    const returnTo = new URL(to, location.href).pathname.startsWith("/add")
+      ? location.pathname.startsWith("/add") ? history.state?.returnTo : location.pathname + location.search
+      : undefined;
+    history[replace ? "replaceState" : "pushState"]({ returnTo }, "", to);
   } catch {}
   place.set(read(new URL(to, location.href)));
 }
@@ -59,6 +63,10 @@ export const href = (name: RouteName, camera = "") =>
 
 /** Reads the address; `/` and any address no route names open Live with the same query. */
 export function openRoute() {
+  if (location.pathname === "/" && !location.search && !location.hash) {
+    place.set(read());
+    return;
+  }
   navigate(match(location.pathname) ? location.href : `/live${location.search}${location.hash}`, true);
 }
 

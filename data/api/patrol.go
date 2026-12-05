@@ -44,7 +44,8 @@ type PatrolStatus struct {
 	Schedule        *PatrolSchedule `json:"schedule,omitempty"`
 	NextRun         *time.Time      `json:"next_run,omitempty"`
 	Active          bool            `json:"active"`
-	Step            int             `json:"step,omitempty"` // one-based, last attempted step during a run
+	Step            int             `json:"step,omitempty"`         // one-based, last attempted step during a run
+	StepEndsAt      *time.Time      `json:"step_ends_at,omitempty"` // set once the current viewpoint is reached
 	Reason          PatrolReason    `json:"reason,omitempty"`
 }
 

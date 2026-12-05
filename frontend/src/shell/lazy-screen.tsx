@@ -42,7 +42,7 @@ export function lazyScreen(load: () => Promise<ComponentType<CameraScreenProps>>
       };
     }, []);
     const notice = stale && <StaleNotice refresh={stores.catalog.refresh} />;
-    if (error || (empty && !loading && !catalog.cameras.length))
+    if (!location.pathname.startsWith("/add") && (error || (empty && !loading && !catalog.cameras.length)))
       return (
         <main id="viewer" class="camera-page" tabIndex={-1}>
           <h1 class="view-title">Cameras</h1>

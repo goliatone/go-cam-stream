@@ -24,6 +24,8 @@ type MovementSettings struct {
 	Enabled         bool               `json:"enabled"`
 	ReadOnly        bool               `json:"read_only"`
 	CanReuseSignIn  bool               `json:"can_reuse_sign_in"`
+	SignIn          string             `json:"sign_in,omitempty"`
+	CheckedAt       *time.Time         `json:"checked_at,omitempty"`
 	CatalogRevision CatalogRevision    `json:"catalog_revision"`
 }
 

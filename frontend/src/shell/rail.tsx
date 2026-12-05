@@ -19,6 +19,7 @@ export function Rail({
   /** Lists the keyboard shortcuts, where they work. */
   onHelp?: (() => void) | undefined;
 }) {
+  const adding = at.name.startsWith("add");
   const live = at.name === "live" || at.name === "wall";
   return (
     <nav class="nav" aria-label="Main">
@@ -30,12 +31,12 @@ export function Rail({
         <FocusIcon />
         Live
       </a>
-      <a href={href("cameras")} aria-current={live ? undefined : "page"}>
+      <a href={href("cameras")} aria-current={live || adding ? undefined : "page"}>
         <CamerasIcon />
         Cameras
       </a>
       {onAdd && (
-        <button type="button" class="nav-add" aria-label="Add camera" onClick={onAdd}>
+        <button type="button" class="nav-add" aria-label="Add camera" aria-current={adding ? "page" : undefined} onClick={onAdd}>
           <PlusIcon />
           Add
         </button>

@@ -42,14 +42,14 @@ func TestCameraSettingsReadOnlyForTheCreatingManager(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := api.CameraSettings{CameraID: signed.CameraID, Name: "Porch", Endpoint: "rtsp://localhost:18556/macbook?channel=1",
-		DialAddress: "127.0.0.1", Authentication: api.AuthenticationCredentials, CatalogRevision: api.CatalogRevision{RuntimeEpoch: "epoch", Generation: 3}}
+		DialAddress: "127.0.0.1", Authentication: api.AuthenticationCredentials, Username: "SECRET-USER", CatalogRevision: api.CatalogRevision{RuntimeEpoch: "epoch", Generation: 3}}
 	if got != want {
 		t.Fatalf("settings %+v", got)
 	}
-	if text := fmt.Sprintf("%v", got); strings.Contains(text, "SECRET") {
-		t.Fatal("settings carried credentials")
+	if text := fmt.Sprintf("%v", got); strings.Contains(text, "SECRET-PASSWORD") {
+		t.Fatal("settings carried the password")
 	}
-	if got, err = s.CameraSettings(ctx, open.CameraID); err != nil || got.Authentication != api.AuthenticationAnonymous || got.Endpoint != "rtsp://localhost:18557/second" {
+	if got, err = s.CameraSettings(ctx, open.CameraID); err != nil || got.Authentication != api.AuthenticationAnonymous || got.Endpoint != "rtsp://localhost:18557/second" || got.Username != "" {
 		t.Fatal("anonymous settings", got, err)
 	}
 	for name, tc := range map[string]struct {

@@ -1,6 +1,6 @@
 import type { ComponentChildren } from "preact";
-import type { CameraSummary, StreamRef, StreamSummary } from "../services/contracts";
-import type { ManagementDialogProps, ManagementMode } from "../components/camera-management";
+import type { CameraSummary, CameraSummaryList, StreamRef, StreamSummary } from "../services/contracts";
+import type { ManagementFormProps, ManagementMode } from "../services/management-view";
 import type { PlayerViewpoints } from "../components/player";
 import type { Store } from "./store";
 
@@ -9,6 +9,11 @@ import type { Store } from "./store";
  * capability. Empty until then, and for those who cannot manage cameras.
  */
 export interface ManagementState {
+  /** Whether capability discovery allows adding cameras. */
+  readSummaries?: ((signal: AbortSignal) => Promise<CameraSummaryList>) | undefined;
+  cameraSummaries?: CameraSummaryList | undefined;
+  canAdd?: boolean | undefined;
+  addCamera?: ManagementFormProps | undefined;
   /** Opens Add camera; set only for those who can manage cameras. */
   onAddCamera?: ((mode?: ManagementMode) => void) | undefined;
   /**
@@ -23,8 +28,6 @@ export interface ManagementState {
   onReconnect?: ((ref: StreamRef) => void) | undefined;
   /** A reset whose outcome is not known yet keeps Reconnect on offer. */
   recoveryPending?: StreamRef | undefined;
-  /** The open Add Camera dialog. */
-  management?: ManagementDialogProps | undefined;
   /**
    * For a camera this person can change, as cameraSettings decides, opens the
    * settings on its page; the function that returns closes them.
@@ -42,8 +45,9 @@ export interface ManagementState {
  */
 export interface CameraPage {
   id: string;
-  sections?: ManagementDialogProps | undefined;
+  sections?: ManagementFormProps | undefined;
   held?: string | undefined;
+  adding?: boolean | undefined;
 }
 /** main.tsx starts it empty. */
 export type ManagementStore = Store<ManagementState>;

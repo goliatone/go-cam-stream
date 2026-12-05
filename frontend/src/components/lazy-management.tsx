@@ -1,7 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { createElement, type ComponentType } from "preact";
 import { Button } from "../ui/button";
-import type { ManagementDialogProps } from "./camera-management";
 
 export function useOptional<T>(load: () => Promise<{default: T}>, enabled = true) {
   const [Content, setContent] = useState<T>();
@@ -23,11 +22,4 @@ export function lazyDialog<P extends object>(load: () => Promise<{default: Compo
     return Content ? createElement(Content, props) : <div class="dialog-pending" role="status">{failed ? "Could not load. Close and try again." : "Loading…"}<Button onClick={() => close(props)}>Close</Button></div>;
   };
 }
-// Reading only `default` lets the bundler leave out a namespace object for the
-// dialog's chunk, which also carries code the settings views share.
-export const LazyManagement = lazyDialog<ManagementDialogProps>(
-  () => import("./camera-management").then(module => ({ default: module.default })),
-  props => props.actions.close(),
-);
-
 export const LazyShortcuts = lazyDialog<{onClose():void}>(() => import("./viewer-shortcuts"), props => props.onClose());

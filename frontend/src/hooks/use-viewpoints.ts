@@ -15,11 +15,23 @@ export function useViewpoints(client: ViewpointClient, camera: string, revision?
   const refresh = useCallback(async (fresh = false) => {
     const turn = ++generation.current;
     setInventory(current => ({ ...(current.list ? { list: current.list } : {}), loading: true }));
-    try {
-      const list = await client.viewpoints(camera, fresh);
-      if (turn === generation.current) setInventory({ list, loading: false });
-    } catch (reason) {
-      if (turn === generation.current) setInventory({ error: managementCode(reason), loading: false });
+    for (let attempt = 0; turn === generation.current; attempt++) {
+      try {
+        const list = await client.viewpoints(camera, fresh && attempt === 0);
+        if (turn === generation.current) setInventory({ list, loading: false });
+        return;
+      } catch (reason) {
+        if (turn !== generation.current) return;
+        const code = managementCode(reason);
+        // A camera can still be finishing a move when its next tab reads the
+        // available positions. Give that short operation time to settle.
+        if (attempt < 2 && (code === "conflict" || code === "camera_busy")) {
+          await new Promise(resolve => setTimeout(resolve, 500));
+          continue;
+        }
+        setInventory({ error: code, loading: false });
+        return;
+      }
     }
   }, [client, camera]);
 

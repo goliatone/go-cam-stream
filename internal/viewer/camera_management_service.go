@@ -33,6 +33,7 @@ type ManagementOptions struct {
 }
 type cameraDraft struct {
 	owner              string
+	source             api.CameraSourceKind
 	review             api.DraftReview
 	address            playbackAddress
 	credential         *ManagedCredential
@@ -59,22 +60,25 @@ type managementOperation struct {
 	recovery      *pendingProbeCleanup
 }
 type CameraManagementService struct {
-	gate           chan struct{} // transition/commit serialization; never the viewer catalog lock
-	opMu           sync.Mutex
-	options        ManagementOptions
-	epoch          string
-	digestKey      [32]byte
-	drafts         map[string]*cameraDraft
-	movementDrafts map[string]*movementDraft
-	operations     map[string]*managementOperation
-	identities     *IdentityIndex
-	durable        ManagedCatalog
-	stateRevision  uint64
-	pendingSave    *pendingCameraSave
-	stopped        atomic.Bool
-	cancel         context.CancelFunc
-	done           chan struct{}
-	patrol         patrolRuntime
+	gate                     chan struct{} // transition/commit serialization; never the viewer catalog lock
+	opMu                     sync.Mutex
+	options                  ManagementOptions
+	epoch                    string
+	digestKey                [32]byte
+	drafts                   map[string]*cameraDraft
+	movementDrafts           map[string]*movementDraft
+	operations               map[string]*managementOperation
+	identities               *IdentityIndex
+	durable                  ManagedCatalog
+	stateRevision            uint64
+	pendingSave              *pendingCameraSave
+	stopped                  atomic.Bool
+	cancel                   context.CancelFunc
+	done                     chan struct{}
+	patrol                   patrolRuntime
+	viewpointSummaryMu       sync.Mutex
+	viewpointSummaryRevision api.CatalogRevision
+	viewpointSummaries       map[cs.CameraID]api.ViewpointSummary
 }
 
 func randomManagementID() string {
@@ -276,7 +280,12 @@ func settleManagementOperation(op *managementOperation, result any, err error) {
 }
 
 func (s *CameraManagementService) CreateDraft(ctx context.Context, r api.CreateDraftRequest) (api.DraftReview, error) {
-	value, err := s.operation(ctx, r.Mutation, api.OperationCreate, "", r, func() (any, error) { return s.createDraft(ctx, r.DraftInput, false) })
+	if r.Source != "" && r.Source != api.CameraSourceTapoC260 {
+		return api.DraftReview{}, invalid()
+	}
+	value, err := s.operation(ctx, r.Mutation, api.OperationCreate, "", r, func() (any, error) {
+		return s.createDraft(ctx, r.DraftInput, r.Source)
+	})
 	if err != nil {
 		return api.DraftReview{}, err
 	}
@@ -288,14 +297,14 @@ func (s *CameraManagementService) ImportDraft(ctx context.Context, r api.ImportD
 		if err != nil {
 			return nil, err
 		}
-		return s.createDraft(ctx, input, true)
+		return s.createDraft(ctx, input, api.CameraSourceCamstreamMac)
 	})
 	if err != nil {
 		return api.DraftReview{}, err
 	}
 	return cloneReview(value.(api.DraftReview)), nil
 }
-func (s *CameraManagementService) createDraft(ctx context.Context, input api.DraftInput, imported bool) (api.DraftReview, error) {
+func (s *CameraManagementService) createDraft(ctx context.Context, input api.DraftInput, source api.CameraSourceKind) (api.DraftReview, error) {
 	if !s.options.Core.SupportsStrategy(rtsp.ID) {
 		return api.DraftReview{}, cs.NewError(cs.CodeUnsupported, nil)
 	}
@@ -318,7 +327,8 @@ func (s *CameraManagementService) createDraft(ctx context.Context, input api.Dra
 	if cfg.Host == "localhost" || cfg.Host == "127.0.0.1" || cfg.Host == "::1" {
 		d.review.Warnings = append(d.review.Warnings, api.WarningServerLocalhost)
 	}
-	if imported {
+	d.source = source
+	if source == api.CameraSourceCamstreamMac {
 		d.review.Warnings = append(d.review.Warnings, api.WarningIgnoredGrants)
 	}
 	if err = s.replaceCredentials(d, input); err != nil {

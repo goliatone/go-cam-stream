@@ -57,3 +57,16 @@ export function Segmented<T extends string>({
     </div>
   );
 }
+
+export function RadioCard({ name, value, checked, onChange, children }: {
+  name: string;
+  value: string;
+  checked: boolean;
+  onChange(): void;
+  children: ComponentChildren;
+}) {
+  return <label class="radio-card">
+    <input type="radio" name={name} value={value} checked={checked} onChange={onChange} />
+    <span>{children}</span>
+  </label>;
+}

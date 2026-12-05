@@ -107,12 +107,50 @@ func (f patrolFixture) settled(t *testing.T, want api.PatrolReason) api.PatrolSt
 	for {
 		status := f.status(t)
 		if !status.Active && status.Reason == want {
+			if status.StepEndsAt != nil {
+				t.Fatal("settled run still reports a deadline", status)
+			}
 			return status
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("patrol did not settle as %q: %+v", want, status)
 		}
 		time.Sleep(15 * time.Millisecond)
+	}
+}
+
+func TestPatrolReportsTheCurrentDwellDeadline(t *testing.T) {
+	f := newPatrolFixture(t, nil)
+	if list, err := f.s.CameraSummaries(f.ctx); err != nil || len(list.Cameras) != 1 || list.Cameras[0].Patrol == nil || list.Cameras[0].Patrol.Active || list.Cameras[0].Patrol.Enabled {
+		t.Fatal("expected supported unscheduled camera", list, err)
+	}
+	f.run(t, f.save(t, true, 2))
+	deadlineFor := func(step int) time.Time {
+		t.Helper()
+		until := time.Now().Add(time.Second)
+		for time.Now().Before(until) {
+			status := f.status(t)
+			if status.Active && status.Step == step && status.StepEndsAt != nil && status.StepEndsAt.After(time.Now()) {
+				return *status.StepEndsAt
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatalf("step %d did not report a future deadline", step)
+		return time.Time{}
+	}
+	f.reached(t, "Door")
+	first := deadlineFor(1)
+	if list, err := f.s.CameraSummaries(f.ctx); err != nil || len(list.Cameras) != 1 || list.Cameras[0].Patrol == nil || !list.Cameras[0].Patrol.Active || list.Cameras[0].Patrol.NextRun == nil {
+		t.Fatal("summary omitted active patrol", list, err)
+	}
+	f.reached(t, "Gate")
+	second := deadlineFor(2)
+	if !second.After(first) {
+		t.Fatalf("new dwell did not replace the deadline: %v then %v", first, second)
+	}
+	stopped, err := f.s.StopPatrol(f.ctx, f.id, patrolAction(f.status(t), 54))
+	if err != nil || stopped.StepEndsAt != nil || stopped.Active {
+		t.Fatal("stopped run retained its deadline", stopped, err)
 	}
 }
 
@@ -239,6 +277,9 @@ func TestPatrolSuspendsOnMissingNextViewpoint(t *testing.T) {
 	status := f.settled(t, api.PatrolViewpointLost)
 	if status.NextRun != nil || len(f.driver.reaches) != 0 {
 		t.Fatal("missing viewpoint did not suspend the route", status)
+	}
+	if list, err := f.s.CameraSummaries(f.ctx); err != nil || len(list.Cameras) != 1 || list.Cameras[0].Patrol == nil || list.Cameras[0].Patrol.Reason != api.PatrolViewpointLost || !slices.Contains(list.Cameras[0].Attention, api.CameraAttentionPatrol) {
+		t.Fatal("summary omitted suspended patrol attention", list, err)
 	}
 	plan := *status.Schedule
 	plan.Enabled = false

@@ -12,19 +12,26 @@ const closure = (keys, result = new Set()) => {
   }
   return result;
 };
-const initial = closure(Object.keys(manifest).filter(key => manifest[key].isEntry));
+const html = await readFile(new URL('index.html', dist), 'utf8');
+const entryFiles = new Set([...html.matchAll(/<script\b[^>]*\bsrc="\/?([^"]+)"/g)].map(match => match[1]));
+const entries = Object.keys(manifest).filter(key => entryFiles.has(manifest[key].file));
+if (!entries.length || entries.length !== entryFiles.size) throw Error('Missing executable entry in the asset manifest');
+const initial = closure(entries);
 /** What loading these modules adds to the first load. */
 const beyond = keys => {
   const files = closure(keys);
   for (const file of initial) files.delete(file);
   return files;
 };
-const management = beyond(['src/hooks/use-management.tsx', 'src/components/camera-management.tsx']);
+const management = beyond(['src/hooks/use-management.tsx']);
 // Each route that loads on its first visit, with the sections a camera page
 // loads to show its settings.
 const routes = {
+  lazy_add_js: beyond(['src/screens/add-camera/add-camera.tsx']),
   lazy_cameras_js: beyond(['src/screens/cameras/cameras.tsx']),
   lazy_camera_page_js: beyond(['src/screens/camera/camera-page.tsx', 'src/components/camera-sections.tsx']),
+  lazy_camera_patrol_js: beyond(['src/screens/camera/patrol.tsx']),
+  lazy_live_patrol_js: beyond(['src/screens/live/patrol-strip.tsx']),
 };
 const assets = (await readdir(new URL('assets/', dist))).map(name => `assets/${name}`);
 async function measure(files) {
@@ -41,7 +48,7 @@ const sizes = {
   all_svg: await measure(assets.filter(file => file.endsWith('.svg'))),
 };
 // The app shell and its routes raised the first load's limit from 23,200.
-const limits = { initial_js: 24600, lazy_management_js: 17400, lazy_cameras_js: 17400, lazy_camera_page_js: 17400, all_css: 7700 };
+const limits = { initial_js: 24600, lazy_management_js: 17400, lazy_add_js: 17400, lazy_cameras_js: 17400, lazy_camera_page_js: 17400, lazy_camera_patrol_js: 17400, lazy_live_patrol_js: 17400, all_css: 7700 };
 console.log(JSON.stringify({ gzip_bytes: sizes, limits }, null, 2));
 // The limit counts on vite.config.ts's plain-dynamic-imports plugin, which
 // replaces Vite's preload helper and saves the first load about 620 bytes. A

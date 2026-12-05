@@ -3,7 +3,7 @@ import { useViewpoints, unavailableViewpoints } from "../hooks/use-viewpoints";
 import type { CatalogRevision, ManagementErrorCode, Mutation, ViewpointChange } from "../services/contracts";
 import { managementCode, type ManagementClient } from "../services/management-api";
 import { managementMessage } from "../services/management-copy";
-import { operationKey } from "../services/management-storage";
+import { cameraMutation, runOperation, useOperation } from "../services/operations";
 import { viewpointOperation, viewpointsFor } from "../services/viewpoint-api";
 import { Button } from "../ui/button";
 import { Callout } from "../ui/callout";
@@ -55,14 +55,15 @@ export default function ViewpointSettings({ camera, client: transport, revision,
   const client = viewpointsFor(transport);
   const { list, error, loading, refresh } = useViewpoints(client, camera, revision);
   const key = scope ? `camstream.viewpoint-operation.v1.${scope}.${camera}` : undefined;
+  const operationState = useOperation(camera);
   const [local, setLocal] = useState(() => readRecovery(key));
   const [settled, setSettled] = useState("");
   const [name, setName] = useState("");
+  const [renaming, setRenaming] = useState("");
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
   const [failure, setFailure] = useState("");
-  const operationRunning = useRef(false);
   const active = useRef(true);
   const section = useRef<HTMLElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
@@ -70,9 +71,11 @@ export default function ViewpointSettings({ camera, client: transport, revision,
   const candidate = list?.viewpoints.find(item => item.id === confirm && item.managed);
   const pending = local ?? (list?.pending?.operation_key !== settled ? list?.pending : undefined);
   const atCapacity = Boolean(list && list.viewpoints.length >= list.capacity);
-  const locked = disabled || loading || !!busy;
-  const writable = !!list?.can_manage && !locked && !pending;
+  const locked = disabled || loading || !!busy || operationState !== "idle" && !pending;
+  const writable = !!list?.can_manage && !locked && !pending && operationState === "idle";
+  const renamingItem = list?.viewpoints.find(item => item.id === renaming && item.managed);
   const trimmed = name.trim();
+  const full = atCapacity && !renamingItem;
   const validName = trimmed && new TextEncoder().encode(trimmed).length <= 80 && !/\p{Cc}/u.test(trimmed);
 
   useEffect(() => {
@@ -84,8 +87,6 @@ export default function ViewpointSettings({ camera, client: transport, revision,
   }, [candidate?.id]);
 
   async function run(operation: Mutation, label: string, action: () => Promise<ViewpointChange>, checking = false) {
-    if (operationRunning.current) return;
-    operationRunning.current = true;
     const original = { operation_key: operation.operation_key, runtime_epoch: operation.runtime_epoch };
     remember(key, original);
     setLocal(original);
@@ -93,13 +94,13 @@ export default function ViewpointSettings({ camera, client: transport, revision,
     setMessage("");
     setFailure("");
     try {
-      const change = await action();
+      const change = await runOperation(camera, original, action, reason => !terminal(managementCode(reason), checking));
       forget(key, operation);
       if (!active.current) return;
       setLocal(undefined);
       setSettled(operation.operation_key);
       setMessage(change.removed ? `Removed ${change.viewpoint.name}.` : `Saved ${change.viewpoint.name}.`);
-      if (!change.removed) setName("");
+      if (!change.removed) { setName(""); setRenaming(""); }
     } catch (reason) {
       const code = managementCode(reason);
       const finished = terminal(code, checking);
@@ -117,7 +118,6 @@ export default function ViewpointSettings({ camera, client: transport, revision,
         await refresh(true);
         if (active.current) setBusy("");
       }
-      operationRunning.current = false;
     }
   }
 
@@ -129,7 +129,7 @@ export default function ViewpointSettings({ camera, client: transport, revision,
     {failure && <Callout key="failure" tone="danger" role="alert">{failure}</Callout>}
     {error && <Callout key="error" tone="danger" role="alert">{managementMessage(error)}</Callout>}
     {pending && <Callout key="pending" tone="warning" action={<Button disabled={locked} onClick={() => {
-      void run(pending, "Checking the last change…", () => client.resolveViewpoint(camera, pending), true);
+      void run(pending, "Checking your last change…", () => client.resolveViewpoint(camera, pending), true);
     }}>Check again</Button>}>
       <p>Check the last viewpoint change before saving or removing a position.</p>
     </Callout>}
@@ -140,16 +140,18 @@ export default function ViewpointSettings({ camera, client: transport, revision,
       {list.viewpoints.length ? <ul class="viewpoint-list">
         {list.viewpoints.map(item => <li key={item.id}>
           <span>{item.name}</span>
-          {item.managed ? <Button disabled={!writable || !!candidate}
+          {item.managed ? <div class="drawer-row"><Button disabled={!writable || !!candidate} aria-label={`Rename ${item.name}`} onClick={() => {
+            setRenaming(item.id); setName(item.name);
+          }}>Rename</Button><Button disabled={!writable || !!candidate}
             aria-label={`Remove ${item.name}`} onClick={event => {
               removeButton.current = event.currentTarget;
               setConfirm(item.id);
-            }}>Remove…</Button> : <span class="small">On camera</span>}
+            }}>Remove…</Button></div> : <span class="small">On camera</span>}
         </li>)}
       </ul> : <p>No saved viewpoints.</p>}
       {candidate && <Callout tone="warning" role="group" aria-labelledby="viewpoint-remove-confirmation" action={<>
         <Button kind="danger" disabled={!writable} onClick={() => {
-          const request = { operation_key: operationKey(), runtime_epoch: list.catalog_revision.runtime_epoch,
+          const request = { ...cameraMutation(list.catalog_revision.runtime_epoch),
             catalog_revision: list.catalog_revision, expected_revision: list.revision };
           void run(request, "Removing viewpoint…", () => client.removeViewpoint(camera, candidate.id, request));
         }}>Remove viewpoint</Button>
@@ -162,17 +164,21 @@ export default function ViewpointSettings({ camera, client: transport, revision,
       </Callout>}
       <form onSubmit={event => {
         event.preventDefault();
-        if (!writable || !validName || atCapacity || candidate) return;
-        const request = { operation_key: operationKey(), runtime_epoch: list.catalog_revision.runtime_epoch,
-          catalog_revision: list.catalog_revision, expected_revision: list.revision, name: trimmed };
+        if (!writable || !validName || full || candidate || renamingItem?.name === trimmed) return;
+        const request = { ...cameraMutation(list.catalog_revision.runtime_epoch),
+          catalog_revision: list.catalog_revision, expected_revision: list.revision, name: trimmed,
+          ...(renamingItem ? { viewpoint_id: renamingItem.id } : {}) };
         void run(request, "Saving viewpoint…", () => client.saveViewpoint(camera, request));
       }}>
         <fieldset>
           <Field label="Viewpoint name" error={trimmed && !validName && "Enter a shorter name without control characters."}>
             <input value={name} onInput={event => setName(event.currentTarget.value)} autoComplete="off"
-              disabled={!writable || atCapacity || !!candidate} required maxLength={80} />
+              disabled={!writable || full || !!candidate} required maxLength={80} />
           </Field>
-          <Button kind="primary" type="submit" disabled={!writable || !validName || atCapacity || !!candidate}>Save current view</Button>
+          <Button kind="primary" type="submit" disabled={!writable || !validName || full || !!candidate || renamingItem?.name === trimmed}>
+            {renamingItem ? "Save viewpoint name" : "Save current view"}
+          </Button>
+          {renamingItem && <Button disabled={!writable} onClick={() => { setRenaming(""); setName(""); }}>Discard name</Button>}
         </fieldset>
       </form>
       {atCapacity && <p class="hint">Remove a saved position to make room.</p>}

@@ -90,6 +90,7 @@ func (DraftInput) String() string   { return "[draft input redacted]" }
 func (DraftInput) GoString() string { return "[draft input redacted]" }
 
 type CreateDraftRequest struct {
+	Source CameraSourceKind `json:"source,omitempty"`
 	Mutation
 	DraftInput
 }
@@ -239,6 +240,7 @@ type CameraSettings struct {
 	DialAddress      string             `json:"dial_address,omitempty"`
 	Authentication   AuthenticationMode `json:"authentication,omitempty"`
 	CatalogRevision  CatalogRevision    `json:"catalog_revision"`
+	Username         string             `json:"username,omitempty"`
 }
 
 // The route names the camera; bodies carry no camera ID.

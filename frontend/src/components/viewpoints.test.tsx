@@ -37,36 +37,32 @@ function fixture() {
   const picker = () => {
     const say = vi.fn();
     return { say, component: <ViewpointPicker client={client} camera="cam" revision={epoch} busy={false}
-      onOpen={() => {}} say={say} run={async (_label, action) => action()} /> };
+      say={say} run={async (_label, action) => action()} /> };
   };
   return { inventory, fetcher, mutations, settings, picker };
 }
 
-it("recalls a device-owned position explicitly and restores focus after Stop succeeds", async () => {
+it("recalls a device-owned chip and fills it after Stop succeeds", async () => {
   const f = fixture();
   f.inventory.can_manage = false;
   const { say, component } = f.picker();
   render(component);
-  const trigger = await screen.findByRole("button", { name: "Viewpoints" });
-  fireEvent.click(trigger);
-  const select = await screen.findByLabelText("Saved viewpoint");
-  fireEvent.change(select, { target: { value: vendor.id } });
+  const recall = await screen.findByRole("button", { name: "Garden, on camera" });
+  expect(recall.getAttribute("aria-pressed")).toBe("false");
+  expect(recall.classList.contains("on-camera")).toBe(true);
   expect(f.mutations()).toHaveLength(0);
-  const recall = screen.getByRole("button", { name: "Recall viewpoint" });
-  await waitFor(() => expect(recall).toHaveProperty("disabled", false));
   fireEvent.click(recall);
   await waitFor(() => expect(say).toHaveBeenCalledWith("Recalled Garden."));
   const [[path, init]] = f.mutations() as [[string, RequestInit]];
   expect(path).toBe("/api/cameras/cam/viewpoints/vendor/recall");
   expect(JSON.parse(String(init.body))).toEqual({ operation_key: expect.stringMatching(/^[a-f0-9]{32}$/), runtime_epoch: "epoch", catalog_revision: epoch });
-  expect(document.activeElement).toBe(trigger);
-  expect(screen.queryByLabelText("Saved viewpoint")).toBeNull();
+  expect(recall.getAttribute("aria-pressed")).toBe("true");
 });
 
 it.each(["unsupported_capability", "access_denied"])("hides discovery refused as %s", async (code) => {
   const callback = vi.fn(async () => refusal(code, code === "access_denied" ? 403 : 409));
   const client = new ManagementClient(callback);
-  render(<><ViewpointPicker client={client} camera="cam" revision={epoch} busy={false} onOpen={() => {}} say={() => {}}
+  render(<><ViewpointPicker client={client} camera="cam" revision={epoch} busy={false} say={() => {}}
     run={async (_label, action) => action()} /><ViewpointSettings client={client} camera="cam" revision={epoch} scope="scope" disabled={false} /></>);
   await waitFor(() => expect(callback).toHaveBeenCalledOnce());
   await waitFor(() => expect(screen.queryByRole("region", { name: "Viewpoints" })).toBeNull());
@@ -77,7 +73,7 @@ it("keeps recall available but hides Settings writes when the inventory grants o
   const f = fixture();
   f.inventory.can_manage = false;
   render(<>{f.picker().component}{f.settings()}</>);
-  await screen.findByRole("button", { name: "Viewpoints" });
+  await screen.findByRole("button", { name: "Garden, on camera" });
   expect(screen.queryByRole("region", { name: "Viewpoints" })).toBeNull();
   expect(f.mutations()).toHaveLength(0);
 });
@@ -89,14 +85,38 @@ it("reports an unconfirmed Stop without replaying recall", async () => {
     ? Promise.resolve(refusal("cleanup_incomplete", 503)) : fallback(path, init));
   const { component, say } = f.picker();
   render(component);
-  fireEvent.click(await screen.findByRole("button", { name: "Viewpoints" }));
-  fireEvent.change(await screen.findByLabelText("Saved viewpoint"), { target: { value: vendor.id } });
-  const recall = screen.getByRole("button", { name: "Recall viewpoint" });
-  await waitFor(() => expect(recall).toHaveProperty("disabled", false));
+  const recall = await screen.findByRole("button", { name: "Garden, on camera" });
   fireEvent.click(recall);
   expect((await screen.findByRole("alert")).textContent).toContain("couldn’t confirm that the camera stopped");
   expect(say).not.toHaveBeenCalled();
   expect(f.mutations()).toHaveLength(1);
+});
+
+it("checks a lost recall reply by its original operation before filling a chip", async () => {
+  const f = fixture();
+  const fallback = f.fetcher.getMockImplementation()!;
+  let operation = "";
+  f.fetcher.mockImplementation(async (path, init) => {
+    if (path.endsWith("/recall")) {
+      operation = JSON.parse(String(init?.body)).operation_key;
+      return refusal("server_unavailable", 503);
+    }
+    if (path.startsWith("/api/camera-operations/")) {
+      expect(path).toContain(`/api/camera-operations/${operation}?`);
+      return json({ operation_key: operation, runtime_epoch: "epoch", kind: "viewpoint_recall", state: "succeeded" });
+    }
+    return fallback(path, init);
+  });
+  const { component, say } = f.picker();
+  render(component);
+  const chip = await screen.findByRole("button", { name: "Garden, on camera" });
+  fireEvent.click(chip);
+  const check = await screen.findByRole("button", { name: "Check again" });
+  expect(chip).toHaveProperty("disabled", true);
+  fireEvent.click(check);
+  await waitFor(() => expect(chip.getAttribute("aria-pressed")).toBe("true"));
+  expect(say).toHaveBeenCalledWith("Recalled Garden.");
+  expect(f.fetcher.mock.calls.filter(([path]) => path.endsWith("/recall"))).toHaveLength(1);
 });
 
 it("saves a label and confirms removal only for Camstream-owned positions", async () => {

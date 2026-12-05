@@ -6,8 +6,10 @@ import { pageTitle, showPageState } from "../../services/page-meta";
 import type { CameraScreenProps } from "../../shell/lazy-screen";
 import { href, place } from "../../shell/router";
 import { stores, useStore } from "../../stores/store";
+import { ownerLabels } from "../cameras/cameras";
+import { useSummaries } from "../../stores/summaries";
 import { statusFor } from "../../stores/status";
-import { buttonClass } from "../../ui/button";
+import { Button, buttonClass } from "../../ui/button";
 import { Callout } from "../../ui/callout";
 import { StatusPill } from "../../ui/status-pill";
 import { Tabs } from "../../ui/tabs";
@@ -26,11 +28,21 @@ export default function CameraPage({ notice }: CameraScreenProps) {
   const { name, camera: id } = useStore(place);
   const { catalog, loading } = useStore(stores.catalog);
   const { viewer } = useStore(stores.playback);
-  const { openCamera, cameraPage } = useStore(stores.management);
+  const { openCamera, cameraPage, canAdd } = useStore(stores.management);
+  const summaries = useSummaries(catalog.revision);
   const camera = loading ? undefined : catalog.cameras.find((item) => item.id === id);
   const page = camera && cameraPage?.id === camera.id ? cameraPage : undefined;
   const sections = page?.sections;
-  const tabs = camera ? cameraTabs(camera, sections?.view) : [];
+  const summary = summaries?.cameras.find(row => row.camera_id === id);
+  const number = camera ? catalog.cameras.indexOf(camera) + 1 : 0;
+  const endpoint = sections?.view.settings?.endpoint;
+  let connectionHost: string | undefined;
+  if (endpoint) {
+    try { connectionHost = new URL(endpoint).host; } catch {}
+  }
+  const tabs = camera ? cameraTabs(camera, sections?.view,
+    Boolean(canAdd && (summary?.source === "configuration" || sections?.view.settings?.configured_in_yaml)),
+    Boolean(canAdd && (summary?.patrol || camera.can_move || camera.can_configure_movement))) : [];
   // An address for a tab the camera does not have shows Overview.
   const tab = tabs.includes(name as CameraTab) ? (name as CameraTab) : "camera";
   const open = camera && openCamera?.(camera);
@@ -64,6 +76,10 @@ export default function CameraPage({ notice }: CameraScreenProps) {
       <div class="page-head">
         <h1 class="view-title">{camera.name}</h1>
         {shown && <StatusPill view={badge} />}
+        {number > 0 && number <= 9 && <kbd aria-label={`Camera key ${number}`}>{number}</kbd>}
+        {canAdd && summary && <span class="small">{summary.viewers} watching · Added by {ownerLabels[summary.added_by]}</span>}
+        {canAdd && connectionHost && <span class="small">{connectionHost}</span>}
+        {canAdd && sections?.settings?.reconnect && <Button onClick={sections.settings.reconnect}>Reconnect</Button>}
         {camera.streams.length > 0 && (
           <a class={buttonClass("primary")} href={linkFor(camera)}>
             Watch
@@ -78,7 +94,7 @@ export default function CameraPage({ notice }: CameraScreenProps) {
         />
       )}
       {sections && Sections ? (
-        <Sections key={camera.id} tab={tab} statusLabel={badge.label} {...sections} />
+        <Sections key={camera.id} tab={tab} statusLabel={badge.label} {...sections} settings={{ ...sections.settings, reconnect: canAdd ? undefined : sections.settings?.reconnect, summary }} />
       ) : open && !failed && !page?.held ? (
         <p class="sr-only" role="status">
           Loading the camera’s settings…
@@ -90,6 +106,9 @@ export default function CameraPage({ notice }: CameraScreenProps) {
               Couldn’t load this camera’s settings.
             </Callout>
           )}
+          {page?.adding && <Callout tone="warning" action={<a class={buttonClass()} href={href("add")}>Resume Add Camera</a>}>
+            Finish or cancel the new camera draft to make changes here.
+          </Callout>}
           {held && (
             <Callout tone="warning" action={<a class={buttonClass()} href={href("camera", held.id)}>Open {held.name}</a>}>
               {`A change to ${held.name} is still open. Finish or cancel it before changing this camera.`}

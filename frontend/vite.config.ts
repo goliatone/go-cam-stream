@@ -78,9 +78,10 @@ export default defineConfig({
           // Their dependencies stay where they are: Preact is in the viewer's
           // chunk, which does not import them.
           groups: [
+            { name: "viewer", test: /src[\\/]main\.tsx$/, includeDependenciesRecursively: true },
             {
               name: "form-controls",
-              test: /src[\\/]ui[\\/](field|choice)\.tsx$/,
+              test: /src[\\/](ui[\\/](field|choice|stepper|check-list)\.tsx|components[\\/]connection-check\.tsx|services[\\/]management-copy\.ts)$/,
               includeDependenciesRecursively: false,
             },
           ],

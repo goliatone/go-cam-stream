@@ -18,6 +18,7 @@ describe("web route table", () => {
       camera: "/cameras/{camera_id}",
       camera_connection: "/cameras/{camera_id}/connection",
       camera_pan_tilt: "/cameras/{camera_id}/pan-tilt",
+      camera_patrol: "/cameras/{camera_id}/patrol",
     });
   });
 

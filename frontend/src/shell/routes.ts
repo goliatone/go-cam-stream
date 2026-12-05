@@ -12,6 +12,7 @@ export interface Screen {
 
 // Reading only `default` leaves the chunks without namespace objects. The
 // camera page names its camera and tab in the title itself.
+const AddCamera = lazyScreen(() => import("../screens/add-camera/add-camera").then((module) => module.default));
 const CameraPage = lazyScreen(() => import("../screens/camera/camera-page").then((module) => module.default));
 
 /** Every route in data/api/web_routes.json and its screen. */
@@ -22,4 +23,9 @@ export const screens: Record<RouteName, Screen> = {
   camera: { view: CameraPage },
   camera_connection: { view: CameraPage },
   camera_pan_tilt: { view: CameraPage },
+  camera_patrol: { view: CameraPage },
+  add: { view: AddCamera },
+  add_details: { view: AddCamera },
+  add_check: { view: AddCamera },
+  add_done: { view: AddCamera },
 };

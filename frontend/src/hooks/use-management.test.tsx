@@ -3,7 +3,6 @@ import {afterEach,expect,it,vi} from 'vitest';
 import {useState} from 'preact/hooks';
 import {FixtureApp as App,useFixtureStores,type FixtureProps as AppProps} from '../stores/fixtures';
 import type {CatalogRevision} from '../services/contracts';
-import CameraManagement from '../components/camera-management';
 import Host from './use-management';
 import {CREDENTIAL_RECOVERY_KEY,RECOVERY_STORAGE_KEY} from '../services/management-storage';
 // The camera page and its sections load on first use; loaded here, they open
@@ -35,20 +34,25 @@ it.each(['create','save','legacy save'] as const)('restores the right onboarding
   state:'ready',authentication:'credentials',credentials_present:true,name:'Porch',endpoint:'rtsp://porch.local/stream2',warnings:[]});
  sessionStorage.setItem(RECOVERY_STORAGE_KEY,JSON.stringify({scope:'scope',epoch:'epoch',key:'original',kind,expires,draft:'draft',candidate:'saved',
   ...(stage==='legacy save'?{}:{setupPreset:'tapo-c260'})}));
+ const viewer:AppProps={
+  catalog:{cameras:[{id:'saved',name:'Porch',availability:'idle',streams:[{id:'default',name:'Default',capabilities:{video:true,audio:false}}]}]},
+  route:'/add/check',
+ };
  function Bound(){
   const[props,set]=useState<Partial<AppProps>>({});
-  return <><ManagementHost viewer={{catalog:{cameras:[]}}} refresh={refresh} recovered={async()=>{}} onChange={set}/>
-   {props.management&&<CameraManagement {...props.management}/>}</>;
+  return <><ManagementHost viewer={viewer} refresh={refresh} recovered={async()=>{}} onChange={set}/>
+   <App {...viewer} {...props}/></>;
  }
  render(<Bound/>);
  if(kind==='create'){
   fireEvent.click(await screen.findByRole('button',{name:'Edit details'}));
+  await screen.findByLabelText('Camera IP address or hostname');
   expect((screen.getByLabelText('Camera IP address or hostname') as HTMLInputElement).value).toBe('porch.local');
   expect((screen.getByLabelText('Stream quality') as HTMLSelectElement).value).toBe('stream2');
   expect((screen.getByLabelText('Camera Account password') as HTMLInputElement).value).toBe('');
  }else{
-  await screen.findByRole('button',{name:'Watch now'});
-  expect(Boolean(screen.queryByRole('button',{name:'Set up pan and tilt'}))).toBe(stage==='save');
+  await screen.findByRole('link',{name:'Watch now'});
+  expect(Boolean(screen.queryByRole('link',{name:'Set up pan & tilt'}))).toBe(stage==='save');
  }
  expect(operation).toHaveBeenCalledOnce();
 });
@@ -74,9 +78,8 @@ it('opens startup movement recovery for an operator with management disabled',as
  fireEvent.click(await screen.findByRole('link',{name:'Pan & tilt'}));
  expect(location.pathname).toBe('/cameras/saved/pan-tilt');
  expect(screen.getAllByRole('link',{name:/^(Overview|Connection|Pan & tilt)$/}).map(tab=>tab.textContent)).toEqual(['Overview','Pan & tilt']);
- fireEvent.click(await screen.findByRole('button',{name:'Open movement setup'}));
  expect(await screen.findByText('Temporarily unavailable')).toBeTruthy();
- fireEvent.click(screen.getByRole('button',{name:'Check pan and tilt'}));
+ fireEvent.click(screen.getByRole('button',{name:'Check again'}));
  await screen.findByRole('button',{name:'Test move'});
  expect((await screen.findByText('Verified')).parentElement!.textContent).toBe('Verified · Enabled');
  expect(refresh).toHaveBeenCalledWith(revision);
@@ -111,13 +114,13 @@ it('counts who watches a camera on its Connection tab, and keeps the count curre
   render(<Bound/>);
   const watchers=()=>document.getElementById('settings-watchers')?.textContent;
   const checkAndSave=()=>screen.getByRole('button',{name:'Check and save'}) as HTMLButtonElement;
-  await waitFor(()=>expect(watchers()).toBe('2 people are watching this camera. A new address or sign-in can be saved once no one is, or after you stop everyone’s playback.'));
+  await waitFor(()=>expect(watchers()).toBe('2 people are watching this camera.'));
   // The page reads the saved address for its own camera.
   expect(api.settings).toHaveBeenCalledWith('saved');await waitFor(()=>expect((screen.getByLabelText('Address') as HTMLInputElement).value).toBe('rtsp://saved.local/live'));
   expect(api.viewers).toHaveBeenCalledWith('saved');expect(checkAndSave().disabled).toBe(true);
   // It asks again every four seconds.
   await vi.advanceTimersByTimeAsync(4000);
-  await waitFor(()=>expect(watchers()).toBe('No one is watching this camera, so a new address or sign-in can be saved now.'));
+  await waitFor(()=>expect(watchers()).toBe('No one is watching this camera.'));
   expect(api.viewers).toHaveBeenCalledTimes(2);expect(checkAndSave().disabled).toBe(false);
  }finally{vi.useRealTimers()}
 });

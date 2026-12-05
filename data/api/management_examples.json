@@ -956,6 +956,7 @@
       "can_manage": true,
       "active": true,
       "step": 2,
+      "step_ends_at": "2026-12-03T17:30:45Z",
       "next_run": "2026-12-04T17:30:00Z",
       "schedule": {
         "enabled": true,
@@ -991,5 +992,89 @@
   "active_clip": {"type":"ClipCapture","value":{"id":"88888888888888888888888888888888","camera_id":"entry","stream_id":"default","state":"recording","started_at":"2026-12-03T20:10:00Z","deadline":"2026-12-03T20:10:15Z"}},
   "saved_clip_capture": {"type":"ClipCapture","value":{"id":"88888888888888888888888888888888","camera_id":"entry","stream_id":"default","state":"saved","started_at":"2026-12-03T20:10:00Z","deadline":"2026-12-03T20:10:15Z","clip_id":"88888888888888888888888888888888"}},
   "failed_clip_capture": {"type":"ClipCapture","value":{"id":"99999999999999999999999999999999","camera_id":"entry","stream_id":"default","state":"failed","started_at":"2026-12-03T20:10:00Z","deadline":"2026-12-03T20:10:15Z","error_code":"stream_unavailable"}},
-  "camstream_clips": {"type":"ClipList","value":{"clips":[{"id":"88888888888888888888888888888888","origin":"camstream","camera_id":"entry","stream_id":"default","started_at":"2026-12-03T20:10:00Z","expires_at":"2026-12-10T20:10:00Z","bytes":85790}]}}
+  "camstream_clips": {"type":"ClipList","value":{"clips":[{"id":"88888888888888888888888888888888","origin":"camstream","camera_id":"entry","stream_id":"default","started_at":"2026-12-03T20:10:00Z","expires_at":"2026-12-10T20:10:00Z","bytes":85790}]}},
+  "camera_summaries": {
+    "type": "CameraSummaryList",
+    "value": {
+      "catalog_revision": {
+        "runtime_epoch": "epoch",
+        "generation": 4
+      },
+      "cameras": [
+        {
+          "camera_id": "garage",
+          "source": "rtsp",
+          "added_by": "other",
+          "viewers": 0,
+          "movement": "unconfigured",
+          "viewpoints": null,
+          "attention": [
+            "authentication_failed"
+          ],
+          "patrol": {
+            "enabled": false,
+            "active": false
+          }
+        },
+        {
+          "camera_id": "mac",
+          "source": "camstream_mac",
+          "added_by": "requester",
+          "viewers": 1,
+          "movement": null,
+          "viewpoints": null,
+          "attention": [],
+          "patrol": null
+        },
+        {
+          "camera_id": "back-garden",
+          "source": "configuration",
+          "added_by": "configuration",
+          "viewers": 0,
+          "movement": null,
+          "viewpoints": null,
+          "attention": [],
+          "patrol": null
+        },
+        {
+          "camera_id": "driveway",
+          "source": "tapo_c260",
+          "added_by": "requester",
+          "viewers": 0,
+          "movement": "verified",
+          "viewpoints": {
+            "saved": 2,
+            "limit": 8
+          },
+          "attention": [
+            "patrol_paused"
+          ],
+          "patrol": {
+            "enabled": true,
+            "active": false,
+            "reason": "viewpoint_missing"
+          }
+        },
+        {
+          "camera_id": "front-door",
+          "source": "tapo_c260",
+          "added_by": "requester",
+          "viewers": 2,
+          "movement": "needs_check",
+          "viewpoints": {
+            "saved": 6,
+            "limit": 8
+          },
+          "attention": [
+            "movement_needs_check"
+          ],
+          "patrol": {
+            "enabled": true,
+            "active": true,
+            "next_run": "2026-12-04T17:30:00Z"
+          }
+        }
+      ]
+    }
+  }
 }

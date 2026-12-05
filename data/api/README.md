@@ -153,6 +153,7 @@ so neither can add an address the other does not know.
 | `camera` | `/cameras/{camera_id}` |
 | `camera_connection` | `/cameras/{camera_id}/connection` |
 | `camera_pan_tilt` | `/cameras/{camera_id}/pan-tilt` |
+| `camera_patrol` | `/cameras/{camera_id}/patrol` |
 
 `data.Web` answers GET and HEAD at `/` and at each address with the embedded
 `index.html` and the same headers: `no-store`, `nosniff`, `no-referrer` and
@@ -238,6 +239,7 @@ The import fixture matches the Mac exporter; its all-zero password is synthetic.
 
 | Method/path | Input | Success | Permission |
 | --- | --- | --- | --- |
+| GET `/api/camera-summaries` | none | 200 `CameraSummaryList` | manager, visible cameras only |
 | GET `/api/capabilities` | none | 200 `Capabilities` | admitted principal |
 | POST `/api/camera-drafts` | `CreateDraftRequest` | 201 `DraftReview` | manager |
 | POST `/api/camera-drafts/credentials` | `CredentialDraftRequest` | 200 `DraftReview` | manager who owns the saved camera |
@@ -258,22 +260,34 @@ The import fixture matches the Mac exporter; its all-zero password is synthetic.
 | POST `/api/cameras/:id/patrol/run` | `PatrolAction` | 200 `PatrolStatus` | movement operator |
 | POST `/api/cameras/:id/patrol/stop` | `PatrolAction` | 200 `PatrolStatus` | movement operator |
 
+The camera summary read joins the requester's catalog with setup state,
+viewer counts and attention codes. It reports ownership relative to the
+requester and omits connection details and credentials. A viewpoint limit of
+`null` means the current catalog revision has no known device inventory.
+The patrol summary reports the schedule's enabled state, current activity,
+next run and reason. Unsupported cameras return a null patrol. A suspended
+patrol adds `patrol_paused` to the same camera's attention codes.
+
 Patrol runs once through the saved route per scheduled occurrence. The
 daily start time uses local `HH:MM` in the specified IANA time zone.
 Start runs the route immediately. Stop ends the current run. Save with
 `enabled: false` to turn off future occurrences. Save, Start and Stop take
 the current catalog revision, the route revision and an operation key.
 Route revision zero represents an unconfigured camera.
+While the active step is holding its viewpoint, `step_ends_at` reports the
+server's dwell deadline as RFC 3339. It clears during repositioning, stop and
+pause.
 
 All mutations require CSRF. JSON uses strict bounded decoding, with null rejected
 for optional credentials. YAML/env are file contents, never filesystem paths;
-32 KiB/8 KiB limits fit the 128 KiB transport body cap. Credentials are write-only.
+32 KiB/8 KiB limits fit the 128 KiB transport body cap. Passwords are write-only.
 Request formatting is redacted; JSON requests must never enter command payload
-logging, tracing or event serialization. Only an owned draft review may return
-the submitted endpoint. Ordinary catalog, operation and error payloads omit it.
+logging, tracing or event serialization. The owning manager's settings read can
+return the saved username and a credential-free endpoint. Ordinary catalog,
+operation and error payloads omit them.
 
-For a credential update, use the existing camera ID and supply a replacement
-password. An empty username reuses the stored username when one exists. The
+For a credential update, use the existing camera ID. Empty username and password
+fields reuse the respective saved values when present. The
 draft uses the saved source with a temporary credential binding and exposes no
 address. To edit this draft, PATCH its credentials and expected revision. Test
 and save through the same draft routes. A successful save returns

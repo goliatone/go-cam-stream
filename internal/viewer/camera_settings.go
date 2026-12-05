@@ -33,12 +33,19 @@ func (s *CameraManagementService) CameraSettings(ctx context.Context, id string)
 		return api.CameraSettings{}, err
 	}
 	authentication := api.AuthenticationAnonymous
+	var username string
 	if record.CredentialID != "" {
 		authentication = api.AuthenticationCredentials
+		for _, credential := range s.durable.Credentials {
+			if credential.ID == record.CredentialID {
+				username = string(credential.Username)
+				break
+			}
+		}
 	}
 	return api.CameraSettings{CameraID: string(record.ID), Name: record.Name,
 		Endpoint:    record.displayEndpoint(),
-		DialAddress: record.Binding.Selected, Authentication: authentication,
+		DialAddress: record.Binding.Selected, Authentication: authentication, Username: username,
 		CatalogRevision: s.options.Viewer.CatalogRevision()}, nil
 }
 

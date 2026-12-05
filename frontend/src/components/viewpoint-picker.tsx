@@ -1,12 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import type { CatalogRevision } from "../services/contracts";
+import { useState } from "preact/hooks";
+import type { CatalogRevision, Mutation, Viewpoint } from "../services/contracts";
 import { useViewpoints, unavailableViewpoints } from "../hooks/use-viewpoints";
-import { managementCode, type ManagementClient } from "../services/management-api";
+import { ManagementFailure, managementCode, type ManagementClient } from "../services/management-api";
 import { managementMessage } from "../services/management-copy";
-import { operationKey } from "../services/management-storage";
+import { cameraMutation, runOperation, unknownOperation, useOperation } from "../services/operations";
 import { viewpointsFor } from "../services/viewpoint-api";
 import { Button } from "../ui/button";
-import { Field } from "../ui/field";
+import { ViewpointChips } from "../ui/viewpoint-chips";
 
 export interface ViewpointPickerProps {
   camera: string;
@@ -15,104 +15,75 @@ export interface ViewpointPickerProps {
   busy: boolean;
   run(label: string, action: () => Promise<void>): Promise<void>;
   say(message: string): void;
-  onOpen(open: boolean): void;
 }
 
-export default function ViewpointPicker({ camera, client: transport, revision, busy, run, say, onOpen }: ViewpointPickerProps) {
+interface Recall {
+  current?: string;
+  pending?: { item: Viewpoint; operation: Mutation };
+}
+const recalls = new WeakMap<ManagementClient, Map<string, Recall>>();
+
+function recallState(client: ManagementClient, camera: string) {
+  let cameras = recalls.get(client);
+  if (!cameras) recalls.set(client, cameras = new Map());
+  let state = cameras.get(camera);
+  if (!state) cameras.set(camera, state = {});
+  return state;
+}
+
+export default function ViewpointPicker({ camera, client: transport, revision, busy, run, say }: ViewpointPickerProps) {
   const client = viewpointsFor(transport);
   const { list, loading, error, refresh } = useViewpoints(client, camera, revision);
-  const [open, setOpen] = useState(false);
-  const [selected, setSelected] = useState("");
+  const operation = useOperation(camera);
+  const state = recallState(transport, camera);
   const [failure, setFailure] = useState("");
-  const trigger = useRef<HTMLButtonElement>(null);
-  const select = useRef<HTMLSelectElement>(null);
-  const restoreFocus = useRef(false);
-  const active = useRef(true);
-  useEffect(() => {
-    active.current = true;
-    return () => { active.current = false; onOpen(false); };
-  }, [onOpen]);
-  useLayoutEffect(() => {
-    if (open && !loading && document.activeElement === trigger.current) select.current?.focus();
-    if (!open && restoreFocus.current) {
-      restoreFocus.current = false;
-      trigger.current?.focus();
-    }
-  }, [open, loading]);
-  const unavailable = unavailableViewpoints(error);
-  useEffect(() => {
-    if (unavailable && open) {
-      setOpen(false);
-      onOpen(false);
-    }
-  }, [unavailable, open, onOpen]);
+  const [, update] = useState(0);
 
-  if (unavailable || !open && !list && !error) return null;
-  const choice = list?.viewpoints.find(item => item.id === selected);
-  const close = () => {
-    restoreFocus.current = true;
-    setOpen(false);
-    onOpen(false);
-  };
-  const recall = () => {
-    if (!list || !choice || busy || loading) return;
+  if (unavailableViewpoints(error) || !list && !error && !state.pending) return null;
+  const recall = (item: Viewpoint, original?: Mutation) => {
+    if (busy || !original && (!list || loading || operation !== "idle")) return;
+    const token = original ?? cameraMutation(list!.catalog_revision.runtime_epoch);
+    state.pending = { item, operation: token };
     setFailure("");
-    void run("Viewpoint recall", async () => {
+    void run(original ? "Checking your last change…" : "Viewpoint recall", async () => {
+      let unresolved = false;
+      let refused = false;
       try {
-        const reached = await client.recallViewpoint(camera, choice.id, {
-          operation_key: operationKey(),
-          runtime_epoch: list.catalog_revision.runtime_epoch,
-          catalog_revision: list.catalog_revision,
-        });
-        if (!active.current) return;
+        const reached = await runOperation(camera, token, async () => {
+          if (!original && list) return client.recallViewpoint(camera, item.id, { ...token, catalog_revision: list.catalog_revision });
+          const receipt = await transport.operation(token.operation_key, token.runtime_epoch, camera, "viewpoint_recall");
+          if (receipt.state === "succeeded") return item;
+          if (receipt.state === "not_committed") {
+            refused = true;
+            throw new ManagementFailure(receipt.error?.code ?? "conflict");
+          }
+          if (receipt.state === "expired" || receipt.state === "not_found" || receipt.runtime_epoch !== token.runtime_epoch)
+            throw new ManagementFailure("receipt_expired");
+          throw new ManagementFailure("save_outcome_unknown");
+        }, reason => unresolved = !refused && unknownOperation(reason));
+        state.current = reached.id;
         say(`Recalled ${reached.name}.`);
-        close();
       } catch (reason) {
-        if (!active.current) return;
         const code = managementCode(reason);
-        const message = code === "cleanup_incomplete"
-          ? "Camstream couldn’t confirm that the camera stopped. Check pan and tilt in Settings."
-          : code === "server_unavailable"
-            ? "Camstream couldn’t confirm the recall. Check the live view before recalling again."
-            : code === "conflict"
-              ? "The camera is busy or needs a movement check. Check the live view before trying again."
-              : code === "not_found" ? "This viewpoint is no longer available." : managementMessage(code);
-        setFailure(message);
-        if (code === "access_denied" || code === "unsupported_capability") {
-          say(message);
-          close();
-        }
-        void refresh();
+        setFailure(unresolved ? "Checking your last change…" : code === "cleanup_incomplete"
+          ? "Camstream couldn’t confirm that the camera stopped. Check pan and tilt before trying again."
+          : managementMessage(code));
+        if (!unresolved) void refresh(true);
+      } finally {
+        if (!unresolved) delete state.pending;
+        update(value => value + 1);
       }
     });
   };
 
-  return <div class="viewpoint-picker" onKeyDown={event => {
-    if (event.key === "Escape" && open) { event.preventDefault(); event.stopPropagation(); close(); }
-  }}>
-    <Button ref={trigger} kind="ghost" surface="stage" aria-expanded={open}
-      aria-controls={open ? "player-viewpoints" : undefined} onClick={() => {
-        if (open) return close();
-        setOpen(true);
-        onOpen(true);
-        setFailure("");
-        void refresh();
-      }}>Viewpoints</Button>
-    {open && <div class="viewpoint-options" id="player-viewpoints">
-      {loading && <p role="status">Loading viewpoints…</p>}
-      {(failure || error) && <>
-        <p role="alert">{failure || (error && managementMessage(error))}</p>
-        <Button disabled={loading} onClick={() => { setFailure(""); void refresh(); }}>Check viewpoints</Button>
-      </>}
-      {!failure && list && (list.viewpoints.length ? <form onSubmit={event => { event.preventDefault(); recall(); }}>
-        <Field label="Saved viewpoint">
-          <select ref={select} value={choice?.id ?? ""} onChange={event => setSelected(event.currentTarget.value)}>
-            <option value="" disabled>Choose a viewpoint</option>
-            {list.viewpoints.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
-        </Field>
-        <Button kind="primary" type="submit" disabled={!choice || busy || loading}>Recall viewpoint</Button>
-      </form> : !loading && <p>No saved viewpoints.</p>)}
-    </div>}
+  return <div class="viewpoint-controls">
+    {!!list?.viewpoints.length && <ViewpointChips items={list.viewpoints} selected={state.current}
+      disabled={busy || loading || operation !== "idle"} recall={recall} />}
+    {failure || error ? <p role="alert">{failure || managementMessage(error!)}</p> : null}
+    {state.pending && operation === "unknown" && <Button disabled={busy} onClick={() => {
+      const pending = state.pending;
+      if (pending) recall(pending.item, pending.operation);
+    }}>Check again</Button>}
+    {error && !state.pending && <Button disabled={loading} onClick={() => void refresh(true)}>Check viewpoints</Button>}
   </div>;
 }

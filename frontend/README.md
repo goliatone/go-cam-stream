@@ -72,9 +72,10 @@ on a phone to as many as fit on a wide screen.
 
 Each screen has an address. `/live` plays one camera, chosen by
 `?camera=<id>&stream=<id>` with the stream omitted for a camera's first stream;
-`/live/wall` is the wall; `/cameras` lists the cameras; and `/cameras/<id>` is a
-camera's page, with its other tabs at `/cameras/<id>/connection` and
-`/cameras/<id>/pan-tilt`. `/` opens `/live` with the same query, so saved links
+`/live/wall` shows the wall and `/cameras` lists the cameras. A camera's page
+starts at `/cameras/<id>` and has tabs at `/cameras/<id>/connection`,
+`/cameras/<id>/pan-tilt`, and `/cameras/<id>/patrol` where supported.
+`/` opens `/live` with the same query, so saved links
 keep working. Opening, reloading or opening an address in a new tab shows the
 same screen, and Back and Forward move between screens and between the cameras
 chosen on Live. On Live an unknown stream falls back to the camera's first
@@ -334,34 +335,30 @@ explicit private interface. [Verified flow and constraints](../docs/browser-clie
 
 Enable the configured principal in [management settings](../config/README.md#managed-camera-state).
 The native development host enables its fixed local principal automatically.
-Choose **Add Camera**, which has three steps: Connect, Check and Save. For
-**Network camera (RTSP)**, enter a name and an RTSP address and, while
-**Requires sign-in** is on (the default), a username and password. For
-**Camstream Mac app**, drop or choose the companion's exported `.yaml` and
-optional `.env` file. In the Mac app, open **Settings → Server → Export
-Connection Files → Show Files in Finder** while capture runs. Import both files;
-localhost also requires credentials. With the `.yaml` file alone, enter the
-username and password next. Sharing settings in the files are not imported.
+Open **Add camera** to start at `/add`. Choose a source, enter its Details,
+check the live preview, and save. A manager on an empty installation opens
+here automatically. Leaving for another page keeps the draft. **Cancel**
+asks before discarding it.
 
-Choose **TP-Link Tapo C260** for guided setup with its hostname or IP
-address, stream quality and local Camera Account. After saving, **Set up pan
-and tilt** opens the ONVIF check and short movement test. Reloading during
-setup keeps the guided form and restores the movement shortcut if Save succeeded.
+- **Network camera (RTSP)** takes a name, address, and optional sign-in.
+  Pasting an address with a sign-in moves the username and password to
+  their fields. Localhost means the server’s own machine.
+- **TP-Link Tapo C260** takes the camera’s hostname or IP address, stream
+  quality, and the local Camera Account from the Tapo app.
+- **Mac running the Camstream app** takes the exported `.yaml` and optional
+  `.env`. In the Mac app, open **Settings → Server → Export Connection Files**
+  while streaming. Review the imported name and address before checking.
+  Enter the username and password if the private file was omitted.
+
+**Check connection** verifies that the server reaches the camera, receives
+video, and plays it in the browser. A failed check names the stage and
+offers **Edit details** and **Check again**. After the preview closes,
+**Save camera** opens Done. **Watch now** opens Live, **Open camera page**
+opens its settings, and Tapo setup offers **Set up pan & tilt**.
 
 Open **⋯ → Remove camera…** from a camera’s list entry. A manager can remove
 an offline camera without a connection check. For YAML cameras, the manager
 needs view access and the removal persists in private state across restarts.
-
-**Continue** starts the check: reaching the camera, receiving video and playing
-in this browser, above a muted preview. An import stops at **Check connection**
-instead, so an imported host can be corrected with **Edit details** first. A
-failed check names the stage and offers **Check again** and **Edit details**.
-Once decoded live video is verified and the preview has closed, choose
-**Save camera**. Save leaves the current view playing; **Watch now** selects the
-addition and **Add another** starts over. Other visible authorized pages refresh
-automatically. `localhost` is the server's machine. Imported hosts are never
-silently changed to make a remote server reach the Mac. Below 768 px the dialog
-fills the screen and keeps its actions at the bottom.
 
 Browser site storage is required before mutations. It retains only scoped IDs,
 revisions and expiry, never endpoint, name, files or credentials. Lost replies and
@@ -383,24 +380,22 @@ anyone who can set up or use a camera's movement, the page's tabs hold the
 camera's settings; anyone else sees only the status and streams the camera list
 already gives. A camera that is not in the list, whether it never existed, was
 removed or isn't shared, shows **Camera not available** with a link to Cameras.
-**Overview** gives the camera's status, with **Reconnect** when its source needs
-it, the speaker's settings where the camera has one, About with its streams and
-media, and **Remove camera**. A tab keeps what was typed while another is shown.
+**Overview** shows health, connection, streams, current viewers, movement setup,
+and available management actions. The manager’s **Cameras** list includes a
+searchable table and actions for cameras that need attention.
 For a dashboard-added camera, the **Connection** tab renames it with **Save
 name**: other pages show the new name on their next refresh, and playback goes
-on. Its Connection section changes the camera's address, its sign-in or both. Leave the username blank to keep the saved one; with a new address, a
-blank password keeps the saved password too, and a camera that connects without
-a sign-in keeps doing so when both are blank. **Check and save** checks the
+on. The Connection form changes the camera's address, sign-in, or both. Blank
+sign-in fields keep the saved values, including anonymous access. **Check and save** checks the
 connection with the new settings and applies them to the existing camera once
 the check passes; **Watch now** then plays the camera, and **Done** returns to
 its settings.
 
 The server refuses a new address or sign-in while anyone watches the camera, from
-any browser. The page plays nothing itself; Connection says how many watch and
-asks the server again every 4 seconds, and once no one watches, **Check and
-save** is available. While anyone watches, **Stop everyone’s playback…** asks
-first, then stops playback in
-every browser and checks and saves. That playback stays stopped until the change
+any browser. Connection checks the viewer count every four seconds. If someone
+is watching, select **Stop playback** for the displayed number of viewers before
+using **Check and save**. The server stops playback in every browser before
+checking the new details. That playback stays stopped until the change
 is saved or canceled, and a page that tries to play meanwhile is told the camera
 is busy. **Remove camera** asks first too: the camera leaves every camera list and
 its saved address and sign-in are deleted, and while people watch it, **Stop
@@ -411,14 +406,21 @@ how it ended; a removed camera's page says it is not available. Cameras
 configured by the server use the [service’s private
 environment](../config/README.md#mixed-setup).
 
-For an RTSP camera with a local ONVIF control service, open the camera's **Pan &
-tilt** tab and **Open movement setup**. Check the control connection, choose a
-direction and select **Test move**. Confirm that the camera moved as expected
-and stopped, then save; the page plays no video, so watch the camera on Live in
-another tab or on the camera itself. Use **Reverse left and right** when the
-horizontal test moves in the opposite direction. Saved settings enable the
-directional controls for authorized viewers. Startup-configured movement is
-read-only on the page. Pan & tilt also holds the camera's viewpoints and patrol.
+For an RTSP camera with a local ONVIF control service, open **Pan & tilt** and
+select **Set up pan and tilt**. Connect the controls, try a small move while
+watching the live preview, then confirm the movement and choose whether to
+enable controls for viewers. **Reverse left and right** corrects reversed
+horizontal controls. Use the directional pad and viewpoint chips here or on
+**Live**. Each press moves briefly or recalls one viewpoint. Owners can save,
+rename, and remove Camstream viewpoints. Camera-native viewpoints have a dashed
+edge and support recall. Startup-configured movement settings are read-only.
+
+On a camera that supports patrol, managers can use the **Patrol** tab to order
+saved viewpoints and set each stay. **Run every day** enables the daily schedule
+in the chosen time zone. The server keeps it while nobody is watching.
+**Run now** starts the route. **Live** shows the current step and the server's
+time remaining, and managers can stop the run there. A manual move or recalled
+viewpoint ends the run. Cameras and Overview report a paused patrol and its fix.
 
 Select **Take snapshot** in the player toolbar to download a full-resolution
 JPEG from the selected live feed. The browser downloads it while playback
@@ -426,7 +428,7 @@ continues.
 
 `npm run build` enforces gzip budgets from the manifest: 24,600 bytes for the
 initial JavaScript dependency closure, 17,400 for separately loaded management
-and for each screen loaded on its first visit (Cameras, and a camera's page with
+and for each screen loaded on its first visit (Add Camera, Cameras, and a camera's page with
 its settings), and 7,700 for all CSS. Total JavaScript and SVG sizes are reported separately.
 The build also fails if Vite's preload helper reaches it: the
 `plain-dynamic-imports` plugin in `vite.config.ts` replaces the helper, which

@@ -61,8 +61,7 @@ func copyManagedCatalog(m ManagedCatalog) ManagedCatalog {
 func (d *cameraDraft) playbackRecord() ManagedRecord {
 	id := cs.CameraID(d.review.CandidateID)
 	return ManagedRecord{ID: id, PhysicalID: cs.PhysicalCameraID(id), Name: d.review.Name,
-		Binding: d.binding, Path: d.address.Path, Query: d.address.Query}
-
+		Binding: d.binding, Path: d.address.Path, Query: d.address.Query, Source: d.source}
 }
 
 func (d *cameraDraft) applyPlaybackEdit(record ManagedRecord) (ManagedRecord, error) {
@@ -319,7 +318,7 @@ func (s *CameraManagementService) SaveCamera(ctx context.Context, r api.SaveCame
 			}
 			next.Cameras = append(next.Cameras, record)
 		}
-		if record.requiresV2() {
+		if record.requiresV2() || record.Source != "" {
 			next.Schema = 2
 		}
 		compiled, e := compileManaged(ctx, record)

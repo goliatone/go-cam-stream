@@ -25,6 +25,7 @@ func TestEmbeddedWebRoutesHoldTheShellAddresses(t *testing.T) {
 		"camera":            "/cameras/{camera_id}",
 		"camera_connection": "/cameras/{camera_id}/connection",
 		"camera_pan_tilt":   "/cameras/{camera_id}/pan-tilt",
+		"camera_patrol":     "/cameras/{camera_id}/patrol",
 	} {
 		if paths[name] != path {
 			t.Errorf("route %q = %q, want %q", name, paths[name], path)
@@ -35,7 +36,7 @@ func TestEmbeddedWebRoutesHoldTheShellAddresses(t *testing.T) {
 func TestAppRouteMatchesShapesWithValidCameraIDs(t *testing.T) {
 	for path, want := range map[string]bool{
 		"/live": true, "/live/wall": true, "/cameras": true,
-		"/cameras/front-door": true, "/cameras/new": true, "/cameras/Garage_2/connection": true, "/cameras/7/pan-tilt": true,
+		"/cameras/front-door": true, "/cameras/new": true, "/cameras/Garage_2/connection": true, "/cameras/7/pan-tilt": true, "/cameras/7/patrol": true,
 		"": false, "/": false, "live": false, "/live/": false, "/live/wall/": false, "/LIVE": false,
 		"/cameras/": false, "/cameras/a/b": false, "/cameras/a/connection/x": false,
 		"/cameras/a%2Fb": false, "/cameras/..": false, "/cameras/%2E%2E": false, "/cameras/-a": false,

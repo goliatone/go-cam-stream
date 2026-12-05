@@ -130,6 +130,7 @@ func (s *CameraManagementService) Viewpoints(ctx context.Context, id cs.CameraID
 	if err != nil {
 		return api.ViewpointList{}, err
 	}
+	s.rememberViewpoints(id, result)
 	return result, nil
 }
 
@@ -228,7 +229,10 @@ func (s *CameraManagementService) SaveViewpoint(ctx context.Context, camera cs.C
 	if !api.ValidViewpointName(request.Name) {
 		return api.ViewpointChange{}, invalid()
 	}
-	return s.writeViewpoint(ctx, camera, request.ViewpointMutation, request.Name, "", false)
+	if request.ViewpointID != "" && !savedViewpointID(request.ViewpointID) {
+		return api.ViewpointChange{}, denied()
+	}
+	return s.writeViewpoint(ctx, camera, request.ViewpointMutation, request.Name, request.ViewpointID, false)
 }
 
 func (s *CameraManagementService) RemoveViewpoint(ctx context.Context, camera cs.CameraID, ref string, request api.ViewpointMutation) (api.ViewpointChange, error) {
@@ -285,6 +289,8 @@ func (s *CameraManagementService) writeViewpoint(ctx context.Context, camera cs.
 		}
 		if old != nil {
 			result, err = s.finishViewpoint(ctx, target, *old, inventory)
+		} else if name != "" && ref != "" {
+			result, err = s.renameManagedViewpoint(ctx, target, request, fingerprint, name, ref, inventory)
 		} else {
 			var change viewpointWrite
 			err = s.withControlState(ctx, true, func() error {
@@ -300,6 +306,41 @@ func (s *CameraManagementService) writeViewpoint(ctx context.Context, camera cs.
 		return inventory.Device, err
 	})
 	return result, err
+}
+
+// A rename changes the managed label and its receipt in one durable write.
+// The camera's preset token and name stay stable for recalls and patrols.
+func (s *CameraManagementService) renameManagedViewpoint(ctx context.Context, target viewpointTarget, request api.ViewpointMutation, fingerprint, name, ref string, inventory config.PresetInventory) (api.ViewpointChange, error) {
+	var change viewpointWrite
+	scope := viewpointScope(inventory.Device)
+	err := s.withControlState(ctx, true, func() error {
+		return s.storeViewpoints(ctx, target.id, func(state *managedViewpoints) error {
+			if err := s.checkNewViewpointWrite(target, state, request, false); err != nil {
+				return err
+			}
+			if state.pending(scope) != nil {
+				return api.ManagementFailure(api.CodeOperationInProgress)
+			}
+			index := slices.IndexFunc(state.Items, func(item savedViewpoint) bool { return item.Scope == scope && item.ID == ref })
+			if index < 0 || !slices.Contains(inventory.Presets, state.Items[index].Remote) {
+				return cs.NewError(cs.CodeNotFound, nil)
+			}
+			item := state.Items[index]
+			item.Name = name
+			change = viewpointWrite{Operation: request.Mutation, Fingerprint: fingerprint,
+				BindingRevision: target.binding.Revision, Endpoint: target.binding.Connection.Endpoint,
+				Item: item, Revision: state.Revision + 1, Done: true}
+			if !state.add(change) {
+				return cs.NewError(cs.CodeCapacityExceeded, nil)
+			}
+			state.Items[index] = item
+			return nil
+		})
+	})
+	if err != nil {
+		return api.ViewpointChange{}, err
+	}
+	return viewpointResult(change)
 }
 
 func (s *CameraManagementService) lookupViewpointWrite(ctx context.Context, target viewpointTarget, request api.ViewpointMutation, fingerprint string, resolve bool) (*viewpointWrite, error) {

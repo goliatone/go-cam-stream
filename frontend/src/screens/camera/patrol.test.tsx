@@ -1,8 +1,8 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, expect, it, vi } from "vitest";
-import { CSRF_HEADER, type PatrolSchedule, type PatrolStatus, type Viewpoint } from "../services/contracts";
-import { ManagementClient } from "../services/management-api";
-import PatrolSettings from "./patrol-settings";
+import { CSRF_HEADER, type PatrolSchedule, type PatrolStatus, type Viewpoint } from "../../services/contracts";
+import { ManagementClient } from "../../services/management-api";
+import PatrolSettings from "./patrol";
 
 const revision = { runtime_epoch: "epoch", generation: 2 };
 const garden: Viewpoint = { id: "garden", name: "Garden", managed: false };
@@ -16,7 +16,7 @@ const button = (name: string) => screen.getByRole("button", { name });
 const enter = (name: string, value: string) => fireEvent.input(screen.getByLabelText(name), { target: { value } });
 const choose = (step: number, value: string) => fireEvent.change(screen.getByLabelText(`Viewpoint ${step}`), { target: { value } });
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 function fixture(schedule?: PatrolSchedule) {
   const server: PatrolStatus = {
@@ -78,7 +78,7 @@ it("edits a verified route, sends it in order, and runs and stops the saved sche
   fireEvent.click(button("Remove step 3"));
   enter("Start time", "07:30");
   enter("Time zone", "America/Los_Angeles");
-  fireEvent.click(screen.getByLabelText("Run daily"));
+  fireEvent.click(screen.getByLabelText("Run every day"));
   await waitFor(() => expect(button("Save patrol schedule")).toHaveProperty("disabled", false));
   fireEvent.click(button("Save patrol schedule"));
   await screen.findByText("Patrol schedule saved.");
@@ -91,10 +91,10 @@ it("edits a verified route, sends it in order, and runs and stops the saved sche
     schedule: { ...route, steps: [...route.steps].reverse() },
   });
 
-  fireEvent.click(button("Run patrol"));
+  fireEvent.click(button("Run now"));
   await screen.findByText("Patrol running · Step 1 of 2");
   fireEvent.click(button("Stop patrol"));
-  await screen.findByText("Patrol stopped.", { selector: 'div[role="status"] p' });
+  await screen.findByText(/^Patrol stopped\./, { selector: 'div[role="status"] p' });
   expect(screen.getByText("Daily schedule enabled")).toBeTruthy();
   expect(f.writes().map(([url, request]) => [url.split("/").at(-1), request?.method])).toEqual([
     ["patrol", "PUT"], ["run", "POST"], ["stop", "POST"],
@@ -102,16 +102,19 @@ it("edits a verified route, sends it in order, and runs and stops the saved sche
 });
 
 it("keeps a dirty draft through polling and requires reloading when its saved revision changes", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
   const f = fixture(route);
   f.render();
   fireEvent.click(await screen.findByRole("button", { name: "Edit patrol schedule" }));
   enter("Dwell 2 (seconds)", "21");
   const reads = () => f.fetcher.mock.calls.filter(([path]) => path.endsWith("/patrol")).length;
-  await waitFor(() => expect(reads()).toBeGreaterThan(1), { timeout: 2600 });
+  await act(async () => { await vi.advanceTimersByTimeAsync(4_000); });
+  expect(reads()).toBeGreaterThan(1);
   expect(screen.getByLabelText("Dwell 2 (seconds)")).toHaveProperty("value", "21");
   f.server.revision++;
   f.server.schedule = { ...route, steps: [...route.steps].reverse() };
-  fireEvent.click(await screen.findByRole("button", { name: "Load saved route" }, { timeout: 2600 }));
+  await act(async () => { await vi.advanceTimersByTimeAsync(4_000); });
+  fireEvent.click(await screen.findByRole("button", { name: "Load saved route" }));
   expect(screen.getByLabelText("Viewpoint 1")).toHaveProperty("value", porch.id);
   expect(screen.getByLabelText("Dwell 2 (seconds)")).toHaveProperty("value", "12");
   expect(f.writes()).toHaveLength(0);
@@ -124,9 +127,9 @@ it("allows disabling a suspended route whose viewpoint is missing and reconciles
   f.server.reason = "viewpoint_missing";
   f.render();
   fireEvent.click(await screen.findByRole("button", { name: "Edit patrol schedule" }));
-  expect(button("Run patrol")).toHaveProperty("disabled", true);
+  expect(button("Run now")).toHaveProperty("disabled", true);
   expect(button("Save patrol schedule")).toHaveProperty("disabled", true);
-  fireEvent.click(screen.getByLabelText("Run daily"));
+  fireEvent.click(screen.getByLabelText("Run every day"));
   expect(button("Save patrol schedule")).toHaveProperty("disabled", false);
   fireEvent.click(button("Save patrol schedule"));
   await screen.findByText("Patrol schedule saved.");
@@ -146,7 +149,7 @@ it("lets a movement operator run a saved route without editing it", async () => 
   const f = fixture(route);
   f.server.can_manage = false;
   f.render();
-  fireEvent.click(await screen.findByRole("button", { name: "Run patrol" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Run now" }));
   await screen.findByText("Patrol running · Step 1 of 2");
   expect(screen.queryByRole("button", { name: "Edit patrol schedule" })).toBeNull();
   expect(button("Stop patrol")).toBeTruthy();

@@ -1,0 +1,14 @@
+.add-camera { max-width: 1088px; margin-inline: auto; }
+.add-choices { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
+.radio-card {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+.radio-card span { display: block; }
+.radio-card:has(:checked) { border-color: var(--accent); }
+.add-camera :is(.input, select) { font-size: var(--fs-touch); }
+.add-camera .management-preview video { aspect-ratio: 16 / 9; max-height: none; }
+.radio-card { background: var(--surface); }

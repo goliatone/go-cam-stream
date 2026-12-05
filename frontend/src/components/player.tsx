@@ -182,7 +182,6 @@ export function Player({
   const lastFocus = useRef<Element | null>(null);
   const overToolbar = useRef(false);
   const [movement, setMovement] = useState<typeof import("./camera-movement")>();
-  const [pickerOpen, setPickerOpen] = useState(false);
   const Picker = viewpoints?.Picker;
   const onMove = actions.onMove;
   const cameraControls = Boolean(onMove || videoRef);
@@ -380,7 +379,7 @@ export function Player({
   // Controls hide while video plays; pointer movement, a tap or focus brings
   // them back. They stay while anything else needs the viewer's attention.
   const watching =
-    playing && stream.capabilities.video && !hint && !pending && !message && !pickerOpen;
+    playing && stream.capabilities.video && !hint && !pending && !message;
   const wake = useCallback(() => {
     setIdle(false);
     clearTimeout(idleTimer.current);
@@ -512,8 +511,8 @@ export function Player({
           ) : (
             <div class="stage-status">{pill}</div>
           )}
-          {onMove && playing && movement?.renderDirections(createElement, !!pending, run, onMove,
-            viewpoints && Picker && <Picker {...viewpoints} busy={!!pending} run={run} say={say} onOpen={setPickerOpen} />)}
+          {onMove && playing && movement?.renderDirections(createElement, !!pending, run,
+            direction => movement.moveWhenIdle(viewpoints?.camera, () => onMove(direction)))}
           {onCameras && (
             <button type="button" class="overlay-cameras" onClick={onCameras}>
               <CameraIcon />
@@ -687,6 +686,7 @@ export function Player({
           </Control>
         </div>
       </div>
+      {onMove && playing && viewpoints && Picker && <Picker {...viewpoints} busy={!!pending} run={run} say={say} />}
       {children}
     </section>
   );

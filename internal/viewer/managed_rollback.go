@@ -31,10 +31,12 @@ func PrepareManagedRollback(ctx context.Context, store ManagedStateRepository, t
 	if len(catalog.RemovedStartup) != 0 {
 		return 0, cs.NewError(cs.CodeUnsupported, nil)
 	}
-	for _, camera := range catalog.Cameras {
-		if camera.requiresV2() {
+	for i := range catalog.Cameras {
+		if catalog.Cameras[i].requiresV2() {
 			return 0, cs.NewError(cs.CodeUnsupported, nil)
 		}
+		// Older app versions can read the same playback configuration without the UI label.
+		catalog.Cameras[i].Source = ""
 	}
 	changed := catalog.Schema != 0
 	catalog.Schema = 0

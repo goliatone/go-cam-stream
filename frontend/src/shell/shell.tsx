@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { LazyManagement, LazyShortcuts } from "../components/lazy-management";
+import { LazyShortcuts } from "../components/lazy-management";
 import type { CameraSummary } from "../services/contracts";
 import { linkFor, parseLink, resolveSelection, withView } from "../services/links";
 import { pageTitle, showPageState } from "../services/page-meta";
@@ -11,13 +11,13 @@ import { screens } from "./routes";
 
 /**
  * The page: the rail or bottom tabs, the screen the address names, and what
- * every screen shares, the management dialogs and on Live and the wall the
+ * every screen shares, including on Live and the wall the
  * camera shortcuts. A new screen starts at the top with its heading focused.
  */
 export function Shell() {
   const at = useStore(place);
   const { catalog, loading, error } = useStore(stores.catalog);
-  const { onAddCamera, management, watchSelection } = useStore(stores.management);
+  const { onAddCamera, watchSelection, canAdd } = useStore(stores.management);
   const [help, setHelp] = useState(false);
   const outlet = useRef<HTMLDivElement>(null);
   const entry = screens[at.name];
@@ -27,6 +27,10 @@ export function Shell() {
   const last = resolveSelection(cameras, parseLink(liveQuery));
 
   useEffect(listen, []);
+  useEffect(() => {
+    if (location.pathname === "/" && !loading && canAdd !== undefined)
+      navigate(canAdd && !error && !cameras.length ? "/add" : "/live", true);
+  }, [loading, canAdd, error, cameras.length]);
   // A camera asked for elsewhere, such as one just added, opens on Live.
   useEffect(() => {
     if (watchSelection)
@@ -99,7 +103,6 @@ export function Shell() {
       <div class="screen" ref={outlet}>
         <entry.view />
       </div>
-      {management && <LazyManagement {...management} />}
       {help && (
         <LazyShortcuts
           onClose={() => {

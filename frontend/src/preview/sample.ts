@@ -1,7 +1,14 @@
+import samples from "../../../data/api/management_examples.json";
+import type { CameraSummaryList, PatrolStatus } from "../services/contracts";
+import type { ManagementMode, ManagementView } from "../services/management-view";
 import type { PlayerPresentation } from "../components/player";
 import type { PreviewSource } from "../components/tile-preview";
 import type { CameraList, CameraSummary, ErrorBody, State } from "../services/contracts";
 import type { FixtureProps } from "../stores/fixtures";
+import { ManagementClient } from "../services/management-api";
+import ViewpointPicker from "../components/viewpoint-picker";
+import { createElement } from "preact";
+import PatrolStrip from "../screens/live/patrol-strip";
 
 // The proposal's sample installation, as its boards show it at 18:41: six
 // cameras with their states, viewer counts, capability and last frames, seen
@@ -11,6 +18,51 @@ import type { FixtureProps } from "../stores/fixtures";
 export const sampleTime = new Date(2026, 10, 14, 18, 41).getTime();
 
 const MINUTE = 60_000;
+const revision = { runtime_epoch: "sample", generation: 1 };
+const sampleViewpoints = [
+  { id: "gate", name: "Gate", managed: true },
+  { id: "driveway", name: "Driveway", managed: true },
+  { id: "garden", name: "Garden", managed: false },
+];
+
+function sampleControls(verified: boolean, patrol?: PatrolStatus) {
+  return new ManagementClient(async (input) => {
+    const path = String(input);
+    if (path.endsWith("/viewpoints")) return Response.json({
+      viewpoints: sampleViewpoints, catalog_revision: revision, capacity: 8, revision: 1, can_manage: true,
+    });
+    if (path.endsWith("/patrol") && patrol) return Response.json(patrol);
+    if (path.endsWith("/settings/movement")) return Response.json({
+      state: verified ? "verified" : "unconfigured", enabled: verified, read_only: false, can_reuse_sign_in: true,
+      invert_pan: false, catalog_revision: revision,
+      ...(verified && { port: 2020, sign_in: "camera", checked_at: new Date(sampleTime - MINUTE).toISOString() }),
+    });
+    return Response.json({ error: { code: "unsupported_capability" } }, { status: 409 });
+  });
+}
+
+export function samplePatrolStatus(state: "scheduled" | "running" | "paused"): PatrolStatus {
+  return {
+    active: state === "running", catalog_revision: revision, revision: 1, can_manage: true,
+    schedule: { enabled: true, start_at: "22:00", time_zone: "Europe/Madrid", steps: [
+      { viewpoint_id: "gate", dwell_seconds: 20 },
+      { viewpoint_id: "driveway", dwell_seconds: 30 },
+      { viewpoint_id: state === "paused" ? "removed" : "garden", dwell_seconds: 25 },
+      { viewpoint_id: "gate", dwell_seconds: 20 },
+    ] },
+    ...(state === "paused" ? { reason: "viewpoint_missing" as const } : { next_run: new Date(sampleTime + 199 * MINUTE).toISOString() }),
+    ...(state === "running" && { step: 2, step_ends_at: new Date(sampleTime + 18_000).toISOString() }),
+  };
+}
+
+export function samplePatrol(context: SampleContext, state: "scheduled" | "running" | "paused"): FixtureProps {
+  const props = samplePanTilt(context, true);
+  const page = props.cameraPage!;
+  const sections = page.sections!;
+  return { ...props, cameraPage: { ...page, sections: { ...sections, settings: {
+    ...sections.settings, controls: { client: sampleControls(true, samplePatrolStatus(state)), onSaved: async () => {} },
+  } } } };
+}
 const stream = (audio: boolean) => [{ id: "main", name: "Main", capabilities: { video: true, audio } }];
 // The manager added every camera but Back garden, which comes from the
 // server's configuration file. Front door pans and tilts.
@@ -98,6 +150,7 @@ export function sampleLive(context: SampleContext, state: "playing" | "reconnect
   const { at, report } = context;
   const error: ErrorBody | undefined =
     state === "failed" ? { code: "camera_unreachable", message: "", retryable: true } : undefined;
+  const client = sampleControls(true, samplePatrolStatus("running"));
   const callback = (what: string) => () => report(`${what} callback; preview only`);
   const presentation: PlayerPresentation = {
     state,
@@ -122,6 +175,10 @@ export function sampleLive(context: SampleContext, state: "playing" | "reconnect
   };
   return {
     ...installation(context, state),
+    viewpointPicker: { client, Picker: ViewpointPicker },
+    ...(state === "playing" && { playerTools: (camera: CameraSummary) => createElement(PatrolStrip, {
+      camera: camera.id, client, revision, canManage: true,
+    }) }),
     viewer: {
       selection: { camera_id: "front-door", stream_id: "main" },
       // Two people watch Front door, this page among them while it plays.
@@ -133,5 +190,152 @@ export function sampleLive(context: SampleContext, state: "playing" | "reconnect
   };
 }
 
+export function samplePanTilt(context: SampleContext, verified: boolean): FixtureProps {
+  const props = sampleCameraPage(context, "playing");
+  const page = props.cameraPage!;
+  const sections = page.sections!;
+  const camera = { ...props.catalog.cameras[0]!, can_move: verified };
+  return {
+    ...props,
+    onSelect: () => {},
+    viewer: sampleLive(context, "playing").viewer,
+    catalog: { ...props.catalog, cameras: [camera, ...props.catalog.cameras.slice(1)] },
+    cameraPage: { ...page, sections: { ...sections, settings: {
+      ...sections.settings, camera, controls: { client: sampleControls(verified), onSaved: async () => {} }, catalogRevision: revision,
+    } } },
+  };
+}
+
 /** The wall, which plays nothing and shows each camera's last frame. */
 export const sampleWall = (context: SampleContext): FixtureProps => installation(context, "playing");
+
+/** The source choice on an empty installation or before adding another camera. */
+export function sampleAdd(context: SampleContext, firstRun = false, mode?: ManagementMode, view?: ManagementView): FixtureProps {
+  const sample = installation(context, "playing");
+  const action = () => context.report("Add camera action; preview only");
+  return {
+    ...sample,
+    ...(firstRun && { catalog: { cameras: [] } }),
+    canAdd: true,
+    addCamera: {
+      mode,
+      view: view ?? { phase: "editing", storageReady: true },
+      actions: {
+        submit: action, importFiles: action, test: action, cancelTest: action,
+        save: action, recover: action, cancel: action, close: action, watch: action,
+      },
+    },
+  };
+}
+
+export function sampleCheck(context: SampleContext, stage: "source_media" | "passed" | "failed"): FixtureProps {
+  const expires = new Date(sampleTime + 60_000).toISOString();
+  const test = {
+    id: "check",
+    attempt_key: "check",
+    draft_revision: 1,
+    stage,
+    expires_at: expires,
+    source_media_observed: stage === "passed",
+    browser_frames_reported: stage === "passed",
+    cleanup: stage === "source_media" ? "pending" as const : "confirmed" as const,
+    ...(stage === "failed" ? { error: { code: "authentication_failed" as const, message: "", retryable: true } } : {}),
+  };
+  return sampleAdd(context, false, "tapo-c260", {
+    phase: stage === "source_media" ? "testing" : "review",
+    storageReady: true,
+    test,
+    draft: {
+      id: "draft", candidate_id: "front-door", revision: 1, runtime_epoch: "sample", expires_at: expires,
+      name: "Front door", endpoint: "rtsp://camera.example/stream2", authentication: "credentials",
+      credentials_present: true, warnings: ["creator_only_access"], test,
+      state: stage === "passed" ? "tested" : stage === "failed" ? "ready" : "testing",
+    },
+  });
+}
+
+export function sampleDone(context: SampleContext): FixtureProps {
+  return sampleAdd(context, false, "tapo-c260", {
+    phase: "saved",
+    storageReady: true,
+    saved: { camera_id: "front-door", catalog_revision: { runtime_epoch: "sample", generation: 1 } },
+  });
+}
+
+export function sampleCameras(context: SampleContext): FixtureProps {
+  const sample = installation(context, "playing");
+  const summary = samples.camera_summaries.value as CameraSummaryList;
+  return {
+    ...sample,
+    cameraSummaries: {
+      ...summary,
+      cameras: summary.cameras.map(row => row.camera_id === "mac" ? {
+        ...row, camera_id: "macbook-camera", attention: ["source_unavailable"],
+      } : row),
+    },
+  };
+}
+
+export function sampleCameraPage(context: SampleContext, state: "playing" | "failed"): FixtureProps {
+  const base = sampleCameras(context);
+  const camera = { ...base.catalog.cameras[0]!, availability: state };
+  const action = () => context.report("Camera settings action; preview only");
+  const { actions } = sampleAdd(context).addCamera!;
+  return {
+    ...base,
+    catalog: { cameras: [camera, ...base.catalog.cameras.slice(1)] },
+    onAddCamera: action,
+    openCamera: () => () => () => {},
+    cameraPage: {
+      id: camera.id,
+      sections: {
+        view: {
+          phase: "editing", storageReady: true,
+          settings: {
+            camera_id: camera.id, name: camera.name, endpoint: "rtsp://camera.example/stream2", username: "porch-reader",
+            authentication: "credentials", catalog_revision: { runtime_epoch: "sample", generation: 1 },
+          },
+        },
+        actions,
+        settings: { camera, viewers: state === "playing" ? 2 : 0, reconnect: action, stopPlayback: action },
+      },
+    },
+  };
+}
+
+export function sampleConnection(context: SampleContext, state: "editing" | "checking" | "failed" | "configuration"): FixtureProps {
+  const props = sampleCameraPage(context, "playing");
+  const page = props.cameraPage!;
+  const sections = page.sections!;
+  if (state === "configuration") {
+    const camera = props.catalog.cameras.find(item => item.id === "back-garden")!;
+    return {
+      ...props,
+      cameraPage: {
+        id: camera.id,
+        sections: {
+          ...sections,
+          view: { ...sections.view, settings: { ...sections.view.settings!, camera_id: camera.id, name: camera.name, endpoint: "", configured_in_yaml: true } },
+          settings: { camera },
+        },
+      },
+    };
+  }
+  if (state !== "editing") {
+    const check = sampleCheck(context, state === "checking" ? "source_media" : "failed").addCamera!.view;
+    return {
+      ...props,
+      cameraPage: {
+        ...page,
+        sections: {
+          ...sections,
+          view: {
+            ...sections.view, ...check,
+            draft: { ...check.draft!, credential_update: true },
+          },
+        },
+      },
+    };
+  }
+  return props;
+}

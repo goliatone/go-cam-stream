@@ -22,6 +22,7 @@ type ManagedRecord struct {
 	ID                 cs.CameraID               `json:"id"`
 	PhysicalID         cs.PhysicalCameraID       `json:"physical_id"`
 	Name               string                    `json:"name"`
+	Source             api.CameraSourceKind      `json:"source,omitempty"`
 	Creator            string                    `json:"creator"`
 	Binding            AddressBinding            `json:"binding"`
 	Path               string                    `json:"path"`
@@ -62,6 +63,7 @@ type ManagedMovement struct {
 	NeedsCheck   bool           `json:"needs_check,omitempty"`
 	Firmware     string         `json:"firmware,omitempty"`
 	Target       string         `json:"target,omitempty"`
+	CheckedAt    *time.Time     `json:"checked_at,omitempty"`
 }
 
 func (ManagedRecord) String() string   { return "[managed camera]" }
@@ -155,6 +157,9 @@ func (m ManagedCatalog) Validate() error {
 		credentials[c.ID] = true
 	}
 	for i, c := range m.Cameras {
+		if c.Source != "" && c.Source != api.CameraSourceTapoC260 && c.Source != api.CameraSourceCamstreamMac {
+			return storageFailure()
+		}
 		key := c.Creator + "\x00" + c.CreationKey
 		if !config.ValidID(string(c.ID)) || !config.ValidID(string(c.PhysicalID)) || !config.ValidLogin(c.Creator) || ids[c.ID] || physical[c.PhysicalID] || anchors[key] || c.Name == "" || len(c.Name) > rtsp.MaxLabelBytes || c.CreatedAt.IsZero() || (api.Mutation{OperationKey: c.CreationKey, RuntimeEpoch: "stored"}).Validate() != nil {
 			return storageFailure()
@@ -162,7 +167,7 @@ func (m ManagedCatalog) Validate() error {
 		ids[c.ID] = true
 		physical[c.PhysicalID] = true
 		anchors[key] = true
-		if m.Schema == 0 && c.requiresV2() {
+		if m.Schema == 0 && (c.requiresV2() || c.Source != "") {
 			return storageFailure()
 		}
 		if c.ConnectionRevision != "" && !config.ValidID(c.ConnectionRevision) {

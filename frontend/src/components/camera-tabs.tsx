@@ -1,15 +1,16 @@
 import type { ComponentChildren } from "preact";
 import type { CameraSummary } from "../services/contracts";
 import type { RouteName } from "../shell/router";
-import type { ManagementView } from "./camera-management";
+import type { ManagementView } from "../services/management-view";
 import { mediaLabel } from "./status";
 
 /** A camera page's tabs, named by the routes that show them. */
-export type CameraTab = Extract<RouteName, "camera" | "camera_connection" | "camera_pan_tilt">;
+export type CameraTab = Extract<RouteName, "camera" | "camera_connection" | "camera_pan_tilt" | "camera_patrol">;
 export const tabLabels: Record<CameraTab, string> = {
   camera: "Overview",
   camera_connection: "Connection",
   camera_pan_tilt: "Pan & tilt",
+  camera_patrol: "Patrol",
 };
 
 /**
@@ -19,10 +20,14 @@ export const tabLabels: Record<CameraTab, string> = {
  * that moves or can set up movement, or one the manager added once its
  * settings are read.
  */
-export function cameraTabs(camera: CameraSummary, view?: ManagementView): CameraTab[] {
+export function cameraTabs(camera: CameraSummary, view?: ManagementView, configured = false, patrol = false): CameraTab[] {
   const editable = Boolean(view && camera.can_update_credentials);
   const moves = view && (camera.can_configure_movement || camera.can_move || (editable && view.settings));
-  return ["camera", ...(editable ? ["camera_connection" as const] : []), ...(moves ? ["camera_pan_tilt" as const] : [])];
+  const tabs: CameraTab[] = ["camera"];
+  if (editable || configured) tabs.push("camera_connection");
+  if (moves) tabs.push("camera_pan_tilt");
+  if (patrol) tabs.push("camera_patrol");
+  return tabs;
 }
 
 /** The camera's status, where it connects to and what fixes it. */

@@ -108,14 +108,31 @@ export interface ShareErrorResponse {
 // Camera management wire contracts; see data/api/management.go.
 export interface CatalogRevision { runtime_epoch: string; generation: number }
 export type CameraFeatureState = "unconfigured" | "needs_check" | "verified" | "unsupported" | "temporarily_unavailable";
+export type CameraSourceKind = "rtsp" | "tapo_c260" | "camstream_mac" | "configuration";
+export type CameraAddedBy = "requester" | "other" | "configuration";
+export type CameraAttention = "source_unavailable" | "authentication_failed" | "recovery_required" | "movement_needs_check" | "patrol_paused";
+export interface ManagedCameraSummary {
+  camera_id: CameraID;
+  source: CameraSourceKind;
+  added_by: CameraAddedBy;
+  viewers: number;
+  movement: CameraFeatureState | null;
+  viewpoints: { saved: number; limit: number | null } | null;
+  patrol: PatrolSummary | null;
+  attention: CameraAttention[];
+}
+export interface CameraSummaryList {
+  catalog_revision: CatalogRevision;
+  cameras: ManagedCameraSummary[];
+}
 export interface Capabilities { can_manage_cameras: boolean; recovery_scope: string; runtime_epoch: string }
 export interface Mutation { operation_key: string; runtime_epoch: string }
 export type AuthenticationMode = "anonymous" | "credentials";
 export interface Credentials { username: string; password: string }
 export interface DraftInput { name: string; endpoint: string; authentication: AuthenticationMode; credentials?: Credentials }
-export interface CreateDraftRequest extends Mutation, DraftInput {  }
+export interface CreateDraftRequest extends Mutation, DraftInput { source?: "tapo_c260" }
 export interface ImportDraftRequest extends Mutation { yaml: string; env?: string }
-// An empty username keeps the saved one; an empty password does only with a new endpoint.
+// An empty username keeps the saved one; an empty password does with a new endpoint or username.
 export interface CredentialDraftRequest extends Mutation { camera_id: string; credentials: Credentials; endpoint?: string }
 export type PatchDraftRequest = Mutation & { expected_revision: number } & (DraftInput | { credentials: Credentials });
 export type DraftState = "incomplete" | "ready" | "testing" | "cleaning" | "tested" | "saving" | "saved" | "canceled" | "expired" | "cleanup_failed";
@@ -129,7 +146,7 @@ export interface CompleteTestRequest extends Mutation { expected_revision: numbe
 export interface TestResult { id: string; attempt_key: string; draft_revision: number; stage: TestStage; expires_at: string; answer?: SDPAnswer; source_media_observed: boolean; browser_frames_reported: boolean; cleanup: CleanupState; passed_at?: string; error?: ManagementErrorBody }
 export interface SaveCameraRequest extends Mutation { draft_id: string; expected_revision: number; catalog_revision: CatalogRevision }
 export interface SaveCameraResponse { credentials_updated?: boolean; camera_id: string; catalog_revision: CatalogRevision }
-export interface CameraSettings { configured_in_yaml?: boolean; active_viewers?: number; camera_id: string; name: string; endpoint: string; dial_address?: string; authentication?: AuthenticationMode; catalog_revision: CatalogRevision }
+export interface CameraSettings { username?: string; configured_in_yaml?: boolean; active_viewers?: number; camera_id: string; name: string; endpoint: string; dial_address?: string; authentication?: AuthenticationMode; catalog_revision: CatalogRevision }
 export interface RenameCameraRequest extends Mutation { name: string; catalog_revision: CatalogRevision }
 export interface RemoveCameraRequest extends Mutation { catalog_revision: CatalogRevision; stop_viewers?: boolean }
 export interface CameraChange { camera_id: string; catalog_revision: CatalogRevision; removed?: boolean; stopped_sessions?: number }
@@ -152,12 +169,18 @@ export interface ViewpointList {
 }
 export interface ViewpointAction extends Mutation { catalog_revision: CatalogRevision }
 export interface ViewpointMutation extends ViewpointAction { expected_revision: number }
-export interface SaveViewpointRequest extends ViewpointMutation { name: string }
+export interface SaveViewpointRequest extends ViewpointMutation { name: string; viewpoint_id?: string }
 export interface ViewpointChange { viewpoint: Viewpoint; removed?: boolean; revision: number }
 
 export interface PatrolStep { viewpoint_id: string; dwell_seconds: number }
 export interface PatrolSchedule { enabled: boolean; time_zone: string; start_at: string; steps: PatrolStep[] }
 export type PatrolReason = "manual_override" | "stopped" | "privacy" | "access_revoked" | "binding_changed" | "viewpoint_missing" | "cleanup_incomplete" | "movement_failed" | "step_missed";
+export interface PatrolSummary {
+  enabled: boolean;
+  active: boolean;
+  next_run?: string;
+  reason?: PatrolReason;
+}
 export interface PatrolStatus {
   catalog_revision: CatalogRevision;
   revision: number;
@@ -166,6 +189,7 @@ export interface PatrolStatus {
   next_run?: string;
   active: boolean;
   step?: number;
+  step_ends_at?: string;
   reason?: PatrolReason;
 }
 export interface PatrolAction extends Mutation { catalog_revision: CatalogRevision; expected_revision: number }
@@ -179,6 +203,8 @@ export interface MovementSettings {
   enabled: boolean;
   read_only: boolean;
   can_reuse_sign_in: boolean;
+  sign_in?: "camera" | "separate";
+  checked_at?: string;
   catalog_revision: CatalogRevision;
 }
 export interface CreateMovementDraftRequest extends Mutation {

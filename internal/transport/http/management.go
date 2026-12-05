@@ -126,6 +126,10 @@ func (h Routes) registerManagement(r admin.AdminRouter) {
 	h.registerMovementSettings(r)
 	h.registerViewpoints(r)
 	h.registerPatrol(r)
+	r.Get(api.CameraSummariesPath, func(c router.Context) error {
+		v, e := service.CameraSummaries(c.Context())
+		return managementResult(c, v, e)
+	})
 	r.Get(api.CapabilitiesPath, func(c router.Context) error {
 		v, e := service.Capabilities(c.Context())
 		return managementResult(c, v, e)

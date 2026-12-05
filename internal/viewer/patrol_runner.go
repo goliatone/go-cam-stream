@@ -92,7 +92,11 @@ func (s *CameraManagementService) dispatchPatrols(ctx context.Context, tick time
 		}
 		progress := s.patrolProgressFor(item.ID, record, now)
 		if progress.run == nil && !suspendsPatrol(progress.reason) {
-			if _, reason := s.patrolTarget(ctx, item.ID, *record); reason != "" {
+			_, reason := s.patrolTarget(ctx, item.ID, *record)
+			if reason == "" && record.missingManagedViewpoint(item.Viewpoints) {
+				reason = api.PatrolViewpointLost
+			}
+			if reason != "" {
 				progress.reason = reason
 				failed := *record
 				failed.Suspended = reason
@@ -152,6 +156,9 @@ func (s *CameraManagementService) launchPatrol(id cs.CameraID, record managedPat
 	if record.InMotion || record.Suspended != "" || suspendsPatrol(progress.reason) || progress.run != nil || s.pendingSave != nil {
 		return cs.NewError(cs.CodeConflict, nil)
 	}
+	if record.missingManagedViewpoint(s.viewpointsFor(id)) {
+		return cs.NewError(cs.CodeNotFound, nil)
+	}
 	target, reason := s.patrolTarget(s.patrol.ctx, id, record)
 	if reason != "" {
 		return cs.NewError(cs.CodeConflict, nil)
@@ -202,6 +209,7 @@ func (s *CameraManagementService) executePatrol(ctx context.Context, id cs.Camer
 					return patrolInterrupt(api.PatrolMissedStep)
 				}
 				run.step = index + 1
+				run.stepEndsAt = time.Time{}
 				next := record
 				next.InMotion = true
 				err := s.storePatrol(stepCtx, id, next)
@@ -225,8 +233,14 @@ func (s *CameraManagementService) executePatrol(ctx context.Context, id cs.Camer
 		if err != nil {
 			return s.patrolFailure(ctx, id, record, err)
 		}
-		due = time.Now().Add(dwell)
-		if err = s.withControlState(ctx, true, func() error { return s.storePatrol(ctx, id, record) }); err != nil {
+		if err = s.withControlState(ctx, true, func() error {
+			if err := s.storePatrol(ctx, id, record); err != nil {
+				return err
+			}
+			due = time.Now().Add(dwell)
+			run.stepEndsAt = due
+			return nil
+		}); err != nil {
 			return s.patrolFailure(ctx, id, record, err)
 		}
 	}

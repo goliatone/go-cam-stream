@@ -42,7 +42,8 @@ type ViewpointMutation struct {
 
 type SaveViewpointRequest struct {
 	ViewpointMutation
-	Name string `json:"name"`
+	Name        string `json:"name"`
+	ViewpointID string `json:"viewpoint_id,omitempty"`
 }
 
 type ViewpointChange struct {

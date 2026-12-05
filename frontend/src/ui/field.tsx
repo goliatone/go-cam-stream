@@ -15,6 +15,7 @@ export function Field({
   hint,
   error,
   mono = false,
+  look,
   children,
 }: {
   label: ComponentChildren;
@@ -22,6 +23,7 @@ export function Field({
   hint?: ComponentChildren | ComponentChildren[];
   error?: ComponentChildren;
   mono?: boolean;
+  look?: "quiet" | "soft";
   children: Control;
 }) {
   const id = useId();
@@ -33,13 +35,13 @@ export function Field({
   const described = [...hints.map(([key]) => key), ...(error ? [`${id}e`] : []), own["aria-describedby"]]
     .filter(Boolean)
     .join(" ");
-  const look = children.type === "input" ? (mono ? "input mono" : "input") : undefined;
+  const inputClass = children.type === "input" ? (mono ? "input mono" : "input") : undefined;
   return (
-    <div class="field">
+    <div class="field" style={look ? { "--field": look === "soft" ? "var(--raised)" : "transparent" } : undefined}>
       <label for={input}>{label}</label>
       {cloneElement(children, {
         id: input,
-        class: [look, own.class].filter(Boolean).join(" ") || undefined,
+        class: [inputClass, own.class].filter(Boolean).join(" ") || undefined,
         "aria-invalid": error ? true : own["aria-invalid"],
         "aria-describedby": described || undefined,
       })}

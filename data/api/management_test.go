@@ -33,7 +33,7 @@ func TestManagementFixtures(t *testing.T) {
 		typ := reflect.TypeOf(v)
 		types[typ.Name()] = typ
 	}
-	for _, v := range []any{api.PatrolStatus{}, api.PatrolAction{}, api.SavePatrolRequest{}, api.StartClipRequest{}, api.ClipCapture{}, api.ClipList{}} {
+	for _, v := range []any{api.CameraSummaryList{}, api.PatrolStatus{}, api.PatrolAction{}, api.SavePatrolRequest{}, api.StartClipRequest{}, api.ClipCapture{}, api.ClipList{}} {
 		typ := reflect.TypeOf(v)
 		types[typ.Name()] = typ
 	}
@@ -62,6 +62,11 @@ func TestManagementFixtures(t *testing.T) {
 			}
 			if !reflect.DeepEqual(before, after) {
 				t.Fatalf("fixture lost wire fields: %s", out)
+			}
+			if list, ok := v.(*api.CameraSummaryList); ok {
+				if err := list.Validate(); err != nil {
+					t.Fatal(err)
+				}
 			}
 			if e, ok := v.(*api.ManagementErrorResponse); ok && e.Error.Code != "access_denied" {
 				canonical := api.ManagementPublicError(api.ManagementFailure(api.ManagementErrorCode(e.Error.Code)))

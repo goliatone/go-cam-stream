@@ -1,25 +1,29 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { CameraSummary, CatalogRevision } from "../services/contracts";
+import type { CameraSummary, CatalogRevision, ManagedCameraSummary } from "../services/contracts";
 import type { ManagementClient } from "../services/management-api";
 import { draftWarnings, managementMessage } from "../services/management-copy";
 // Add Camera's chunk carries the connection check for both.
-import { ConnectionCheck, type ManagementDialogProps } from "./camera-management";
-import { CameraAbout, CameraStatus, type CameraTab } from "./camera-tabs";
-import { lazyDialog } from "./lazy-management";
+import { ConnectionCheck } from "./connection-check";
+import type { ManagementFormProps } from "../services/management-view";
+import type { CameraTab } from "./camera-tabs";
+import { Overview } from "../screens/camera/overview";
+import { lazyDialog, useOptional } from "./lazy-management";
 import type { MovementSettingsProps } from "./movement-settings";
-import type { PatrolSettingsProps } from "./patrol-settings";
 import type { SpeakerSettingsProps } from "./speaker-settings";
 import type { ViewpointSettingsProps } from "./viewpoint-settings";
 import { describeView } from "./status";
 import { Button } from "../ui/button";
 import { Callout } from "../ui/callout";
 import { Field } from "../ui/field";
+import { Checkbox } from "../ui/choice";
 
 /** What the page knows about the camera its sections change. */
 export interface CameraSettingsContext {
   camera?: CameraSummary | undefined;
   /** People watching any of its streams, once the server says. */
   viewers?: number | undefined;
+  summary?: ManagedCameraSummary | undefined;
+  stopPlayback?: (() => void) | undefined;
   /** Opens Reconnect for the camera's source; set only when the source needs it. */
   reconnect?: (() => void) | undefined;
   controls?: { client: ManagementClient; onSaved(revision?: CatalogRevision): Promise<void> } | undefined;
@@ -30,7 +34,7 @@ export interface CameraSettingsContext {
  * A camera page's sections, with the tab on show and the status its page
  * shows, so the two never disagree.
  */
-export type CameraSectionsProps = ManagementDialogProps & { tab: CameraTab; statusLabel?: string };
+export type CameraSectionsProps = ManagementFormProps & { tab: CameraTab; statusLabel?: string };
 
 type Section = "name" | "connection" | "remove";
 /** How often the page asks how many people watch its camera. */
@@ -40,7 +44,8 @@ const people = (n: number) => n === 1 ? "1 person" : `${n} people`;
 const watchers = (n: number) => `${people(n)} ${n === 1 ? "is" : "are"} watching`;
 const LOCAL = /^rtsps?:\/\/(localhost|127\.0\.0\.1|\[::1\])([:/]|$)/i;
 const MovementSettings = lazyDialog<MovementSettingsProps>(() => import("./movement-settings"), props => props.onClose());
-const PatrolSettings = lazyDialog<PatrolSettingsProps & { onClose(): void }>(() => import("./patrol-settings"), props => props.onClose());
+const loadMovementPreview = () => import("../screens/camera/pan-tilt");
+const loadPatrol = () => import("../screens/camera/patrol");
 const ViewpointSettings = lazyDialog<ViewpointSettingsProps & { onClose(): void }>(() => import("./viewpoint-settings"), props => props.onClose());
 const SpeakerSettings = lazyDialog<SpeakerSettingsProps & { onClose(): void }>(() => import("./speaker-settings"), props => props.onClose());
 
@@ -94,13 +99,18 @@ export function CameraSectionsView({ tab, statusLabel, view, actions, settings =
   // The section whose action ran last shows its progress and refusals.
   const [last, setLast] = useState<Section>("connection");
   // The confirmation on show: stopping everyone's playback, or the removal.
-  const [ask, setAsk] = useState<"stop" | "remove" | undefined>(view.credentialTarget?.remove ? "remove" : undefined);
+  const [ask, setAsk] = useState<"remove" | undefined>(view.credentialTarget?.remove ? "remove" : undefined);
   const [address, setAddress] = useState<string>();
-  const [movementOpen, showMovement] = useState(Boolean(view.credentialTarget?.movement));
+  const [confirmedViewers, setConfirmedViewers] = useState<number>();
+  const [formRevision, setFormRevision] = useState(0);
+  const [validation, setValidation] = useState("");
+  const [movementSeen, seeMovement] = useState(tab === "camera_pan_tilt");
+  const { Content: MovementPreview } = useOptional(loadMovementPreview, tab === "camera_pan_tilt" && Boolean(controls));
+  const { Content: Patrol, failed: patrolLoadFailed } = useOptional(loadPatrol, tab === "camera_patrol" && Boolean(controls));
+  useEffect(() => { if (tab === "camera_pan_tilt") seeMovement(true); }, [tab]);
   // A section that failed to load mounts again to try once more.
   const [tries, retry] = useState(0);
   const again = () => retry(n => n + 1);
-  const movementButton = useRef<HTMLButtonElement>(null);
   const name = camera?.name ?? draft?.name ?? view.credentialTarget?.name ?? saved?.name;
   const error = !view.storageReady ? "recovery_storage_unavailable" : view.error;
   // A change whose outcome is unknown replaces the forms until it is known.
@@ -112,10 +122,12 @@ export function CameraSectionsView({ tab, statusLabel, view, actions, settings =
   const editable = camera ? Boolean(camera.can_update_credentials) : Boolean(draft?.credential_update || view.saved);
   const editing = editable && !stuck && !view.saved;
   const removable = Boolean(camera?.can_remove || editable);
-  const startup = saved?.configured_in_yaml === true || Boolean(camera?.can_remove && !editable);
+  const startup = saved?.configured_in_yaml === true || Boolean(camera?.can_remove && !editable) || settings.summary?.source === "configuration";
   const removing = removable && !stuck && !view.saved;
   const count = viewers ?? saved?.active_viewers;
   const fenced = Boolean(draft?.fenced);
+  const stopRequired = Boolean(count && !fenced);
+  const stopConfirmed = stopRequired && confirmedViewers === count;
   // The address on show: a draft's new one, else the saved one. What is sent
   // is the new address, or empty while the saved one stays.
   const shownAddress = draft?.credential_update && draft.endpoint || saved?.endpoint;
@@ -124,7 +136,7 @@ export function CameraSectionsView({ tab, statusLabel, view, actions, settings =
   // A draft for this address that holds a sign-in is checked again as is.
   const kept = Boolean(draft?.credentials_present) && draft?.endpoint === endpoint;
   const anonymous = saved?.authentication === "anonymous";
-  const pass = kept ? "Leave blank to check the password you entered again." : endpoint && !anonymous ? "Leave blank to keep the saved password." : "";
+  const pass = kept ? "Leave blank to check the password you entered again." : !anonymous ? "Leave blank to keep the saved password." : "";
   const status = testing ? "Checking the connection…" : view.phase === "saving" ? "Saving the change…"
     : view.phase === "recovering" ? "Checking your last change…" : !view.busy ? ""
     : last === "name" ? "Saving the name…" : last === "remove" ? "Removing the camera…" : "Starting the check…";
@@ -157,6 +169,11 @@ export function CameraSectionsView({ tab, statusLabel, view, actions, settings =
     if (!f || blocked || !video.current || !f.reportValidity()) return;
     const data = new FormData(f);
     const username = String(data.get("username") ?? ""), password = String(data.get("password") ?? "");
+    if (!username && !password && !endpoint && !kept) {
+      setValidation("Enter a new address or sign-in before checking.");
+      return;
+    }
+    setValidation("");
     setLast("connection");
     setAsk(undefined);
     actions.checkAndSave?.(video.current, username || password ? { username, password } : undefined, endpoint, stop);
@@ -176,12 +193,11 @@ export function CameraSectionsView({ tab, statusLabel, view, actions, settings =
     </>}
     <div class="camera-tab" hidden={tab !== "camera"}>
       {camera && !editable && <Callout>{startup ? "The connection settings come from the server’s YAML configuration." : "Only the server’s configuration, or the manager who added this camera, can change it."}</Callout>}
-      <CameraStatus label={statusLabel ?? describeView({ state: camera?.availability ?? "unknown" }).label} address={saved?.dial_address}>
-        {reconnect && <Button onClick={reconnect}>Reconnect</Button>}
-      </CameraStatus>
-      {camera?.can_configure_speaker && controls &&
-        <SpeakerSettings key={`${camera.id}:${tries}`} camera={camera.id} client={controls.client} onSaved={controls.onSaved} disabled={blocked} onClose={again} />}
-      {camera && <CameraAbout camera={camera} />}
+      <Overview camera={camera} label={statusLabel ?? describeView({ state: camera?.availability ?? "unknown" }).label}
+        settings={saved} summary={settings.summary} viewers={count} onReconnect={reconnect} onStop={settings.stopPlayback}>
+        {camera?.can_configure_speaker && controls &&
+          <SpeakerSettings key={`${camera.id}:${tries}`} camera={camera.id} client={controls.client} onSaved={controls.onSaved} disabled={blocked} onClose={again} />}
+      </Overview>
       {removing && <section class="drawer-section" aria-labelledby="settings-remove">
         <h2 id="settings-remove">Remove camera</h2>
         {ask === "remove" ? <Callout ref={prompt} tone="warning" role="group" aria-labelledby="settings-remove-ask" action={<>
@@ -193,6 +209,9 @@ export function CameraSectionsView({ tab, statusLabel, view, actions, settings =
         {note("remove")}
       </section>}
     </div>
+    {startup && !editable && <div class="camera-tab" hidden={tab !== "camera_connection"}>
+      <section class="drawer-section"><h2>Connection</h2><p>Change this camera’s connection in the server configuration file.</p></section>
+    </div>}
     {editable && <div class="camera-tab" hidden={tab !== "camera_connection"}>
       {editing && <section class="drawer-section" aria-labelledby="settings-name">
         <h2 id="settings-name">Name</h2>
@@ -216,19 +235,14 @@ export function CameraSectionsView({ tab, statusLabel, view, actions, settings =
             <Button onClick={actions.close}>Done</Button>
           </div>
         </> : editing && <>
-          {ask === "stop" && count ? <Callout ref={prompt} tone="warning" role="group" aria-labelledby="settings-stop-ask" action={<>
-            <Button kind="danger" disabled={blocked} onClick={() => run(true)}>Stop playback and save</Button>
-            <Button onClick={() => setAsk(undefined)}>Cancel</Button>
-          </>}>
-            <p id="settings-stop-ask">{`Stop playback for ${people(count)}? Their video stops in every browser and can start again once this change is saved or canceled.`}</p>
-          </Callout> : <Callout tone={count && !fenced ? "warning" : "info"}>
-            <p id="settings-watchers" role="status">{fenced ? "Playback is stopped in every browser until this change is saved or canceled."
-              : count === undefined ? "A new address or sign-in can be saved only while no one is watching this camera, in any browser."
-              : !count ? "No one is watching this camera, so a new address or sign-in can be saved now."
-              : `${watchers(count)} this camera. A new address or sign-in can be saved once no one is, or after you stop everyone’s playback.`}</p>
-            {Boolean(count) && !fenced && <Button kind="danger" data-ask="stop" disabled={blocked} onClick={() => setAsk("stop")}>Stop everyone’s playback…</Button>}
-          </Callout>}
-          <form id="settings-form" ref={form} onSubmit={(event) => { event.preventDefault(); if (!count || fenced) run(); }}>
+          <Callout tone={stopRequired ? "warning" : "info"}>
+            <p id="settings-watchers" role="status">{fenced ? "Playback is stopped until this check finishes or the change is discarded."
+              : count === undefined ? "Checking who is watching this camera."
+              : !count ? "No one is watching this camera."
+              : `${watchers(count)} this camera.`}</p>
+          </Callout>
+          <form key={formRevision} id="settings-form" ref={form}
+            onSubmit={(event) => { event.preventDefault(); if (!stopRequired || stopConfirmed) run(stopConfirmed); }}>
             <fieldset disabled={blocked}>
               <Field label="Address" mono hint={["An address the server can reach, without a username or password.", LOCAL.test(endpoint) && draftWarnings.server_relative_localhost]}>
                 <input name="endpoint" maxLength={2048} autoComplete="off" spellcheck={false} defaultValue={shownAddress} disabled={!saved}
@@ -238,37 +252,50 @@ export function CameraSectionsView({ tab, statusLabel, view, actions, settings =
                 <input name="username" autoComplete="off" maxLength={1024} />
               </Field>
               <Field label="New password" hint={pass}>
-                <input name="password" type="password" autoComplete="new-password" maxLength={4096} required={!kept && !endpoint} />
+                <input name="password" type="password" autoComplete="new-password" maxLength={4096} />
               </Field>
+              {stopRequired && count !== undefined && <Checkbox label={`Stop playback for ${people(count)} before checking and saving`}
+                checked={stopConfirmed} onChange={event => setConfirmedViewers(event.currentTarget.checked ? count : undefined)} />}
             </fieldset>
           </form>
           <div class="drawer-row">
-            <Button kind="primary" type="submit" form="settings-form" disabled={blocked || Boolean(count) && !fenced} aria-describedby="settings-watchers">{testing ? "Checking…" : view.phase === "saving" ? "Saving…" : "Check and save"}</Button>
+            <Button kind="primary" type="submit" form="settings-form" disabled={blocked || stopRequired && !stopConfirmed} aria-describedby="settings-watchers">{testing ? "Checking…" : view.phase === "saving" ? "Saving…" : "Check and save"}</Button>
+            {!blocked && <Button onClick={async () => {
+              if (draft && !await actions.switchConnection?.()) return;
+              setAddress(undefined);
+              setValidation("");
+              setConfirmedViewers(undefined);
+              setFormRevision(revision => revision + 1);
+            }}>Discard</Button>}
             {testing && <Button disabled={view.unresolved} onClick={actions.cancelTest}>Stop check</Button>}
             {/* A browser that blocks autoplay plays the preview on a press. */}
             {testing && view.test?.source_media_observed && <Button onClick={() => { void video.current?.play().catch(() => {}); }}>Play preview</Button>}
           </div>
+          {validation && <Callout role="alert" tone="danger">{validation}</Callout>}
           {note("connection")}
         </>}
         {!view.saved && <ConnectionCheck test={view.test} active={testing} video={video} hidden={!testing && !view.test} />}
       </section>
     </div>}
     <div class="camera-tab" hidden={tab !== "camera_pan_tilt"}>
+      <div class="pan-tilt-columns">
       {camera && controls && (camera.can_configure_movement || saved && editable) &&
         <section class="drawer-section" aria-labelledby="settings-movement">
           <h2 id="settings-movement">Pan and tilt</h2>
-          {movementOpen ? <MovementSettings key={camera.id} camera={camera.id} client={controls.client} disabled={blocked} live={false}
-            onSaved={controls.onSaved} onClose={() => {
-              showMovement(false);
-              requestAnimationFrame(() => movementButton.current?.focus());
-            }} /> : <Button ref={movementButton} disabled={blocked} onClick={() => showMovement(true)}>Open movement setup</Button>}
+          {(tab === "camera_pan_tilt" || movementSeen) && <MovementSettings key={camera.id} camera={camera.id} client={controls.client} disabled={blocked} live={false}
+            inline startOpen={Boolean(view.credentialTarget?.movement)} onSaved={controls.onSaved} onClose={again} />}
         </section>}
+      {tab === "camera_pan_tilt" && camera && controls && MovementPreview &&
+        <MovementPreview camera={camera} client={controls.client} revision={settings.catalogRevision} />}
+      </div>
       {camera?.can_move && editable && controls &&
         <ViewpointSettings key={`${camera.id}:${settings.viewpointScope ?? ""}:${tries}`} camera={camera.id}
           client={controls.client} revision={settings.catalogRevision} scope={settings.viewpointScope} disabled={blocked} onClose={again} />}
-      {camera && controls && (camera.can_move || editable && (camera.can_configure_movement || saved)) &&
-        <PatrolSettings key={`${camera.id}:${tries}`} camera={camera.id} client={controls.client}
-          revision={settings.catalogRevision} canMove={!!camera.can_move} disabled={blocked} onClose={again} />}
     </div>
+    {Patrol && camera && controls && <div class="camera-tab" hidden={tab !== "camera_patrol"}>
+      <Patrol camera={camera.id} client={controls.client} revision={settings.catalogRevision}
+        active={tab === "camera_patrol"} canMove={!!camera.can_move} disabled={blocked} />
+    </div>}
+    {tab === "camera_patrol" && patrolLoadFailed && <Callout tone="danger" role="alert">Couldn’t load Patrol. Reload to try again.</Callout>}
   </div>;
 }

@@ -14,7 +14,7 @@ import type {
 } from "../services/contracts";
 import type { PlayerControls } from "../components/player";
 import type { PreviewSource } from "../components/tile-preview";
-import type { ManagementActions, ManagementView } from "../components/camera-management";
+import type { ManagementActions, ManagementView } from "../services/management-view";
 import type { ManagementClient } from "../services/management-api";
 import { CameraRecovery } from "../components/camera-recovery";
 import type { CameraSettings, DraftReview, TestResult } from "../services/contracts";
@@ -268,7 +268,7 @@ const onPage = (state: Managing) => state === "camera-settings" || state.startsW
  */
 const routeFor = (state: Managing) =>
   !onPage(state)
-    ? "/live"
+    ? managing[state] ? (state === "import-camera" ? "/add/details" : state === "add-camera" ? "/add" : "/add/check") : "/live"
     : state === "settings-read-only"
       ? href("camera", "room2")
       : href(state === "settings-removed" ? "camera" : "camera_connection", "room1");
@@ -365,7 +365,7 @@ function Preview() {
   const [manage, setManaging] = useState<Managing>("viewer");
   const setManage = (next: Managing) => {
     setManaging(next);
-    if (onPage(next)) navigate(routeFor(next));
+    navigate(routeFor(next));
   };
   const [recovering, setRecovering] = useState<StreamRef>();
   const dialog = managing[manage];
@@ -608,10 +608,10 @@ function Preview() {
               })}
           {...(dialog && !onPage(manage)
             ? {
-                management: {
+                addCamera: {
                   view: { storageReady: true, ...dialog },
                   actions: managementActions,
-                  mode: manage === "import-camera" ? "import" : "manual",
+                  mode: manage === "import-camera" ? "import" : manage === "add-camera" ? undefined : "manual",
                 },
               }
             : {})}

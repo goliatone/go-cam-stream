@@ -33,6 +33,12 @@ func (s *CameraManagementService) patrolStatus(ctx context.Context, id cs.Camera
 	if record == nil {
 		return result, nil
 	}
+	return s.patrolStatusForRecord(ctx, id, record, result), nil
+}
+
+// The manager summary and the camera status share a read of the same stored
+// plan and step progress. Both callers hold the management gate.
+func (s *CameraManagementService) patrolStatusForRecord(ctx context.Context, id cs.CameraID, record *managedPatrol, result api.PatrolStatus) api.PatrolStatus {
 	schedule := copyPatrolSchedule(record.Schedule)
 	result.Revision, result.Schedule = record.Revision, &schedule
 	progress := s.patrolProgressFor(id, record, time.Now())
@@ -40,14 +46,16 @@ func (s *CameraManagementService) patrolStatus(ctx context.Context, id cs.Camera
 	switch {
 	case progress.run != nil:
 		result.Active, result.Step = true, progress.run.step
+		if !progress.run.stepEndsAt.IsZero() {
+			deadline := progress.run.stepEndsAt.UTC()
+			result.StepEndsAt = &deadline
+		}
 	case record.InMotion:
 		result.Reason = api.PatrolCleanupPending
 	case record.Suspended != "":
 		result.Reason = record.Suspended
-	case targetErr != nil:
-		result.Reason = api.PatrolAccessRevoked
-	case !record.matches(target):
-		result.Reason = api.PatrolBindingChanged
+	case record.missingManagedViewpoint(s.viewpointsFor(id)):
+		result.Reason = api.PatrolViewpointLost
 	default:
 		if _, reason := s.patrolTarget(ctx, id, *record); reason != "" {
 			result.Reason = reason
@@ -57,7 +65,7 @@ func (s *CameraManagementService) patrolStatus(ctx context.Context, id cs.Camera
 		next := progress.next
 		result.NextRun = &next
 	}
-	return result, nil
+	return result
 }
 
 func (s *CameraManagementService) SavePatrol(ctx context.Context, id cs.CameraID, request api.SavePatrolRequest) (api.PatrolStatus, error) {

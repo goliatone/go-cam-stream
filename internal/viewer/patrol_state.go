@@ -40,6 +40,19 @@ func (p managedPatrol) matches(target viewpointTarget) bool {
 		p.Endpoint == target.binding.Connection.Endpoint && p.BindingRevision == target.binding.Revision
 }
 
+func (p managedPatrol) missingManagedViewpoint(stored *managedViewpoints) bool {
+	var items []savedViewpoint
+	if stored != nil {
+		items = stored.Items
+	}
+	for _, step := range p.Schedule.Steps {
+		if savedViewpointID(step.ViewpointID) && !slices.ContainsFunc(items, func(point savedViewpoint) bool { return point.ID == step.ViewpointID }) {
+			return true
+		}
+	}
+	return false
+}
+
 func suspendsPatrol(reason api.PatrolReason) bool {
 	switch reason {
 	case api.PatrolPrivacy, api.PatrolAccessRevoked, api.PatrolBindingChanged, api.PatrolViewpointLost, api.PatrolCleanupPending, api.PatrolMoveFailed:
@@ -58,9 +71,10 @@ type patrolProgress struct {
 }
 
 type activePatrol struct {
-	lease *patrolLease
-	done  chan struct{}
-	step  int
+	lease      *patrolLease
+	done       chan struct{}
+	step       int
+	stepEndsAt time.Time
 }
 
 func (s *CameraManagementService) patrolRecord(id cs.CameraID) *managedPatrol {

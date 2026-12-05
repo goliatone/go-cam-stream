@@ -27,6 +27,7 @@ type CameraManagement interface {
 	SaveMovementDraft(context.Context, cs.CameraID, string, api.SaveMovementDraftRequest) (api.CameraChange, error)
 	CancelMovementDraft(context.Context, cs.CameraID, string, api.Mutation) (api.MovementDraft, error)
 	CredentialDraft(context.Context, api.CredentialDraftRequest) (api.DraftReview, error)
+	CameraSummaries(context.Context) (api.CameraSummaryList, error)
 	Capabilities(context.Context) (api.Capabilities, error)
 	CreateDraft(context.Context, api.CreateDraftRequest) (api.DraftReview, error)
 	ImportDraft(context.Context, api.ImportDraftRequest) (api.DraftReview, error)

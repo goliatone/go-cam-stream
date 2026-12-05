@@ -1,7 +1,7 @@
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/preact";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ManagementActions, ManagementView } from "../../components/camera-management";
+import type { ManagementActions, ManagementView } from "../../services/management-view";
 import { cameraTabs } from "../../components/camera-tabs";
 import { describeView } from "../../components/status";
 import type { CameraSettings, CameraSummary } from "../../services/contracts";

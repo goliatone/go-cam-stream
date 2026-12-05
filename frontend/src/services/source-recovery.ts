@@ -1,6 +1,7 @@
 import type { Capabilities, ManagementErrorCode, StreamRef } from "./contracts";
 import { ManagementFailure, managementCode, type ManagementAPI } from "./management-api";
-import { operationKey, RecoveryStorage, type RecoveryRecord } from "./management-storage";
+import { cameraMutation, runOperation, settleOperation, unknownOperation } from "./operations";
+import { RecoveryStorage, type RecoveryRecord } from "./management-storage";
 
 export class SourceRecovery {
   busy=false; unresolved=false; error:ManagementErrorCode|undefined;
@@ -12,11 +13,13 @@ export class SourceRecovery {
   async confirm(ref:StreamRef) {
     if(this.busy||this.unresolved)return;
     try {
-      this.storage.check();
-      this.#record={scope:this.caps.recovery_scope,epoch:this.caps.runtime_epoch,key:operationKey(),kind:"recovery",expires:Date.now()+600000,ref};
-      this.storage.write(this.#record);this.busy=true;this.unresolved=true;this.error=undefined;this.changed();
-      await this.api.reconnect(ref,{operation_key:this.#record.key,runtime_epoch:this.#record.epoch});
-      await this.#success();
+      await runOperation(ref.camera_id, cameraMutation(this.caps.runtime_epoch), async mutation => {
+        this.storage.check();
+        this.#record={scope:this.caps.recovery_scope,epoch:mutation.runtime_epoch,key:mutation.operation_key,kind:"recovery",expires:Date.now()+600000,ref};
+        this.storage.write(this.#record);this.busy=true;this.unresolved=true;this.error=undefined;this.changed();
+        await this.api.reconnect(ref,mutation);
+        await this.#success();
+      }, reason => this.unresolved && unknownOperation(reason));
     }catch(error){this.error=managementCode(error);this.busy=false;if(this.#record)await this.check()}
     finally{this.busy=false;this.changed()}
   }
@@ -43,6 +46,9 @@ export class SourceRecovery {
       if(this.error==="recovery_lost"||this.error==="access_denied"){
         try{await this.refreshed();this.caps=await this.api.capabilities();this.storage.clear();this.#record=undefined;this.unresolved=false;}catch(refreshError){this.error=managementCode(refreshError)}
       }
-    }finally{this.busy=false;this.changed()}
+    }finally{
+      if(!this.unresolved&&r.ref)settleOperation(r.ref.camera_id,{operation_key:r.key,runtime_epoch:r.epoch});
+      this.busy=false;this.changed()
+    }
   }
 }

@@ -70,6 +70,7 @@ func TestManagementRegisteredHTTPWorkflow(t *testing.T) {
 	}
 	input := draftRequest(1)
 	input.Authentication = api.AuthenticationCredentials
+	input.Source = api.CameraSourceTapoC260
 	input.Credentials = &api.Credentials{Username: "camera", Password: "PRIVATE-COMMAND-PASSWORD"}
 	body, _ := json.Marshal(input)
 	if out := request("POST", api.DraftsPath, string(body)); out.Code != 403 {
@@ -104,6 +105,28 @@ func TestManagementRegisteredHTTPWorkflow(t *testing.T) {
 	if out.Code != 200 || json.Unmarshal(out.Body.Bytes(), &saved) != nil || saved.CameraID != d.CandidateID {
 		t.Fatal("save dispatch", out.Code, out.Body.String())
 	}
+	out = request("GET", api.CameraSummariesPath, "")
+	var summaries api.CameraSummaryList
+	if out.Code != 200 || json.Unmarshal(out.Body.Bytes(), &summaries) != nil || summaries.Validate() != nil ||
+		len(summaries.Cameras) != 1 || string(summaries.Cameras[0].CameraID) != saved.CameraID ||
+		summaries.Cameras[0].Source != api.CameraSourceTapoC260 || summaries.Cameras[0].AddedBy != api.CameraAddedByRequester {
+		t.Fatal("camera summaries", out.Code, out.Body.String())
+	}
+	for _, private := range []string{"credential", "rtsp:", "username", input.Credentials.Password} {
+		if strings.Contains(out.Body.String(), private) {
+			t.Fatal("private data in summary")
+		}
+	}
+	login = "other"
+	out = request("GET", api.CameraSummariesPath, "")
+	if out.Code != 200 || json.Unmarshal(out.Body.Bytes(), &summaries) != nil || len(summaries.Cameras) != 0 {
+		t.Fatal("summary revealed the owner's unshared camera", out.Code, out.Body.String())
+	}
+	login = "viewer"
+	if denied := request("GET", api.CameraSummariesPath, ""); denied.Code != 403 {
+		t.Fatal("summary accepted a viewer without management", denied.Code)
+	}
+	login = "manager"
 	out = request("GET", api.OperationsPath+"/"+save.OperationKey+"?runtime_epoch=epoch", "")
 	if out.Code != 200 || !strings.Contains(out.Body.String(), saved.CameraID) {
 		t.Fatal("save recovery", out.Code)
@@ -190,7 +213,7 @@ func TestManagementRegisteredHTTPWorkflow(t *testing.T) {
 	var settings api.CameraSettings
 	if out.Code != 200 || json.Unmarshal(out.Body.Bytes(), &settings) != nil || settings.CameraID != saved.CameraID ||
 		settings.Endpoint != "rtsp://localhost:18556/macbook" || settings.Authentication != api.AuthenticationCredentials ||
-		strings.Contains(out.Body.String(), "PRIVATE") || strings.Contains(out.Body.String(), "username") {
+		settings.Username != "camera" || strings.Contains(out.Body.String(), "PRIVATE") || strings.Contains(out.Body.String(), `"password"`) {
 		t.Fatal("settings read", out.Code, out.Body.String())
 	}
 	rename := api.RenameCameraRequest{Mutation: mutation(10), Name: "Porch", CatalogRevision: settings.CatalogRevision}

@@ -1,27 +1,13 @@
-import type { ComponentChildren, createElement } from "preact";
-import type { MoveDirection } from "../services/contracts";
+import type { createElement } from "preact";
 import { downloadCameraSnapshot } from "../services/camera-snapshot";
+import { operationInProgress } from "../services/operations";
+import { ManagementFailure } from "../services/management-api";
 
-const directions = ["left", "up", "down", "right"] as const;
+export { renderDirections } from "../ui/ptz-pad";
 
-// The player supplies its existing renderer so this optional chunk adds no
-// dependency to the initial bundle's static module graph.
-export function renderDirections(
-  render: typeof createElement,
-  busy: boolean,
-  run: (label: string, action: () => Promise<void>) => Promise<void>,
-  move: (direction: MoveDirection) => Promise<void>,
-  viewpoints?: ComponentChildren,
-) {
-  return render("div", { class: "camera-movement", role: "group", "aria-label": "Pan and tilt" },
-    directions.map((direction, index) => render("button", {
-      key: direction,
-      type: "button",
-      class: "btn stage-ghost btn-icon",
-      "aria-label": `Move camera ${direction}`,
-      "aria-disabled": busy,
-      onClick: () => void run("Camera movement", () => move(direction)),
-    }, "←↑↓→"[index])), viewpoints);
+export function moveWhenIdle(camera: string | undefined, move: () => Promise<void>) {
+  if (camera && operationInProgress(camera)) throw new ManagementFailure("operation_in_progress");
+  return move();
 }
 
 export function snapshot(

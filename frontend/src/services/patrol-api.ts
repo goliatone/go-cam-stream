@@ -1,20 +1,8 @@
 import type { PatrolAction, PatrolReason, PatrolSchedule, PatrolStatus, SavePatrolRequest } from "./contracts";
 import { ManagementFailure, type ManagementClient } from "./management-api";
 
-export const patrolReasons: Record<PatrolReason, string> = {
-  manual_override: "Patrol paused by manual movement.",
-  stopped: "Patrol stopped.",
-  privacy: "Patrol suspended while camera privacy is active. Review and save the route before running again.",
-  access_revoked: "Patrol suspended because movement access changed.",
-  binding_changed: "Patrol suspended. Check pan and tilt in Settings, then review and save the route.",
-  viewpoint_missing: "Patrol suspended because a viewpoint is missing. Update the route and save it again.",
-  cleanup_incomplete: "Camstream couldn’t confirm the camera stopped. Check pan and tilt in Settings before running again.",
-  movement_failed: "Patrol suspended after a movement error. Review the camera and save the route before running again.",
-  step_missed: "A scheduled patrol or step was skipped.",
-};
+import { patrolReasons } from "./patrol-copy";
 
-export const patrolCanRun = (reason: PatrolReason | undefined) =>
-  !reason || reason === "manual_override" || reason === "stopped" || reason === "step_missed";
 export const patrolTime = /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/;
 export const maxPatrolSteps = 8;
 export const maxPatrolDwell = 300;
@@ -45,15 +33,16 @@ function status(value: unknown): PatrolStatus {
       !integer(value.revision) || value.revision < 0 || typeof value.can_manage !== "boolean" || typeof value.active !== "boolean") return invalid();
   const plan = value.schedule === undefined ? undefined : schedule(value.schedule);
   if (Boolean(plan) !== (value.revision > 0) || value.active && !plan) return invalid();
-  const { step, next_run, reason } = value;
+  const { step, step_ends_at, next_run, reason } = value;
   if (step !== undefined && (!integer(step) || step < 1 || step > (plan?.steps.length ?? 0) || !value.active)) return invalid();
+  if (step_ends_at !== undefined && (typeof step_ends_at !== "string" || !Number.isFinite(Date.parse(step_ends_at)) || !step)) return invalid();
   if (next_run !== undefined && (typeof next_run !== "string" || !Number.isFinite(Date.parse(next_run)) || !plan?.enabled)) return invalid();
   if (reason !== undefined && (typeof reason !== "string" || !Object.prototype.hasOwnProperty.call(patrolReasons, reason))) return invalid();
   return {
     catalog_revision: { runtime_epoch: value.catalog_revision.runtime_epoch, generation: value.catalog_revision.generation },
     revision: value.revision, can_manage: value.can_manage, active: value.active,
     ...(plan ? { schedule: plan } : {}), ...(step ? { step } : {}), ...(next_run ? { next_run } : {}),
-    ...(reason ? { reason: reason as PatrolReason } : {}),
+    ...(step_ends_at ? { step_ends_at } : {}), ...(reason ? { reason: reason as PatrolReason } : {}),
   };
 }
 

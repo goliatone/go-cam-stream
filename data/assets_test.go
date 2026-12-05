@@ -151,7 +151,8 @@ func TestEmbeddedWebServesTheEntryAtAppRoutes(t *testing.T) {
 		"/cameras",
 		"/cameras/front-door", "/cameras/never-created", "/cameras/new", "/cameras/Garage_2", "/cameras/" + longID,
 		"/cameras/front-door/connection", "/cameras/new/connection",
-		"/cameras/front-door/pan-tilt", "/cameras/7/pan-tilt",
+		"/cameras/front-door/pan-tilt", "/cameras/7/pan-tilt", "/cameras/front-door/patrol",
+		"/add", "/add/details", "/add/check", "/add/done?camera=front-door",
 	} {
 		for method, want := range entry {
 			got := serve(method, target)

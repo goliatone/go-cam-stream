@@ -46,10 +46,15 @@ it.each(["not_committed", "succeeded"] as const)("checks the original movement s
     throw Error("Unexpected fixture route");
   };
   const refresh = vi.fn(async () => {});
-  render(<MovementSettingsPanel camera="camera" client={new ManagementClient(fetcher)} disabled={false} live={false} onSaved={refresh} onClose={() => {}} />);
+  render(<MovementSettingsPanel camera="camera" client={new ManagementClient(fetcher)} disabled={false} live={false} inline onSaved={refresh} onClose={() => {}} />);
+  await user.click(await screen.findByRole("button", {name: "Set up pan and tilt"}));
+  expect(screen.getByText("Connect controls").getAttribute("aria-current")).toBe("step");
   await user.click(await screen.findByRole("button", {name: "Check pan and tilt"}));
-  await user.click(await screen.findByRole("button", {name: "Test move"}));
+  const move = await screen.findByRole("button", {name: "Test move"});
+  expect(screen.getByText("Try a small move").getAttribute("aria-current")).toBe("step");
+  await user.click(move);
   await user.click(await screen.findByRole("checkbox", {name: "The camera moved as expected and stopped"}));
+  expect(screen.getByText("Enable controls").getAttribute("aria-current")).toBe("step");
   const submit = {name: "Save movement settings"};
   await user.click(screen.getByRole("button", submit));
   await user.click(await screen.findByRole("button", {name: "Check save"}));

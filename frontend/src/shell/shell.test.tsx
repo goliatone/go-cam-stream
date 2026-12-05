@@ -40,7 +40,7 @@ describe("rail", () => {
     expect(area("Cameras").getAttribute("aria-current")).toBe("page");
     // Live returns to the camera that played.
     expect(area("Live").getAttribute("href")).toBe("/live?camera=room1");
-    // Add camera opens the Add Camera dialog, wherever it is chosen.
+    // Add camera opens the Add Camera flow, wherever it is chosen.
     page.rerender(<App catalog={catalog} onAddCamera={onAddCamera} />);
     await user.click(within(nav()).getByRole("button", { name: "Add camera" }));
     expect(onAddCamera).toHaveBeenCalledOnce();
@@ -61,10 +61,10 @@ describe("screens", () => {
     // The first screen leaves focus where the browser put it.
     expect(document.activeElement).toBe(document.body);
     await user.click(area("Cameras"));
+    const camerasHeading = await screen.findByRole("heading", { name: "Cameras", level: 1 });
     expect(document.title).toBe("Cameras · camstream");
     expect(icon()).toContain("favicon-idle");
-    expect(document.activeElement).toBe(heading());
-    expect(heading().textContent).toBe("Cameras");
+    await waitFor(() => expect(document.activeElement).toBe(camerasHeading));
     await user.click(area("Live"));
     expect(document.title).toBe("Room 1 · camstream");
     expect(document.activeElement).toBe(heading());

@@ -63,6 +63,13 @@ func (s *CameraManagementService) MovementSettings(ctx context.Context, id cs.Ca
 			result.Driver, result.Port, result.InvertPan = binding.Driver, binding.Endpoint.Port(), binding.InvertPan
 			result.State, result.Enabled = api.FeatureNeedsCheck, false
 		}
+		if binding := record.Movement; binding != nil {
+			result.CheckedAt = binding.CheckedAt
+			result.SignIn = "camera"
+			if binding.CredentialID != "" {
+				result.SignIn = "separate"
+			}
+		}
 	}
 	viewer.mu.Lock()
 	if item.Movement != nil && item.Movement.Revision != "" && viewer.staleMovement[id] == item.Movement.Revision {
@@ -367,7 +374,8 @@ func (s *CameraManagementService) SaveMovementDraft(ctx context.Context, id cs.C
 		}
 		bindingID := randomManagementID()
 		record.Association = &config.DeviceAssociation{Key: d.key, Identity: string(d.device.Identity), Revision: bindingID}
-		record.Movement = &ManagedMovement{Driver: d.binding.Driver, Endpoint: d.binding.Connection.Endpoint, InvertPan: d.binding.InvertPan, Revision: bindingID, Firmware: d.device.Firmware, Target: d.device.Target}
+		checkedAt := d.checkedAt.UTC()
+		record.Movement = &ManagedMovement{Driver: d.binding.Driver, Endpoint: d.binding.Connection.Endpoint, InvertPan: d.binding.InvertPan, Revision: bindingID, Firmware: d.device.Firmware, Target: d.device.Target, CheckedAt: &checkedAt}
 		if d.credential != nil {
 			record.Movement.CredentialID = d.credential.ID
 			next.Credentials = append(next.Credentials, copyCredential(*d.credential))

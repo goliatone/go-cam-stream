@@ -1,7 +1,8 @@
-import type { ManagementView } from "../components/camera-management";
+import type { ManagementView } from "./management-view";
 import type { CameraChange, CameraSettings, Capabilities, CatalogRevision, Credentials, DraftInput, DraftReview, Mutation, OperationKind, OperationResult, SaveCameraResponse } from "./contracts";
 import { duplicateCameraID, ManagementFailure, managementCode, type ManagementAPI } from "./management-api";
 import { BrowserPreview, type Preview } from "./management-preview";
+import { cameraMutation, runOperation, settleOperation } from "./operations";
 import { operationKey, RecoveryStorage, type RecoveryRecord, type SetupPreset } from "./management-storage";
 
 const delay = (ms:number) => new Promise<void>(resolve => setTimeout(resolve,ms));
@@ -15,6 +16,7 @@ export class ManagementController {
   #generation = 0;
   #disposed = false;
   #mutating = false;
+  #connection: { camera: string; token: Mutation } | undefined;
   constructor(readonly api:ManagementAPI, readonly storage:RecoveryStorage,
     readonly changed:()=>void, readonly refresh:(minimum?:CatalogRevision)=>Promise<CatalogRevision>,
     readonly previewFactory:(video:HTMLVideoElement)=>Preview=video=>new BrowserPreview(video)) {}
@@ -63,13 +65,13 @@ export class ManagementController {
   async #failed(error:unknown) {
     this.#mutating=false;this.#rejected=["csrf_invalid","invalid_argument","import_invalid"].includes(managementCode(error));this.#error(error);
     // Every lost/error reply resolves by reading the original key, never POSTing again.
-    if(this.#record&&this.view.storageReady&&managementCode(error)!=="access_denied")await this.recover();
+    if(this.#record&&this.view.storageReady&&managementCode(error)!=="access_denied")await this.recover(true);
   }
   async submit(input:DraftInput, setupPreset?:SetupPreset) {
     if(this.view.busy||this.view.unresolved||this.#mutating)return;
     try {
       const d=this.view.draft,m=this.#begin(d?"patch":"create",{setupPreset});
-      const result=d?await this.api.patch(d.id,{...m,...input,expected_revision:d.revision}):await this.api.create({...m,...input});
+      const result=d?await this.api.patch(d.id,{...m,...input,expected_revision:d.revision}):await this.api.create({...m,...input,...(setupPreset === "tapo-c260" ? { source: "tapo_c260" as const } : {})});
       this.#rememberDraft(result);
     } catch(error){await this.#failed(error)} finally{this.#mutating=false}
   }
@@ -125,10 +127,21 @@ export class ManagementController {
    */
   async checkAndSave(video:HTMLVideoElement,credentials?:Credentials,endpoint="",stop=false) {
     const d=this.view.draft?.credential_update?this.view.draft:undefined;
-    if(credentials||!d||d.endpoint!==endpoint){await this.submitCredentials(credentials??{username:"",password:""},endpoint);if(this.view.error)return;}
-    if(stop&&!this.view.draft?.fenced){await this.stopViewers();if(this.view.error)return;}
-    if(this.view.draft?.state==="ready")await this.test(video);
-    if(this.view.draft?.state==="tested"&&!this.view.error)await this.save();
+    const camera=d?.candidate_id??this.view.credentialTarget?.id, epoch=this.capabilities?.runtime_epoch;
+    if(!camera||!epoch||this.view.unresolved||this.view.busy||this.#connection)return;
+    const token=cameraMutation(epoch);
+    this.#connection={camera,token};
+    try {
+      await runOperation(camera,token,async()=>{
+        this.#show({error:undefined});
+        if(credentials||!d||d.endpoint!==endpoint)await this.submitCredentials(credentials??{username:"",password:""},endpoint);
+        if(stop&&!this.view.draft?.fenced&&!this.view.unresolved&&!this.view.error)await this.stopViewers();
+        if(this.view.draft?.state==="ready"&&!this.view.unresolved&&!this.view.error)await this.test(video);
+        if(this.view.draft?.state==="tested"&&!this.view.unresolved&&!this.view.error)await this.save();
+        if(this.view.unresolved)throw new ManagementFailure(this.view.error??"save_outcome_unknown");
+      },()=>Boolean(this.view.unresolved));
+    }catch(error){this.#error(error)}
+    finally{if(!this.view.unresolved)this.#connection=undefined}
   }
   /** Ends every session on the settings draft's camera; the draft then holds its fence. */
   async stopViewers() {
@@ -149,9 +162,18 @@ export class ManagementController {
   async #change(kind:OperationKind,send:(m:Mutation,s:CameraSettings)=>Promise<CameraChange>) {
     const s=this.view.settings;
     if(!s||this.view.busy||this.view.unresolved||this.#mutating||!await this.#clear())return;
-    try{await this.#changed(await send(this.#begin(kind,{candidate:s.camera_id,credentialUpdate:true}),s))}
-    catch(error){await this.#failed(error);if(this.view.error==="catalog_revision_conflict")await this.loadSettings(s.camera_id)}
-    finally{this.#mutating=false}
+    try {
+      await runOperation(s.camera_id, cameraMutation(s.catalog_revision.runtime_epoch), async mutation => {
+        const original = this.#begin(kind,{key:mutation.operation_key,candidate:s.camera_id,credentialUpdate:true});
+        try { await this.#changed(await send(original,s)); }
+        catch (error) {
+          await this.#failed(error);
+          if (this.view.error === "catalog_revision_conflict") await this.loadSettings(s.camera_id);
+          if (this.view.unresolved) throw error;
+        }
+      }, () => Boolean(this.view.unresolved));
+    } catch (error) { this.#error(error); }
+    finally { this.#mutating=false; }
   }
   async #changed(change:CameraChange) {
     try{this.storage.clear()}catch{}
@@ -184,7 +206,13 @@ export class ManagementController {
     if(!this.view.canRetrySave||this.#mutating||!r?.draft||!r.catalog||!r.revision)return;
     this.#mutating=true;this.#show({busy:true,phase:"saving",canRetrySave:false});
     try{await this.#saved(await this.api.save({operation_key:r.key,runtime_epoch:r.epoch,draft_id:r.draft,expected_revision:r.revision,catalog_revision:r.catalog}))}
-    catch(error){await this.#failed(error)}finally{this.#mutating=false}
+    catch(error){await this.#failed(error)}finally{this.#mutating=false;this.#settleConnection()}
+  }
+  #settleConnection() {
+    if(this.#connection&&!this.view.unresolved) {
+      settleOperation(this.#connection.camera,this.#connection.token);
+      this.#connection=undefined;
+    }
   }
   async #saved(saved:SaveCameraResponse) {
     this.#show({saved,phase:"saved",busy:false,unresolved:false,error:undefined,canRetrySave:false,canAbandon:false});
@@ -198,7 +226,7 @@ export class ManagementController {
   async #lostDraft() {
     this.capabilities=await this.api.capabilities();this.storage.clear();this.#record=undefined;this.#show({draft:undefined,test:undefined,setupPreset:undefined,unresolved:false,phase:"editing"});
   }
-  async recover() {
+  async recover(fromMutation=false) {
     if(this.#mutating||this.view.busy)return;
     const r=this.#record;if(!r)return;
     // A rename or removal names its camera and no draft; the drawer shows it.
@@ -259,6 +287,11 @@ export class ManagementController {
         try{await this.#lostDraft()}catch(storageError){this.#error(storageError);return;}
       }
       this.#error(error);
+    } finally {
+      if (!this.view.unresolved) {
+        if(r.candidate)settleOperation(r.candidate,{operation_key:r.key,runtime_epoch:r.epoch});
+        if(!fromMutation)this.#settleConnection();
+      }
     }
   }
   async test(video:HTMLVideoElement) {
@@ -327,6 +360,7 @@ export class ManagementController {
   abandon() {
     if(!this.view.canAbandon||this.#record?.kind==="save")return;
     try{this.storage.clear();this.#record=undefined;this.#show({phase:"editing",draft:undefined,test:undefined,saved:undefined,setupPreset:undefined,error:undefined,unresolved:false,canAbandon:false})}catch(error){this.#error(error)}
+    this.#settleConnection();
   }
   reset() {
     if(!this.view.unresolved&&!this.#mutating&&(this.view.saved||this.view.phase==="canceled")) {

@@ -5,6 +5,11 @@
     { "name": "cameras", "path": "/cameras" },
     { "name": "camera", "path": "/cameras/{camera_id}" },
     { "name": "camera_connection", "path": "/cameras/{camera_id}/connection" },
-    { "name": "camera_pan_tilt", "path": "/cameras/{camera_id}/pan-tilt" }
+    { "name": "camera_pan_tilt", "path": "/cameras/{camera_id}/pan-tilt" },
+    { "name": "camera_patrol", "path": "/cameras/{camera_id}/patrol" },
+    { "name": "add", "path": "/add" },
+    { "name": "add_details", "path": "/add/details" },
+    { "name": "add_check", "path": "/add/check" },
+    { "name": "add_done", "path": "/add/done" }
   ]
 }

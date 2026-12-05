@@ -11,7 +11,7 @@ import (
 
 // CredentialDraft opens a settings draft for a saved camera: a new sign-in, a
 // new address, or both. An empty username keeps the saved one, and an empty
-// password keeps it only when the address changes. An anonymous camera given
+// password keeps it when the address or username changes. An anonymous camera given
 // a new address and no sign-in stays anonymous.
 func (s *CameraManagementService) CredentialDraft(ctx context.Context, r api.CredentialDraftRequest) (api.DraftReview, error) {
 	value, err := s.operation(ctx, r.Mutation, api.OperationCreate, "", r, func() (any, error) {
@@ -57,7 +57,7 @@ func (s *CameraManagementService) CredentialDraft(ctx context.Context, r api.Cre
 		switch {
 		case anonymous && endpoint != "" && blank:
 			d.review.Authentication = api.AuthenticationAnonymous
-		case !anonymous && endpoint != "" && r.Credentials.Password == "":
+		case !anonymous && (endpoint != "" || r.Credentials.Username != "") && r.Credentials.Password == "":
 			err = s.copySavedCredential(d, r.Credentials.Username)
 		default:
 			err = s.replaceDraftPassword(d, r.Credentials)

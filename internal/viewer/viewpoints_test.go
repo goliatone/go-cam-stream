@@ -173,6 +173,29 @@ func viewpointRequest(list api.ViewpointList, n int) api.ViewpointMutation {
 	return api.ViewpointMutation{ViewpointAction: action, ExpectedRevision: list.Revision}
 }
 
+func TestViewpointRenameKeepsPresetAndOriginalReceipt(t *testing.T) {
+	vendor := config.DevicePreset{Token: "vendor-token", Name: "Garden"}
+	driver := &presetDriver{presets: []config.DevicePreset{vendor}}
+	s, ctx, _, id := viewpointFixture(t, driver)
+	list := viewpointList(t, s, ctx, id)
+	if _, err := s.SaveViewpoint(ctx, id, api.SaveViewpointRequest{ViewpointMutation: viewpointRequest(list, 25), Name: "No", ViewpointID: list.Viewpoints[0].ID}); cs.DescribeError(err).Code != cs.CodeAccessDenied {
+		t.Fatal("camera-native label was writable", err)
+	}
+	saved, err := s.SaveViewpoint(ctx, id, api.SaveViewpointRequest{ViewpointMutation: viewpointRequest(list, 26), Name: "Porch"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list = viewpointList(t, s, ctx, id)
+	request := api.SaveViewpointRequest{ViewpointMutation: viewpointRequest(list, 27), Name: "Front door", ViewpointID: saved.Viewpoint.ID}
+	rename, err := s.SaveViewpoint(ctx, id, request)
+	if err != nil || rename.Viewpoint.Name != "Front door" || rename.Viewpoint.ID != saved.Viewpoint.ID || driver.created != 1 || driver.removed != 0 {
+		t.Fatal("rename changed the device inventory or reference", rename, err)
+	}
+	if replay, err := s.ResolveViewpoint(ctx, id, request.Mutation); err != nil || replay != rename {
+		t.Fatal("lost rename reply could not be resolved", replay, err)
+	}
+}
+
 func TestViewpointLostWritesRecoverAcrossRestartAndProtectVendorPresets(t *testing.T) {
 	vendor := config.DevicePreset{Token: "vendor-private-token", Name: "Existing view"}
 	driver := &presetDriver{presets: []config.DevicePreset{vendor}, noReadAfterCreate: true, loseRemove: true}

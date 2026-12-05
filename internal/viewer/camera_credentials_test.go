@@ -58,6 +58,15 @@ func TestManagementCredentialUpdatePreservesCameraAndRecoversSave(t *testing.T) 
 	if err != nil || !updateDraft.CredentialUpdate || updateDraft.CandidateID != created.CameraID {
 		t.Fatal("credential update draft", err)
 	}
+	rename, err := service.CredentialDraft(ctx, api.CredentialDraftRequest{
+		Mutation: mutation(90), CameraID: created.CameraID, Credentials: api.Credentials{Username: "replacement-user"},
+	})
+	if err != nil || !rename.CredentialsPresent {
+		t.Fatal("username-only change did not retain the saved password", err)
+	}
+	if _, err = service.CancelDraft(ctx, rename.ID, mutation(91)); err != nil {
+		t.Fatal("cancel username-only draft", err)
+	}
 	update.Mutation = mutation(8)
 	staleDraft, err := service.CredentialDraft(ctx, update)
 	if err != nil {

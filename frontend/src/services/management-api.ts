@@ -1,7 +1,8 @@
-import type { CameraChange, CameraSettings, Capabilities, CompleteTestRequest, CreateDraftRequest, CreateTestRequest, CredentialDraftRequest, DraftReview, ManagementErrorCode, Mutation, OperationKind, OperationResult, PatchDraftRequest, ReconnectResponse, RemoveCameraRequest, RenameCameraRequest, SaveCameraRequest, SaveCameraResponse, StopViewersRequest, StreamRef, TestResult } from "./contracts";
+import type { CameraSummaryList, CameraChange, CameraSettings, Capabilities, CompleteTestRequest, CreateDraftRequest, CreateTestRequest, CredentialDraftRequest, DraftReview, ManagementErrorCode, Mutation, OperationKind, OperationResult, PatchDraftRequest, ReconnectResponse, RemoveCameraRequest, RenameCameraRequest, SaveCameraRequest, SaveCameraResponse, StopViewersRequest, StreamRef, TestResult } from "./contracts";
 import { CSRF_HEADER, CSRF_PATH } from "./contracts";
 import { errorCopy } from "./copy";
 import { managementCopy } from "./management-copy";
+import { patrolReasons } from "./patrol-copy";
 import type { CreateMovementDraftRequest, MovementDraft, MovementDraftAction, MovementSettings, SaveMovementDraftRequest, TestMovementDraftRequest } from "./contracts";
 
 export class ManagementFailure extends Error {
@@ -101,6 +102,23 @@ export class ManagementClient implements ManagementAPI {
       clearTimeout(timer);
       signal?.removeEventListener("abort", cancel);
     }
+  }
+  async cameraSummaries(signal: AbortSignal): Promise<CameraSummaryList> {
+    const value = await this.#request("/api/camera-summaries", "GET", undefined, signal);
+    if (!object(value) || !revision(value.catalog_revision) || !Array.isArray(value.cameras)) return invalid();
+    for (const item of value.cameras) {
+      if (!object(item) || !string(item.camera_id) || !number(item.viewers) ||
+        !["rtsp", "tapo_c260", "camstream_mac", "configuration"].includes(String(item.source)) ||
+        !["requester", "other", "configuration"].includes(String(item.added_by)) ||
+        !Array.isArray(item.attention) || !item.attention.every(string) ||
+        item.viewpoints !== null && (!object(item.viewpoints) || !number(item.viewpoints.saved) ||
+          item.viewpoints.limit !== null && !number(item.viewpoints.limit))) return invalid();
+      const patrol = item.patrol;
+      if (patrol != null && (!object(patrol) || typeof patrol.enabled !== "boolean" || typeof patrol.active !== "boolean" ||
+        patrol.next_run !== undefined && (!string(patrol.next_run) || !patrol.enabled || !Number.isFinite(Date.parse(patrol.next_run))) ||
+        patrol.reason !== undefined && (!string(patrol.reason) || !own(patrolReasons, patrol.reason)))) return invalid();
+    }
+    return value as unknown as CameraSummaryList;
   }
   #draft(id: string) { return `/api/camera-drafts/${encodeURIComponent(id)}`; }
   #camera(id: string) { return `/api/cameras/${encodeURIComponent(id)}`; }
