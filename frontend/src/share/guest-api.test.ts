@@ -25,7 +25,7 @@ const request = (fetcher: ReturnType<typeof client>["fetcher"], index = 0) => {
 const signal = () => new AbortController().signal;
 
 describe("guest API client", () => {
-  it("exchanges the invitation with a bounded same-origin request and no CSRF header", async () => {
+  it("redeems on the guest host with an Origin and no Referer or CSRF header", async () => {
     const { api, fetcher } = client(
       json(200, examples.redeemed, { Date: "Tue, 17 Nov 2026 22:30:00 GMT" }),
     );
@@ -37,7 +37,7 @@ describe("guest API client", () => {
     expect(sent.init).toMatchObject({
       method: "POST",
       credentials: "same-origin",
-      mode: "same-origin",
+      mode: "cors",
       cache: "no-store",
       redirect: "error",
       referrerPolicy: "no-referrer",

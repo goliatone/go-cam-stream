@@ -183,7 +183,9 @@ export function createGuestAPI(
         headers,
         body: JSON.stringify(body),
         credentials: "same-origin",
-        mode: "same-origin",
+        // WebKit needs CORS mode to send Origin with a no-referrer policy.
+        // The root-relative API path and redirect check keep the request on this origin.
+        mode: "cors",
         cache: "no-store",
         redirect: "error",
         referrerPolicy: "no-referrer",
