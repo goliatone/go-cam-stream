@@ -1,5 +1,11 @@
 # Changelog
 
+# [0.1.8](https://github.com/goliatone/go-cam-stream/compare/v0.1.7...v0.1.8) - (2026-12-04)
+
+## <!-- 1 -->🐛 Bug Fixes
+
+- Preserve the guest request origin on WebKit ([9cda79b](https://github.com/goliatone/go-cam-stream/commit/9cda79bbcec41abd49e7d5e7e3f231f13f34aff5))  - (goliatone)
+
 # [0.1.7](https://github.com/goliatone/go-cam-stream/compare/v0.1.6...v0.1.7) - (2026-12-04)
 
 ## <!-- 1 -->🐛 Bug Fixes
