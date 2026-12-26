@@ -1,12 +1,28 @@
 # Changelog
 
-# [0.1.8](https://github.com/goliatone/go-cam-stream/compare/v0.1.7...v0.1.8) - (2026-12-04)
+# [0.2.0](https://github.com/goliatone/go-cam-stream/compare/v0.1.8...v0.2.0) - (2026-12-26)
+
+## <!-- 7 -->⚙️ Miscellaneous Tasks
+
+- Align verified Bun and consumer module versions ([a549aff](https://github.com/goliatone/go-cam-stream/commit/a549aff83217259f257457a9439b3049eb2388de))  - (goliatone)
+
+# [0.1.8](https://github.com/goliatone/go-cam-stream/compare/v0.1.7...v0.1.8) - (2026-12-05)
+
+
+New patch release: v0.1.8
 
 ## <!-- 1 -->🐛 Bug Fixes
 
 - Preserve the guest request origin on WebKit ([9cda79b](https://github.com/goliatone/go-cam-stream/commit/9cda79bbcec41abd49e7d5e7e3f231f13f34aff5))  - (goliatone)
 
-# [0.1.7](https://github.com/goliatone/go-cam-stream/compare/v0.1.6...v0.1.7) - (2026-12-04)
+## <!-- 13 -->📦 Bumps
+
+- Bump version: v0.1.8 ([59afe40](https://github.com/goliatone/go-cam-stream/commit/59afe40bf377df7d6c45c42ec53ea405bd9d1525))  - (goliatone)
+
+# [0.1.7](https://github.com/goliatone/go-cam-stream/compare/v0.1.6...v0.1.7) - (2026-12-05)
+
+
+New patch release: v0.1.7
 
 ## <!-- 1 -->🐛 Bug Fixes
 
@@ -16,6 +32,10 @@
 - Stream add new cam ([39e90c3](https://github.com/goliatone/go-cam-stream/commit/39e90c332ae4b6c7be1001e147a94b2c555e7de7))  - (goliatone)
 - Browser-tab prompt in the mac menu-bar popover ([0403f46](https://github.com/goliatone/go-cam-stream/commit/0403f46f51cef2cba8b90e5088fdac3c82773aa7))  - (goliatone)
 - Mac call recovery, stale observation waits and dev media address ([7c1a32c](https://github.com/goliatone/go-cam-stream/commit/7c1a32c8c49d43759a55aa27ed99142878cbcea8))  - (goliatone)
+
+## <!-- 13 -->📦 Bumps
+
+- Bump version: v0.1.7 ([6fb0ed4](https://github.com/goliatone/go-cam-stream/commit/6fb0ed414702854d1fdd373397d9c27e48a838bf))  - (goliatone)
 
 ## <!-- 16 -->➕ Add
 
@@ -143,9 +163,16 @@ The conflicts with main's call recovery work keep both sides:
 
 # [0.1.6](https://github.com/goliatone/go-cam-stream/compare/v0.1.5...v0.1.6) - (2026-11-21)
 
+
+New patch release: v0.1.6
+
 ## <!-- 1 -->🐛 Bug Fixes
 
 - **ci:** Include native camera test fixtures in release builds ([66945f8](https://github.com/goliatone/go-cam-stream/commit/66945f8b74b2f7a4106ff8151c937fe7219ccd0f))  - (goliatone)
+
+## <!-- 13 -->📦 Bumps
+
+- Bump version: v0.1.6 ([bce0962](https://github.com/goliatone/go-cam-stream/commit/bce096225b41c08582e65fd49491faccecdff500))  - (goliatone)
 
 # [0.1.5](https://github.com/goliatone/go-cam-stream/compare/v0.1.4...v0.1.5) - (2026-11-21)
 
